@@ -1,0 +1,224 @@
+/* oc_sys.c - see oc_sys.h */
+#include "oc_sys.h"
+#include <stdlib.h>
+#include <string.h>
+#include <stdarg.h>
+#include <stdio.h>
+
+const char *oc_trace_path;
+
+#ifdef __AROS__
+/* ------------------------------------------------------------------ AROS */
+#include <proto/exec.h>
+#include <proto/dos.h>
+#include <proto/timer.h>
+#include <dos/dostags.h>
+#include <exec/semaphores.h>
+#include <devices/timer.h>
+#include <sys/select.h>
+/* curl keeps one bsdsocket base per task (lib/amigaos.c); WaitSelect must use the same */
+struct Library *Curl_aros_SocketBase(void);
+#define SocketBase Curl_aros_SocketBase()
+#include <proto/bsdsocket.h>
+
+void oc_aros_tls_task_exit(void);
+
+struct oc_lock { struct SignalSemaphore sem; };
+oc_lock *oc_lock_new(void)
+{
+    oc_lock *l = AllocVec(sizeof *l, MEMF_PUBLIC | MEMF_CLEAR);
+    if (l) InitSemaphore(&l->sem);
+    return l;
+}
+void oc_lock_take(oc_lock *l) { ObtainSemaphore(&l->sem); }
+void oc_lock_give(oc_lock *l) { ReleaseSemaphore(&l->sem); }
+void oc_lock_free(oc_lock *l) { FreeVec(l); }
+
+struct oc_task {
+    struct Message msg;             /* startup message: carries the task to the child */
+    struct MsgPort *done;           /* the startup message comes back here when fn returned */
+    struct Process *proc;
+    void (*fn)(oc_task *, void *);
+    void *arg;
+    BYTE sig;                       /* the child's wake signal */
+    volatile int ready;
+};
+
+static void task_entry(void)
+{
+    struct Process *me = (struct Process *)FindTask(NULL);
+    WaitPort(&me->pr_MsgPort);
+    oc_task *t = (oc_task *)GetMsg(&me->pr_MsgPort);
+    t->fn(t, t->arg);
+    if (t->sig >= 0) FreeSignal(t->sig);
+    oc_aros_tls_task_exit();        /* closes this task's bsdsocket base */
+    Forbid();                       /* the reply must be the last thing this code does */
+    ReplyMsg(&t->msg);
+}
+
+oc_task *oc_task_start(const char *name, void (*fn)(oc_task *, void *), void *arg)
+{
+    oc_task *t = AllocVec(sizeof *t, MEMF_PUBLIC | MEMF_CLEAR);
+    if (!t) return NULL;
+    t->done = CreateMsgPort();
+    t->fn = fn; t->arg = arg; t->sig = -1;
+    t->msg.mn_ReplyPort = t->done;
+    t->msg.mn_Length = sizeof *t;
+    if (t->done)
+        t->proc = CreateNewProcTags(NP_Entry, (IPTR)task_entry, NP_Name, (IPTR)name, NP_StackSize, 262144,
+                                    NP_Output, (IPTR)Output(), NP_CloseOutput, FALSE, TAG_END);
+    if (!t->proc) { if (t->done) DeleteMsgPort(t->done); FreeVec(t); return NULL; }
+    PutMsg(&t->proc->pr_MsgPort, &t->msg);
+    return t;
+}
+
+void oc_task_ready(oc_task *t)
+{
+    t->sig = AllocSignal(-1);
+    t->ready = 1;
+}
+
+void oc_task_join(oc_task *t)
+{
+    if (!t) return;
+    WaitPort(t->done);
+    GetMsg(t->done);
+    DeleteMsgPort(t->done);
+    FreeVec(t);
+}
+
+void oc_task_wake(oc_task *t)
+{
+    if (t && t->ready && t->sig >= 0) Signal(&t->proc->pr_Task, 1UL << t->sig);
+}
+
+int oc_task_wait(oc_task *t, CURLM *multi, long timeout_ms)
+{
+    fd_set r, w, e;
+    int maxfd = -1;
+    FD_ZERO(&r); FD_ZERO(&w); FD_ZERO(&e);
+    if (multi) curl_multi_fdset(multi, &r, &w, &e, &maxfd);
+    struct timeval tv;
+    if (timeout_ms < 0) timeout_ms = 0;
+    tv.tv_sec = timeout_ms / 1000;
+    tv.tv_usec = (timeout_ms % 1000) * 1000;
+    ULONG sigs = t->sig >= 0 ? 1UL << t->sig : 0;
+    int n = WaitSelect(maxfd + 1, &r, &w, &e, &tv, &sigs);
+    return n;
+}
+
+int64_t oc_now_ms(void)
+{
+    /* dos DateStamp is 1/50 s; enough for 10 ms flushes and second-scale timeouts would not
+       be, so use the timer device's GetUpTime when available */
+    static struct Device *TimerBase_;
+    static struct timerequest tr;
+    if (!TimerBase_) {
+        Forbid();
+        if (!TimerBase_ && !OpenDevice((CONST_STRPTR)"timer.device", UNIT_MICROHZ, (struct IORequest *)&tr, 0))
+            TimerBase_ = tr.tr_node.io_Device;
+        Permit();
+    }
+    if (TimerBase_) {
+        struct Library *TimerBase = (struct Library *)TimerBase_;
+        struct timeval tv;
+        GetUpTime(&tv);
+        return (int64_t)tv.tv_sec * 1000 + tv.tv_usec / 1000;
+    }
+    struct DateStamp ds;
+    DateStamp(&ds);
+    return ((int64_t)ds.ds_Days * 86400 + ds.ds_Minute * 60) * 1000 + ds.ds_Tick * 20;
+}
+
+void oc_trace(const char *fmt, ...)
+{
+    static struct SignalSemaphore sem; static volatile int init;
+    if (!oc_trace_path) return;
+    Forbid();
+    if (!init) { InitSemaphore(&sem); init = 1; }
+    Permit();
+    char line[256];
+    int n = snprintf(line, sizeof line, "%lld %p ", (long long)oc_now_ms(), (void *)FindTask(NULL));
+    va_list ap; va_start(ap, fmt);
+    n += vsnprintf(line + n, sizeof line - n - 1, fmt, ap);
+    va_end(ap);
+    if (n > (int)sizeof line - 2) n = sizeof line - 2;
+    line[n++] = '\n';
+    ObtainSemaphore(&sem);
+    BPTR f = Open((CONST_STRPTR)oc_trace_path, MODE_READWRITE);
+    if (f) { Seek(f, 0, OFFSET_END); Write(f, line, n); Close(f); }
+    ReleaseSemaphore(&sem);
+}
+
+#else
+/* ------------------------------------------------------------------ POSIX */
+#include <pthread.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <time.h>
+
+struct oc_lock { pthread_mutex_t m; };
+oc_lock *oc_lock_new(void) { oc_lock *l = calloc(1, sizeof *l); if (l) pthread_mutex_init(&l->m, NULL); return l; }
+void oc_lock_take(oc_lock *l) { pthread_mutex_lock(&l->m); }
+void oc_lock_give(oc_lock *l) { pthread_mutex_unlock(&l->m); }
+void oc_lock_free(oc_lock *l) { if (l) { pthread_mutex_destroy(&l->m); free(l); } }
+
+struct oc_task { pthread_t th; void (*fn)(oc_task *, void *); void *arg; int pipe[2]; };
+
+static void *thread_entry(void *p) { oc_task *t = p; t->fn(t, t->arg); return NULL; }
+
+oc_task *oc_task_start(const char *name, void (*fn)(oc_task *, void *), void *arg)
+{
+    (void)name;
+    oc_task *t = calloc(1, sizeof *t);
+    if (!t) return NULL;
+    t->fn = fn; t->arg = arg;
+    if (pipe(t->pipe)) { free(t); return NULL; }
+    fcntl(t->pipe[0], F_SETFL, O_NONBLOCK);
+    fcntl(t->pipe[1], F_SETFL, O_NONBLOCK);
+    if (pthread_create(&t->th, NULL, thread_entry, t)) { close(t->pipe[0]); close(t->pipe[1]); free(t); return NULL; }
+    return t;
+}
+
+void oc_task_ready(oc_task *t) { (void)t; }
+
+void oc_task_join(oc_task *t)
+{
+    if (!t) return;
+    pthread_join(t->th, NULL);
+    close(t->pipe[0]); close(t->pipe[1]);
+    free(t);
+}
+
+void oc_task_wake(oc_task *t) { if (t) { char c = 1; ssize_t r = write(t->pipe[1], &c, 1); (void)r; } }
+
+int oc_task_wait(oc_task *t, CURLM *multi, long timeout_ms)
+{
+    struct curl_waitfd wfd = { t->pipe[0], CURL_WAIT_POLLIN, 0 };
+    int n = 0;
+    curl_multi_wait(multi, &wfd, 1, timeout_ms < 0 ? 0 : (int)timeout_ms, &n);
+    if (wfd.revents) { char buf[64]; while (read(t->pipe[0], buf, sizeof buf) > 0) {} }
+    return n;
+}
+
+void oc_trace(const char *fmt, ...)
+{
+    static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
+    if (!oc_trace_path) return;
+    pthread_mutex_lock(&m);
+    FILE *f = fopen(oc_trace_path, "a");
+    if (f) {
+        fprintf(f, "%lld %lx ", (long long)oc_now_ms(), (unsigned long)pthread_self());
+        va_list ap; va_start(ap, fmt); vfprintf(f, fmt, ap); va_end(ap);
+        fputc('\n', f); fclose(f);
+    }
+    pthread_mutex_unlock(&m);
+}
+
+int64_t oc_now_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+#endif

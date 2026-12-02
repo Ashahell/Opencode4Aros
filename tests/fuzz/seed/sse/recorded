@@ -1,0 +1,64 @@
+data: {"id":"evt_23794ba68001npOgvlTfXvGuJz","type":"server.connected","data":{"stream":"aa3d3963-e7f2-4d29-9516-d3a222b80d1d"}}
+
+: heartbeat
+
+data: {"id":"evt_23794be8f001XnDhVRUKg12l3m","created":1796228824719,"type":"worktree.resolved","data":{"projectID":"997aa9a40086788e81bf452c80fad62830c7f036","directory":"/home/user/project","previous":"deb070e37a9796e5e38b9305c319b3db1536333e"},"durable":{"aggregateID":"997aa9a40086788e81bf452c80fad62830c7f036","seq":0,"version":1}}
+
+data: {"id":"evt_23794be95001dadvs4vZ5eisxB","created":1796228824725,"type":"project.updated","location":{"directory":"/home/user/project"},"data":{"id":"997aa9a40086788e81bf452c80fad62830c7f036","canonical":"/home/user/project","vcs":"git","time":{"created":1796228824713,"updated":1796228824713,"active":1796228824724},"sandboxes":[]}}
+
+data: {"id":"evt_23794c0d6001VudRQacSXucA5C","created":1796228825302,"type":"models-dev.refreshed","data":{}}
+
+data: {"id":"evt_23794c2ba001v5V1P8wL4szE79","created":1796228825786,"type":"project.updated","location":{"directory":"/home/user/.config/opencode"},"data":{"id":"5e2ce2e9dbb97b8821af5af87633e899c6dd0497","canonical":"/home/user/.config/opencode","time":{"created":1796228825785,"updated":1796228825785,"active":1796228825786},"sandboxes":[]}}
+
+data: {"id":"evt_23794c37100175deR1yFFrJ3Bj","created":1796228825969,"type":"integration.updated","location":{"directory":"/home/user/project"},"data":{}}
+
+data: {"id":"evt_23794c376001kzCHZCPRgy9PTh","created":1796228825974,"type":"provider.updated","location":{"directory":"/home/user/project"},"data":{}}
+
+data: {"id":"evt_23794c37d0011sWhfEXMX3epik","created":1796228825981,"type":"model.updated","location":{"directory":"/home/user/project"},"data":{}}
+
+data: {"id":"evt_23794c3b9001FaHxpcDsYGRnBn","created":1796228826041,"type":"vcs.branch.updated","location":{"directory":"/home/user/project"},"data":{"branch":"main"}}
+
+data: {"id":"evt_23794c3b9002FluiNLWxmhgr4k","created":1796228826041,"type":"agent.updated","location":{"directory":"/home/user/project"},"data":{}}
+
+data: {"id":"evt_23794c3ba0011zJ5SvcKZ4CIPY","created":1796228826042,"type":"command.updated","location":{"directory":"/home/user/project"},"data":{}}
+
+data: {"id":"evt_23794c3ba002cvYkyGwqTYCJGC","created":1796228826042,"type":"skill.updated","location":{"directory":"/home/user/project"},"data":{}}
+
+data: {"id":"evt_23794c3d9001tL8v2H3NT04Nyr","created":1796228826073,"type":"artifact.updated","location":{"directory":"/home/user/project"},"data":{}}
+
+data: {"id":"evt_23794c3dc001UhJCfJkYjl2Vjw","created":1796228826076,"type":"websearch.updated","location":{"directory":"/home/user/project"},"data":{}}
+
+data: {"id":"evt_23794c3dd001IC98RfkEzxzb6j","created":1796228826078,"type":"reference.updated","location":{"directory":"/home/user/project"},"data":{}}
+
+data: {"id":"evt_23794c3ed001U6LLxv5zZex4z5","created":1796228826093,"type":"plugin.updated","location":{"directory":"/home/user/project"},"data":{}}
+
+data: {"id":"evt_23794c407001926z5IphcmPDuu","created":1796228826119,"type":"integration.updated","location":{"directory":"/home/user/.config/opencode"},"data":{}}
+
+data: {"id":"evt_23794c40d001ewgUU8dy7YX1DS","created":1796228826125,"type":"provider.updated","location":{"directory":"/home/user/.config/opencode"},"data":{}}
+
+data: {"id":"evt_23794c412001doKdJlhkVIL4I4","created":1796228826130,"type":"model.updated","location":{"directory":"/home/user/.config/opencode"},"data":{}}
+
+data: {"id":"evt_23794c415001knBrglDrE0UqhS","created":1796228826133,"type":"agent.updated","location":{"directory":"/home/user/.config/opencode"},"data":{}}
+
+data: {"id":"evt_23794c415002RT0huvDMKdy9tE","created":1796228826133,"type":"command.updated","location":{"directory":"/home/user/.config/opencode"},"data":{}}
+
+data: {"id":"evt_23794c415003E7tmXiGqYIz7DN","created":1796228826133,"type":"skill.updated","location":{"directory":"/home/user/.config/opencode"},"data":{}}
+
+data: {"id":"evt_23794c4190011WZzpW4MY2Hu7T","created":1796228826137,"type":"artifact.updated","location":{"directory":"/home/user/.config/opencode"},"data":{}}
+
+data: {"id":"evt_23794c41a0016H6kno2uQ3fbQV","created":1796228826138,"type":"websearch.updated","location":{"directory":"/home/user/.config/opencode"},"data":{}}
+
+data: {"id":"evt_23794c41a003vyFhQ5yfMy1Amt","created":1796228826138,"type":"reference.updated","location":{"directory":"/home/user/.config/opencode"},"data":{}}
+
+data: {"id":"evt_23794c41b0010vzHOW8ZfbTpMF","created":1796228826139,"type":"plugin.updated","location":{"directory":"/home/user/.config/opencode"},"data":{}}
+
+data: {"id":"evt_23794c474001v48A0jmGN76Lka","created":1796228826228,"type":"session.created","location":{"directory":"/home/user/project"},"data":{"sessionID":"ses_dc86b3b92ffeEy4UdqK3e6nJD5","slug":"brave-sailor","version":"2.4.3","projectID":"997aa9a40086788e81bf452c80fad62830c7f036","location":{"directory":"/home/user/project"},"subpath":"","title":"fixture session"},"durable":{"aggregateID":"ses_dc86b3b92ffeEy4UdqK3e6nJD5","seq":0,"version":1}}
+
+data: {"id":"evt_23794c4aa001GUAKRbsSnt293v","created":1796228826282,"type":"pty.created","location":{"directory":"/home/user/project"},"data":{"info":{"id":"pty_23794c498001c0TMMJG58qvWAh","title":"fixture","command":"/bin/sh","args":["-c","echo fixture; sleep 2","-l"],"cwd":"/home/user/project","status":"running","pid":3823219}}}
+
+data: {"id":"evt_23794cc9f00152I9I9EB0Dm6tN","created":1796228828319,"type":"pty.exited","location":{"directory":"/home/user/project"},"data":{"id":"pty_23794c498001c0TMMJG58qvWAh","exitCode":0}}
+
+data: {"id":"evt_23794ce78001P2FbTVIfEm9Smn","created":1796228828792,"type":"pty.deleted","location":{"directory":"/home/user/project"},"data":{"id":"pty_23794c498001c0TMMJG58qvWAh"}}
+
+data: {"id":"evt_23794ce7b001sN4WJrDHOKG14v","created":1796228828795,"type":"session.deleted","data":{"sessionID":"ses_dc86b3b92ffeEy4UdqK3e6nJD5"},"durable":{"aggregateID":"ses_dc86b3b92ffeEy4UdqK3e6nJD5","seq":1,"version":2}}
+

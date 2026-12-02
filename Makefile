@@ -27,9 +27,12 @@ OCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c
 GEN_SRC  := ocore/gen/oc_types.c ocore/gen/oc_api.c
 GOLDEN   := tests/ocgen/golden
 
-TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay
+TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_net
+FOLDS    := $(UPSTREAM)/packages/cli-rs/parity/fixtures/F.7/folds.json
+NET_SRC  := ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_sse.c
+CORE_SRC := ocore/src/ocore.c ocore/src/oc_local.c ocore/src/oc_store.c $(NET_SRC) $(GEN_SRC) ocore/src/oc_rt.c
 
-.PHONY: all test fuzz gen gen-check apidiff record aros lha aros-test clean
+.PHONY: all test test-live fuzz gen gen-check apidiff record aros lha aros-test clean
 all: test
 
 # ---------------------------------------------------------------- generator
@@ -61,12 +64,39 @@ $(B)/test_noise: tests/unit/test_noise.c ocore/src/oc_noise.c | $(B)
 $(B)/test_replay: tests/unit/test_replay.c $(GEN_SRC) ocore/src/oc_rt.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Itests/unit $^ $(HOSTLIBS) -o $@
 
-test: $(TESTS)
+$(B)/test_store: tests/unit/test_store.c ocore/src/oc_store.c | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -ljansson -o $@
+
+$(B)/test_sse: tests/unit/test_sse.c ocore/src/oc_sse.c ocore/src/oc_store.c | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -ljansson -o $@
+
+$(B)/test_net: tests/net/test_net.c $(NET_SRC) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Itests/unit $^ -ljansson -lcurl -lpthread -o $@
+
+$(B)/test_core: tests/net/test_core.c $(CORE_SRC) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
+
+$(B)/test_net_tsan: tests/net/test_net.c $(NET_SRC) | $(B)
+	$(CC) -std=gnu99 -g -O1 -fsanitize=thread -Iocore/include -Iocore/gen -Itests/unit $^ -ljansson -lcurl -lpthread -o $@
+
+test: $(TESTS) $(B)/test_net_tsan
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_rt
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_golden
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_noise $(FIXTURES)/noise-xx-vectors.json $(FIXTURES)/link-v1-transcript.json
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_replay tests/fixtures/*.json
+	ASAN_OPTIONS=detect_leaks=1 $(B)/test_store $(FOLDS)
+	ASAN_OPTIONS=detect_leaks=1 $(B)/test_sse tests/fixtures/server-v2.json
+	ASAN_OPTIONS=detect_leaks=1 tests/net/run.sh $(B)/test_net
+	tests/net/run.sh $(B)/test_net_tsan
 	$(PY) -m unittest discover -s tests/tools -q
+
+$(B)/oclive: tests/live/oclive.c $(CORE_SRC) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
+
+# make test-live: ocore against a throwaway local `opencode serve` (needs opencode on PATH)
+test-live: $(B)/test_core $(B)/oclive
+	tests/live/with-server.sh $(B)/test_core @BASE pw
+	tests/live/with-server.sh sh -c '$(PY) -I tests/live/drive.py @BASE pw 40 & $(B)/oclive @BASE pw 45 http://127.0.0.1:9; s=$$?; wait; exit $$s'
 
 # make apidiff OLD=path/to/old/openapi.json [NEW=...]: report against tools/apidiff/bound.txt
 NEW ?= $(SPEC)
@@ -87,11 +117,18 @@ $(B)/fuzz_link: tests/fuzz/fuzz_link.c ocore/src/oc_noise.c | $(B)
 $(B)/fuzz_decode: tests/fuzz/fuzz_decode.c $(GEN_SRC) ocore/src/oc_rt.c | $(B)
 	$(FUZZCC) $(FUZZFLAGS) $^ $(HOSTLIBS) -o $@
 
-fuzz: $(B)/fuzz_event $(B)/fuzz_link $(B)/fuzz_decode
-	@mkdir -p $(B)/corpus/event $(B)/corpus/link $(B)/corpus/decode
+$(B)/fuzz_sse: tests/fuzz/fuzz_sse.c ocore/src/oc_sse.c | $(B)
+	$(FUZZCC) $(FUZZFLAGS) $^ -ljansson -o $@
+$(B)/fuzz_store: tests/fuzz/fuzz_store.c ocore/src/oc_store.c | $(B)
+	$(FUZZCC) $(FUZZFLAGS) $^ -ljansson -o $@
+
+fuzz: $(B)/fuzz_event $(B)/fuzz_link $(B)/fuzz_decode $(B)/fuzz_sse $(B)/fuzz_store
+	@mkdir -p $(B)/corpus/event $(B)/corpus/link $(B)/corpus/decode $(B)/corpus/sse $(B)/corpus/store
 	$(B)/fuzz_event  -max_total_time=$(FUZZ_SECS) $(B)/corpus/event tests/fuzz/seed/event
 	$(B)/fuzz_link   -max_total_time=$(FUZZ_SECS) $(B)/corpus/link
 	$(B)/fuzz_decode -max_total_time=$(FUZZ_SECS) $(B)/corpus/decode tests/fuzz/seed/decode
+	$(B)/fuzz_sse    -max_total_time=$(FUZZ_SECS) $(B)/corpus/sse tests/fuzz/seed/sse
+	$(B)/fuzz_store  -max_total_time=$(FUZZ_SECS) -dict=tests/fuzz/store.dict $(B)/corpus/store tests/fuzz/seed/store
 
 # ---------------------------------------------------------------- AROS
 A        := build/aros
@@ -99,7 +136,8 @@ AROS_ENV := . ci/aros-env.sh &&
 ACFLAGS  := -D_XOPEN_SOURCE=600 -D__BSD_VISIBLE=1 -Iocore/include -Iocore/gen
 ALIBS    := -L$$AROS_DEPS/lib -ljansson -lcrypto -lz -lmiami -lnet
 AOBJ     := $(A)/obj
-LIBOCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c ocore/src/oc_aros_tls.c $(GEN_SRC)
+LIBOCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c ocore/src/oc_aros_tls.c ocore/src/oc_store.c \
+                ocore/src/oc_sse.c ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_local.c ocore/src/ocore.c $(GEN_SRC)
 
 aros:
 	@mkdir -p $(AOBJ) $(A)/tests
@@ -112,6 +150,9 @@ aros:
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Itests/unit -I$$AROS_DEPS/include tests/unit/test_replay.c -L$(A) -locore $(ALIBS) -o $(A)/tests/test_replay; \
 	$$AROS_CC $$AROS_CFLAGS -Iocore/include -I$(GOLDEN) -Itests/unit -I$$AROS_DEPS/include tests/unit/test_golden.c \
 	  $(GOLDEN)/oc_types.c $(GOLDEN)/oc_api.c ocore/src/oc_rt.c $(ALIBS) -o $(A)/tests/test_golden; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Itests/unit -I$$AROS_DEPS/include tests/unit/test_store.c -L$(A) -locore $(ALIBS) -o $(A)/tests/test_store; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Itests/unit -I$$AROS_DEPS/include tests/unit/test_sse.c -L$(A) -locore $(ALIBS) -o $(A)/tests/test_sse; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -I$$AROS_DEPS/include tests/live/oclive.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/oclive; \
 	ci/aros-gates.sh $(A)/libocore.a $(A)/tests/*
 	@ls -l $(A)/libocore.a $(A)/tests
 

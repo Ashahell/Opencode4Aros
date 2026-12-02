@@ -1,0 +1,38 @@
+/* oc_sys.h - the little ocore needs from the OS: a lock, a second task, waking it, and
+ * waiting on curl's sockets or a wake.
+ *   AROS: SignalSemaphore, CreateNewProc + startup message, Signal(), WaitSelect() with the
+ *         wake signal in its mask. No libpthread (see CONTRIBUTING.md).
+ *   POSIX (Linux tests): pthread mutex and thread, a pipe, curl_multi_wait() on the pipe. */
+#ifndef OC_SYS_H
+#define OC_SYS_H
+
+#include <curl/curl.h>
+#include <stdint.h>
+
+typedef struct oc_lock oc_lock;
+oc_lock *oc_lock_new(void);
+void     oc_lock_take(oc_lock *l);
+void     oc_lock_give(oc_lock *l);
+void     oc_lock_free(oc_lock *l);
+
+typedef struct oc_task oc_task;
+/* Starts fn(self, arg) on its own task. fn must call oc_task_ready(self) before anything
+ * may wake it, and returns to end; oc_task_join() waits for that. */
+oc_task *oc_task_start(const char *name, void (*fn)(oc_task *self, void *arg), void *arg);
+void     oc_task_ready(oc_task *t);
+void     oc_task_join(oc_task *t);
+
+/* Wakes the task's oc_task_wait(); any task may call it. */
+void     oc_task_wake(oc_task *t);
+/* On the task itself: waits for curl socket activity, a wake, or timeout_ms. */
+int      oc_task_wait(oc_task *t, CURLM *multi, long timeout_ms);
+
+int64_t  oc_now_ms(void);           /* monotonic milliseconds */
+
+/* Debug trace: when oc_trace_path is set, oc_trace() appends one line (with the time and
+ * the calling task) to that file, opening and closing it each time so a hang leaves it
+ * complete. Any task. */
+extern const char *oc_trace_path;
+void     oc_trace(const char *fmt, ...);
+
+#endif

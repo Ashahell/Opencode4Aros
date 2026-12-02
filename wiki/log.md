@@ -66,3 +66,13 @@
 - Updated: Gate G0 Report
 - Updated: All-C Client Design
 - Updated: Risks and Open Questions
+
+## [2026-12-02] ingest | Phase 2 Core
+- Disposition: New; Update
+- Raw: raw/port/2026-12-02-phase2-log.md
+- Updated: Risks and Open Questions
+
+## [2026-12-02] ingest | Phase 2 Core (soaks)
+- Disposition: Update
+- Raw: raw/port/2026-12-02-phase2-log.md
+- Updated: Risks and Open Questions
