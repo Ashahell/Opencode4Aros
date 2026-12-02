@@ -1,0 +1,190 @@
+# OpenCode for AROS — Implementation Plan (all C)
+
+Baseline: OpenCode mainline **2.4.3** (anomalyco/opencode @ 47fd6e9, 2026-12-02), AROS x86_64 + AROS-contrib @ 4e70368.
+Knowledge base: [wiki/index.md](wiki/index.md). Design: [All-C client design](wiki/port/c-client-design.md), [Porting strategy](wiki/port/porting-strategy.md).
+
+**Decision (2026-12-02): every AROS component is written in C.** One toolchain (clang 20 for AROS ABI v1, see Phase 0), the AROS SDK, and contrib libraries only.
+
+**Status (2026-12-02): Gate G0 passed with conditions** — [Gate G0 report](wiki/port/gate-g0-report.md), [Phase 0 results](wiki/port/phase0-results.md).
+
+---
+
+## 1. Goals and non-goals
+
+**Goals**
+1. An AROS-native desktop app ("OpenCode" for AROS) on Zune/MUI — no web engine, no emulation.
+2. Full use of OpenCode 2.x: sessions, streaming chat, tools, permissions, diffs, models/agents, MCP, multiple locations, pairing.
+3. The agent can work on **AROS files and run AROS commands** (machine worker).
+4. Tracks upstream mainline automatically: each upstream release yields a tested AROS build with minimal manual work; installed copies self-update.
+
+**Non-goals (v1)**
+- Running the TypeScript engine on AROS (no Bun/Node/JIT; no mmap; vfork-only).
+- Porting the Electron/SolidJS desktop or the OpenTUI terminal UI.
+- Rust anywhere in the AROS deliverables.
+- m68k/PPC builds (C keeps them possible for v2).
+
+## 2. Target architecture
+
+```
+AROS (all C)                                          Host: Linux/macOS VM, LAN box, or cloud
+┌────────────────────────────────────────────┐       ┌─────────────────────────────────┐
+│ OpenCode (Zune)                            │ HTTP  │ opencode serve --service (2.x)  │
+│  ui/*  ──► ocore-c API                     │ +TLS  │  /api/*  (openapi.json)         │
+│   gen/oc_types, oc_api, oc_events (ocgen)  │ SSE ◄─┤  /api/event                     │
+│   oc_net · oc_sse · oc_ws · oc_store       │ WS    │  /api/experimental/machine/link │
+│   oc_local · oc_md                         │       │             ▲                   │
+│   curl 8.21.0 · OpenSSL 4.0.x · jansson    │       │             │                   │
+│ OpenCode-Machine (C): oc_noise + fs/proc   │─Noise XX over WS────┘                   │
+│ OpenCode-Update (C launcher/updater)       │       └─────────────────────────────────┘
+└────────────────────────────────────────────┘
+```
+
+| Component | Language | Depends on |
+|---|---|---|
+| `ocore-c` (static lib `libocore.a`) | C99 | curl, openssl, jansson, codesets |
+| `OpenCode` desktop | C + Zune | ocore-c, muimaster, texteditor/nlist/listtree/betterstring/busy/calltips/qrcode, application.library, locale |
+| `OpenCode-Machine` worker | C | ocore-c (`oc_ws`, `oc_noise`), dos, exec |
+| `OpenCode-Update` | C | ocore-c (`oc_net`), lha/unarc |
+| `tools/ocgen` | Python 3 (CI host only) | upstream `openapi.json` |
+
+## 3. Repository layout
+
+```
+/                      PLAN.md, README, LICENSE (MIT, like upstream)
+upstream/              git submodule → anomalyco/opencode (pinned tag) — source of openapi.json & tests
+tools/ocgen/           OpenAPI → C generator (+ golden tests)
+tools/apidiff/         openapi.json / event diff between tags
+ocore/                 include/ocore.h, src/{net,sse,ws,store,local,md,noise,arena}.c, gen/ (generated, committed)
+app/                   Zune desktop: src/, classes/ (custom MCCs), catalogs/, icons/, mmakefile.src + Makefile
+machine/               worker daemon
+updater/               launcher + updater
+tests/                 unit (Linux+hosted AROS), replay fixtures, fuzz, QEMU harness
+ci/                    toolchain container, workflows, signing
+raw/, wiki/            llm-wiki
+```
+
+Build rules for every C object (revised after Phase 0): clang 20 via `ci/x86_64-aros-cc` (`--target=x86_64-unknown-aros -mcmodel=large -mno-red-zone`, `--sysroot` = the SDK frozen in `build/sdk` by `ci/sdk-freeze.sh`), `-O2 -fno-stack-protector -fno-strict-aliasing`. ABI v1 passes the library base as the last C argument; CI gate `objdump -d | grep -c 'mov %rax,%r12'` == 0 stays. Never link libpthread (CI gate: no `__pthread_Init_Func`); `ocore/src/oc_aros_tls.c` covers curl's pthread use. curl patches: `SO_NOSIGPIPE` off on AROS, contrib's non-blocking sockets kept (`ci/build-deps.sh`).
+
+## 4. Phases
+
+### Phase 0 — Feasibility spikes (≈3 weeks)
+| Spike | Done when |
+|---|---|
+| S0.1 Toolchain container | x86_64-aros-gcc + SDK + contrib curl/openssl/jansson in Docker; hello-curl links; r12 audit = 0 |
+| S0.2 HTTP + auth | from hosted AROS and QEMU (`-nic user,model=e1000,ipv6=off`): curl GET an `/api/...` endpoint with Basic auth `opencode:<password>` over HTTP and HTTPS |
+| S0.3 SSE | 10 min `/api/event` stream on a dedicated exec task, no AROSTCP panic; if `tcp_output` panic → neutralise curl non-blocking connect |
+| S0.4 WebSocket | `curl_ws_send/recv` echo against `opencode serve` (pty socket) |
+| S0.5 ocgen dry run | generator ingests all 575 schemas / 105 event variants; compiles with gcc for Linux and AROS; size report |
+| S0.6 Noise | `Noise_XX_25519_AESGCM_SHA256` handshake on OpenSSL 4 passes upstream's pinned transcript vectors; `hello` exchanged with a live server |
+| S0.7 Zune transcript | custom MCC renders UTF-8 Markdown + code block (freetype2/codesets) with streaming appends |
+| **Gate G0** | all spikes green or a documented workaround; else re-plan |
+
+**Phase 0 outcome (2026-12-02):** all seven spikes green on QEMU and/or the Dell E6320 (real hardware); see the [Gate G0 report](wiki/port/gate-g0-report.md). Conditions carried into Phase 1:
+1. Find the Dell `Run` startup crash (our binaries crash in exec `Remove()` before `main` when started with `Run`; direct start works).
+2. S0.2 over HTTPS against a real certificate.
+3. QEMU lane on e1000; rerun the 10 min SSE soak and live machine link there.
+4. Toolchain container = `ci/` + frozen SDK (Phase 1 step 2).
+5. Server must run with `OPENCODE_FLAGS=machines` for the machine worker (Phase 5) while the link API is experimental.
+
+### Phase 1 — Foundations (≈3 weeks)
+1. Repo, submodule, CONTRIBUTING (AROS C rules above; `IPTR`; no `fork`; `VOL:name` never `VOL:/`; no constructors in libraries; lazy init).
+2. CI: Linux build + unit tests + ASan/UBSan + libFuzzer targets; AROS cross-build; `.lha` packaging.
+3. `tools/ocgen` v1 (rules in [All-C client design](wiki/port/c-client-design.md)): types, encoders/decoders, endpoint wrappers, event union; golden tests; "regenerate and diff" CI gate.
+4. `tools/apidiff`: additive vs breaking report per tag.
+5. Test harness: replay fixtures recorded with upstream `http-recorder`; hosted-AROS runner; QEMU runner (log upload via httppost, HMP `screendump`).
+
+### Phase 2 — `ocore-c` (≈6 weeks)
+- `oc_arena`: per-response arenas; one free per response; bounded pools (no fragmentation creep).
+- `oc_net`: network task owning a curl multi handle; requests arrive by exec message port; replies posted back + `Signal()` to the UI task; Basic auth / pairing session token; 401 or connect failure → rediscover, never resend a possibly-delivered request.
+- `oc_sse`: parser, `server.connected` first, silence timeout, reconnect with backoff, bounded batch queue, adjacent-delta merge, resync on reconnect.
+- `oc_ws`: curl WebSocket wrapper (pty, client MCP socket, machine link).
+- `oc_store`: C port of upstream cli-rs store — sessions, messages, parts, permissions, forms, projects, locations, shells; change log of 256 revisions with `oc_store_changes_since(rev)`.
+- `oc_local`: `ENVARC:OpenCode/` (servers, password via keyfile, pins, history, `cli.json` subset).
+- Public API `ocore.h`: `oc_init`, `oc_connect`, `oc_pair`, `oc_call_<op>` (generated), `oc_store_*`, `oc_events_signal`, `oc_free`.
+- Tests: upstream cli-rs store/event test cases ported to C; replay suites green on Linux and hosted AROS; fuzzers for SSE parser and decoders.
+- **Gate G2**: 1 h live soak on AROS, store matches server, `Avail` delta stable.
+
+### Phase 3 — Desktop MVP (≈6 weeks)
+| Feature | Zune |
+|---|---|
+| Connect: URL, password, pair code, saved servers | Window, BetterString, `qrcode` (phone pairing) |
+| Projects/locations + session list | Listtree / NList |
+| Streaming transcript, tool-call cards, collapsible parts | custom `OCTranscript.mcc` |
+| Prompt composer, slash commands, @file completion, history | TextEditor + Calltips |
+| Model/agent picker, abort, retry | Popupmenu, Cycle |
+| Permission + form requests | modal Window |
+| Status: connection, tokens, cost | Text + Busy |
+- **Exit**: full coding session from AROS against a host server on QEMU and real hardware.
+
+### Phase 4 — Desktop parity (≈8 weeks)
+- Diff viewer (`OCDiff.mcc`, unified/side-by-side, accept/revert), file browser, search.
+- MCP, plugins list, providers/credentials, usage, worktrees, VCS panel.
+- Multi-window/tabbed sessions, `application.library` notifications, AppIcon/AppWindow file drop, clipboard via codesets.
+- ARexx port: `PROMPT`, `NEWSESSION`, `ABORT`, `GETSTATUS`, `OPEN`.
+- Locale catalogs (`.cd/.ct`), keyboard shortcuts, Zune prefs theming.
+- `parity/deviations/*.md` in upstream cli-rs format.
+
+### Phase 5 — Machine worker (≈6 weeks, parallel with 3–4)
+- Identity: Ed25519 key in `ENVARC:OpenCode/machine.key`; join secret from host UI; name `^[a-z][a-z0-9-]{1,62}$`.
+- Link: `oc_ws` → `oc_noise` (XX, AES-GCM, rekey every 2^20 messages) → frames (`0x00`/`0x01`, 65,518-byte pieces) → wire v3 JSON.
+- fs: `stat list read write append move remove mkdir` with POSIX↔AROS path mapping, protection bits, `MAX_MESSAGE` limit.
+- process: `start stdin attach kill release` via `SystemTags`/`CreateNewProc` + `PIPE:`; `kill` → `CTRL_C`; RC → exit code; replay buffer for `attach from`.
+- Tooling defaults from contrib `gnu/` (coreutils, grep, sed, diffutils, patch, findutils, abc-shell).
+- Autostart snippet in `S:User-Startup` (`Run <>NIL:`), `pr_WindowPtr = -1` to suppress requesters.
+- **Exit**: host session edits and builds an AROS C project on AROS.
+
+### Phase 6 — Updater and release pipeline (≈3 weeks)
+- Feed `…/update/<channel>/aros-x86_64.json` {version, upstream_version, host_min, host_max, url, sha512, size, date, notes, sig}.
+- Updater: check at start + daily; download; SHA-512 + Ed25519 (OpenSSL) verify; unpack to `OpenCode:Update/`; launcher swaps on next start; keep previous for rollback.
+- CI release: upstream tag → ocgen → apidiff → build → tests → sign → `dev`; promote to `beta`/`stable`.
+- Distribution: GitHub Releases; Aminet/AROS Archives `.lha` for stable.
+
+### Phase 7 — Hardening and v1.0 (≈4 weeks)
+- 24 h soak, reconnect storms, 10k-part transcripts, AROSTCP stress, Mungwall build in CI.
+- Crash capture via `bug()`/`RawPutChar` → serial; fuzz corpus in CI.
+- AmigaGuide + HTML docs, Installer script, screenshots; v1.0.
+
+## 5. Upstream-tracking procedure (steady state)
+
+1. Bot detects new upstream tag (`opencode.ai/update/api/latest/cli` or GitHub tags).
+2. Bump submodule → run `ocgen` → commit regenerated `ocore/gen/`.
+3. `apidiff`: additive → auto-continue; breaking in bound endpoints/events → issue, `stable` stays on previous.
+4. Build + tests (Linux, hosted AROS, QEMU vs live `opencode serve` of the same tag).
+5. Publish `dev`; promote per policy. Target: AROS build within 48 h of an additive upstream release.
+6. Monthly: port new upstream cli-rs client behaviours (events/store/follow) to `ocore-c`; update wiki.
+
+## 6. Testing strategy
+
+| Level | What | Where |
+|---|---|---|
+| Unit | arena, SSE parser, store, path mapping, Noise vectors, frames | Linux (ASan/UBSan) + hosted AROS |
+| Fuzz | SSE, generated decoders, Noise frames, wire JSON | Linux libFuzzer |
+| Contract | replayed upstream sessions through `ocore-c` | Linux + hosted AROS |
+| Conformance | machine worker vs upstream machine tests | Linux host + QEMU AROS |
+| E2E | ARexx-scripted UI against live server | QEMU headless (never rely on `WaitTOF`) |
+| Soak | 24 h session, `Avail` deltas | QEMU + real HW |
+
+## 7. Milestones (team of 2–3)
+
+| Milestone | Content | Week |
+|---|---|---|
+| M0 | Gate G0 | 3 |
+| M1 | Foundations, ocgen v1, CI | 6 |
+| M2 | ocore-c on AROS (G2) | 12 |
+| M3 | Desktop MVP (alpha) | 18 |
+| M4 | Machine worker beta | 12–24 (parallel) |
+| M5 | Desktop parity (beta) | 26 |
+| M6 | Self-update + automated upstream tracking | 29 |
+| M7 | v1.0 | 33 |
+
+## 8. Key risks ([details](wiki/port/risks-and-open-questions.md))
+
+R1 generator coverage of 575 schemas / 105 events · R2 curl SSE/WS on AROS · R3 AROSTCP non-blocking-connect panic / IPv6 crash · R4 SDK ABI mismatch · R5 Zune UTF-8 rendering · R6 machine link is `experimental` · R7 no git on AROS · R8 no fork/PTY · R9 memory fragmentation · R10 upstream churn · R11 C memory safety (mitigated by arenas, fuzzing, sanitizers).
+
+After Phase 0: R1, R2, R5 retired by passing spikes (generator covers all 575 schemas and 105 events; SSE 10 min and WebSocket pass; UTF-8 renders). R3 not seen (no tcp_output panic, IPv6 disabled). R4 handled by the frozen SDK and r12 gate. New: R12 Dell `Run` startup crash (open).
+
+## 9. Decisions needed from you
+
+1. Host deployment default (local Linux VM / LAN server / cloud via pairing).
+2. Target AROS distributions (ABIv11 x86_64 only? AROS One, Icaros?).
+3. Release hosting and signing key custody.

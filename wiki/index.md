@@ -1,0 +1,36 @@
+# Knowledge Base Index
+
+## opencode
+
+Upstream OpenCode 2.x: architecture, protocol, clients, update feeds.
+
+| Article | Summary | Updated |
+|---------|---------|---------|
+| [OpenCode 2.x Architecture](opencode/opencode-2-architecture.md) | Shared background service, package map, why the engine stays off AROS | 2026-12-02 |
+| [HTTP API and Event Stream](opencode/http-api-and-event-stream.md) | openapi.json (162 paths), SSE `/api/event`, Basic auth, pairing, compat rules | 2026-12-02 |
+| [Native Rust Client (cli-rs)](opencode/native-rust-client-cli-rs.md) | Upstream Rust client; behavioural reference for ocore-c (reuse dropped) | 2026-12-02 |
+| [Machine Link Protocol](opencode/machine-link-protocol.md) | Noise XX worker protocol for remote fs/process tools | 2026-12-02 |
+| [Update Feeds and Release Channels](opencode/update-and-release-channels.md) | opencode.ai/update Worker, channels, manifest format | 2026-12-02 |
+
+## aros
+
+AROS platform components available for the port.
+
+| Article | Summary | Updated |
+|---------|---------|---------|
+| [AROS-contrib Components](aros/aros-contrib-components.md) | curl, openssl, jansson, sqlite, rust crates, MUI classes mapped to needs | 2026-12-02 |
+| [AROS Rust Toolchain](aros/aros-rust-toolchain.md) | [Outdated] Rust crosstool; not used (project is all C) | 2026-12-02 |
+| [AROS Core: Zune and Libraries](aros/aros-core-zune-and-libs.md) | Zune classes and system libs mapped to desktop UI elements | 2026-12-02 |
+
+## port
+
+Decisions, process and risks for the AROS port.
+
+| Article | Summary | Updated |
+|---------|---------|---------|
+| [Gate G0 Report](port/gate-g0-report.md) | G0 passed with conditions; spike evidence, size, carry-over items | 2026-12-02 |
+| [Phase 0 Results](port/phase0-results.md) | Spike outcomes on QEMU and the Dell; pthread, curl and SDK fixes | 2026-12-02 |
+| [Porting Strategy](port/porting-strategy.md) | Host engine + all-C AROS stack: Zune desktop, ocore-c, machine worker | 2026-12-02 |
+| [All-C Client Design](port/c-client-design.md) | ocgen OpenAPI→C generator, ocore-c modules, AROS C constraints | 2026-12-02 |
+| [Upstream Tracking](port/upstream-tracking.md) | CI build loop and on-AROS self-update loop | 2026-12-02 |
+| [Risks and Open Questions](port/risks-and-open-questions.md) | Ranked risks with Phase 0 probes | 2026-12-02 |

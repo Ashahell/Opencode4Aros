@@ -1,0 +1,28 @@
+# Upstream Tracking: Keeping the AROS Desktop Current
+
+> Sources: [Update and release channels](../opencode/update-and-release-channels.md); [Native Rust client](../opencode/native-rust-client-cli-rs.md); [HTTP API](../opencode/http-api-and-event-stream.md)
+> Raw: [C client inputs](../../raw/opencode/c-client-inputs.md); [update service README](../../raw/opencode/update-service-readme.md); [cli-rs architecture](../../raw/opencode/cli-rs-native-client-architecture.md)
+> Updated: 2026-12-02
+
+## Overview
+
+The project requirement — the desktop stays updatable as mainline changes — is solved in two loops: a **build loop** (port CI follows upstream automatically) and a **delivery loop** (the AROS app updates itself from the port's own feed). The protocol is the only coupling point, so the loops key off `packages/protocol` and `packages/schema` diffs.
+
+## Build loop (CI, Linux)
+
+1. Trigger: new upstream tag, or nightly poll of `opencode.ai/update/api/latest/cli`; optional `dev` channel on every mainline commit.
+2. Vendor upstream as a git submodule pinned to the tag; the port keeps patches in `patches/upstream/*.patch` (quilt-style, must apply cleanly).
+3. Regenerate: run `tools/ocgen` on upstream `openapi.json` → `gen/oc_*.{h,c}` (see [All-C client design](c-client-design.md)); CI fails if committed generated code differs.
+4. API diff report: compare old/new `openapi.json` + schema events; classify additive vs breaking; breaking changes open an issue and block auto-release.
+5. Cross-build with AROS toolchain container (x86_64-aros-gcc only, SDK pinned by absolute path; audit `mov %rax,%r12` count = 0).
+6. Test: replay recorded server sessions (captured with upstream `http-recorder`) through `ocore-c` built for Linux and for hosted AROS; port upstream cli-rs store/event test cases to C; boot hosted AROS or QEMU, run the app headless against a live `opencode serve` of the same tag.
+7. Package `.lha` + manifest (version, SHA-512, size, date, min host version), sign with Ed25519, publish to the port's channel (`dev`, `beta`, `stable`).
+
+## Delivery loop (on AROS)
+
+- `OpenCode` checks the port feed at start and daily; shows release notes; downloads via the core HTTP stack; verifies SHA-512 + signature; unpacks to `OpenCode:Update/`; a tiny launcher swaps directories on next start (running binaries/libraries stay resident — never hot-swap a `.library`).
+- Host compatibility: on connect, read server version; if outside `[min,max]` of the build, show "update OpenCode on host" or "update AROS client".
+
+## See Also
+
+- [Porting strategy](porting-strategy.md)

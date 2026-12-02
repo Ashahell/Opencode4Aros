@@ -1,0 +1,61 @@
+# Wiki Log
+
+## [2026-12-02] ingest | OpenCode 2.x Architecture
+- Disposition: New
+- Raw: raw/opencode/monorepo-snapshot-2.4.3.md
+- Raw: raw/opencode/2026-10-14-opencode-2-0-secondary-coverage.md
+
+## [2026-12-02] ingest | HTTP API and Event Stream
+- Disposition: New
+- Raw: raw/opencode/v2-specs-event-stream-architecture.md
+- Raw: raw/opencode/server-auth-pairing-sources.md
+
+## [2026-12-02] ingest | Native Rust Client (cli-rs)
+- Disposition: New
+- Raw: raw/opencode/cli-rs-native-client-architecture.md
+
+## [2026-12-02] ingest | Machine Link Protocol
+- Disposition: New
+- Raw: raw/opencode/machine-link-protocol-sources.md
+
+## [2026-12-02] ingest | Update Feeds and Release Channels
+- Disposition: New
+- Raw: raw/opencode/update-service-readme.md
+
+## [2026-12-02] ingest | OpenCode 2.x Architecture (process-daemon)
+- Disposition: Update
+- Raw: raw/opencode/process-daemon-readme.md
+
+## [2026-12-02] ingest | AROS-contrib Components
+- Disposition: New
+- Raw: raw/aros/aros-contrib-survey.md
+- Updated: AROS Rust Toolchain
+
+## [2026-12-02] ingest | AROS Core: Zune and Libraries
+- Disposition: New
+- Raw: raw/aros/aros-core-tree-listing.md
+
+## [2026-12-02] query | Porting Strategy, Upstream Tracking, Risks (synthesis pages)
+
+## [2026-12-02] ingest | All-C Client Design
+- Disposition: New; Update
+- Raw: raw/opencode/c-client-inputs.md
+- Updated: Porting Strategy
+- Updated: Upstream Tracking
+- Updated: Risks and Open Questions
+- Updated: AROS-contrib Components
+- Updated: AROS Rust Toolchain
+- Updated: Native Rust Client (cli-rs)
+
+## [2026-12-02] ingest | Phase 0 Results
+- Disposition: New
+- Raw: raw/port/2026-12-02-phase0-spike-log.md
+
+## [2026-12-02] ingest | Phase 0 results
+- Disposition: Update
+- Raw: raw/port/2026-12-02-phase0-spike-log.md
+
+## [2026-12-02] ingest | Gate G0 Report
+- Disposition: New; Update
+- Raw: raw/port/2026-12-02-phase0-spike-log.md
+- Updated: Phase 0 Results

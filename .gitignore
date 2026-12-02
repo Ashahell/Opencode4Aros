@@ -1,0 +1,6 @@
+build/
+__pycache__/
+# spike binaries (built into build/aros by the ci scripts)
+spikes/s01-toolchain/hello
+spikes/s02-net/bisect/*
+!spikes/s02-net/bisect/*.c

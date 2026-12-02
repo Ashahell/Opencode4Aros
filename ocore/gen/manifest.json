@@ -1,0 +1,24 @@
+{
+  "spec_title": "opencode HttpApi",
+  "schemas": 575,
+  "operations": 201,
+  "streaming_operations": [
+    "experimental.session.log",
+    "event.subscribe"
+  ],
+  "c_types": 1014,
+  "kinds": {
+    "struct": 817,
+    "enum": 68,
+    "union": 44,
+    "alias": 58,
+    "opaque": 21,
+    "array": 6
+  },
+  "files": [
+    "oc_api.c",
+    "oc_api.h",
+    "oc_types.c",
+    "oc_types.h"
+  ]
+}

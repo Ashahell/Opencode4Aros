@@ -1,0 +1,30 @@
+# Risks and Open Questions
+
+> Sources: [AROS Rust toolchain](../aros/aros-rust-toolchain.md); [Machine link](../opencode/machine-link-protocol.md); [AROS-contrib components](../aros/aros-contrib-components.md); aros-development skill notes
+> Raw: [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md); [machine link sources](../../raw/opencode/machine-link-protocol-sources.md); [monorepo snapshot](../../raw/opencode/monorepo-snapshot-2.4.3.md)
+> Updated: 2026-12-02
+
+## Overview
+
+Ranked risks for the port, with the probe that retires each one early.
+
+| # | Risk | Impact | Early probe (Phase 0) |
+|---|---|---|---|
+| R1 | Generator can't express all 575 schemas / 105 event variants in C | gaps in API | ocgen dry run; untyped `json_t*` fallback per op |
+| R2 | curl SSE/WebSocket on AROS (no non-blocking wakeup pipe) | no live events | 10 min SSE + WS echo from hosted AROS and QEMU |
+| R3 | AROSTCP non-blocking connect panic (`tcp_output`), IPv6 ND crash | VM hangs | QEMU `ipv6=off`; force blocking connect in curl (`curlx_nonblock` no-op) if it trips |
+| R4 | SDK ABI mismatch (r12 vs rdx) | crashes on first LVO | audit `mov %rax,%r12` == 0 on all artifacts |
+| R5 | Zune is not UTF-8 native; rich Markdown/code rendering | poor transcript | custom transcript class prototype |
+| R6 | Machine link is `experimental` and may change | worker breaks | conformance tests vs upstream TS tests; fallback: host-side SSHFS/SMB share |
+| R7 | No git on AROS | VCS tools fail for AROS-local repos | keep repo on host; or port git (libgit2 / dulwich-free) later |
+| R8 | Process model (no fork, no PTY) | `shell` tool semantics differ | `SystemTags` + PIPE:, document deviations |
+| R9 | Memory fragmentation / no `avail flush` | long sessions degrade | bounded caches, soak tests |
+| R10 | Upstream API churn (`experimental` = 43 operations) | frequent breaks | only bind stable groups first; gate experimental behind flags |
+
+## Open questions
+
+- Is upstream's Rust `opencode-worker` source public? Only as a behavioural reference — the AROS worker is C.
+- Which machine-link endpoints are mandatory for tool execution vs optional peers?
+- Target AROS flavours: x86_64 ABIv11 first; all-C keeps i386/m68k/PPC possible later.
+- Memory-safety in C JSON/network code: fuzz `oc_sse`, `oc_noise` frames and generated decoders on Linux (libFuzzer/ASan) in CI.
+- Host default: local Linux in a VM, LAN server, or OpenCode cloud via `/pair`?

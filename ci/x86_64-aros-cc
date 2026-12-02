@@ -1,0 +1,5 @@
+#!/bin/sh
+# Project-local AROS ABI v1 C driver over the frozen SDK (see ci/sdk-freeze.sh).
+S=$(cd "$(dirname "$0")/../build/sdk" && pwd)
+PATH=$S/tools:$PATH exec "$S/toolchain/bin/clang" --sysroot "$S/Developer" "$@" \
+  --target=x86_64-unknown-aros -mcmodel=large -mno-red-zone
