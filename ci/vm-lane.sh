@@ -5,6 +5,9 @@
 #   - opencode serve      127.0.0.1:4096  (guest: 10.0.2.2:4096), isolated XDG dirs
 #   - spike server        127.0.0.1:9295/9195 (the cloned guest's agent dials 9295)
 #   - QEMU                build/vm/oc_dh0.img (clone of the riqemu1 ABIv1 disk)
+#     net0 rtl8139 10.0.2.15 carries the agent; net1 e1000 10.0.3.15 (host 10.0.3.2) is the
+#     test path the plan asks for (the image notes e1000 once wedged on bursts, so the
+#     agent stays on rtl8139)
 # Monitor: unix socket build/vm/monitor.sock. Spool: build/vm/spool (file-based,
 # so `spike_server.py submit --spool build/vm/spool` works from outside the netns).
 # Usage: unshare -r -n --kill-child ci/vm-lane.sh
@@ -29,6 +32,7 @@ qemu-system-x86_64 -name oc_aros -m 2048 -smp 2 -enable-kvm -cpu host \
   -boot c -vga vmware -display "${VM_DISPLAY:-none}" \
   -monitor unix:"$VM/monitor.sock",server,nowait \
   -serial file:"$VM/serial.log" -netdev user,id=net0,ipv6=off -device rtl8139,netdev=net0 \
+  -netdev user,id=net1,net=10.0.3.0/24,ipv6=off -device e1000,netdev=net1 \
   -usb -device usb-tablet >"$VM/qemu.log" 2>&1 &
 echo "lane up: opencode=$! (see $VM/*.log)"
 wait

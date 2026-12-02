@@ -1,7 +1,7 @@
 # Risks and Open Questions
 
-> Sources: [AROS Rust toolchain](../aros/aros-rust-toolchain.md); [Machine link](../opencode/machine-link-protocol.md); [AROS-contrib components](../aros/aros-contrib-components.md); aros-development skill notes
-> Raw: [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md); [machine link sources](../../raw/opencode/machine-link-protocol-sources.md); [monorepo snapshot](../../raw/opencode/monorepo-snapshot-2.4.3.md)
+> Sources: project work log, 2026-12-02; [AROS Rust toolchain](../aros/aros-rust-toolchain.md); [Machine link](../opencode/machine-link-protocol.md); [AROS-contrib components](../aros/aros-contrib-components.md); aros-development skill notes
+> Raw: [Phase 1 work log](../../raw/port/2026-12-02-phase1-log.md); [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md); [machine link sources](../../raw/opencode/machine-link-protocol-sources.md); [monorepo snapshot](../../raw/opencode/monorepo-snapshot-2.4.3.md)
 > Updated: 2026-12-02
 
 ## Overview
@@ -20,6 +20,7 @@ Ranked risks for the port, with the probe that retires each one early.
 | R8 | Process model (no fork, no PTY) | `shell` tool semantics differ | `SystemTags` + PIPE:, document deviations |
 | R9 | Memory fragmentation / no `avail flush` | long sessions degrade | bounded caches, soak tests |
 | R10 | Upstream API churn (`experimental` = 43 operations) | frequent breaks | only bind stable groups first; gate experimental behind flags |
+| R12 | Dell: processes started by `Run` get no CLI, so the C startup takes the Workbench path and crashes before main | no `Run` or detached launch on that kickstart | cause measured in [Phase 1 Foundations](phase1-foundations.md); start directly, create tasks in code; AROS dos/shell fix |
 
 ## Open questions
 

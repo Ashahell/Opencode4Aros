@@ -1,0 +1,83 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "ocgen golden spec", "version": "0.0.1" },
+  "paths": {
+    "/api/item/{itemID}": {
+      "get": {
+        "operationId": "item.get",
+        "parameters": [
+          { "name": "itemID", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "location", "in": "query", "style": "deepObject", "explode": true,
+            "schema": { "type": "object", "properties": { "directory": { "anyOf": [ { "type": "string" }, { "type": "null" } ] } } } },
+          { "name": "limit", "in": "query", "schema": { "anyOf": [ { "type": "string" } ] } }
+        ],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Item" } } } },
+          "404": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NotFound" } } } }
+        }
+      }
+    },
+    "/api/item": {
+      "post": {
+        "operationId": "item.create",
+        "parameters": [ { "name": "x-opencode-ticket", "in": "header", "required": false, "schema": { "type": "string" } } ],
+        "requestBody": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Item" } } } },
+        "responses": { "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Item" } } } } }
+      }
+    },
+    "/api/blob/{path}": {
+      "put": {
+        "operationId": "blob.write",
+        "parameters": [ { "name": "path", "in": "path", "required": true, "schema": { "type": "string" } } ],
+        "requestBody": { "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } } },
+        "responses": { "204": {} }
+      },
+      "get": {
+        "operationId": "blob.read",
+        "parameters": [ { "name": "path", "in": "path", "required": true, "schema": { "type": "string" } } ],
+        "responses": { "200": { "content": { "application/octet-stream": { "schema": { "type": "string", "format": "binary" } } } } }
+      }
+    },
+    "/api/event": {
+      "get": {
+        "operationId": "event.subscribe",
+        "responses": { "200": { "content": { "text/event-stream": { "schema": { "$ref": "#/components/schemas/Event" } } } } }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Kind": { "type": "string", "enum": [ "file", "dir", "link" ] },
+      "Item": {
+        "type": "object",
+        "required": [ "id", "kind", "size", "tags" ],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "$ref": "#/components/schemas/Kind" },
+          "size": { "type": "integer" },
+          "ratio": { "type": "number" },
+          "hidden": { "type": "boolean" },
+          "note": { "anyOf": [ { "type": "string" }, { "type": "null" } ] },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "grid": { "type": "array", "items": { "type": "array", "items": { "type": "integer" } } },
+          "parent": { "$ref": "#/components/schemas/Item" },
+          "meta": { "type": "object", "additionalProperties": true }
+        }
+      },
+      "NotFound": {
+        "type": "object", "required": [ "_tag", "message" ],
+        "properties": { "_tag": { "const": "NotFound" }, "message": { "type": "string" } }
+      },
+      "Event": {
+        "oneOf": [
+          { "type": "object", "required": [ "type", "id" ],
+            "properties": { "type": { "const": "item.created" }, "id": { "type": "string" }, "item": { "$ref": "#/components/schemas/Item" } } },
+          { "type": "object", "required": [ "type" ],
+            "properties": { "type": { "const": "server.connected" } } },
+          { "type": "object", "required": [ "type", "data" ],
+            "properties": { "type": { "type": "string", "pattern": "^rpc\\." }, "data": {} } }
+        ]
+      }
+    }
+  }
+}

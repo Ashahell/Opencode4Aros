@@ -9,7 +9,7 @@ struct oc_arena_block {
     oc_arena_block *next;
     size_t size, used;
     /* data follows, 16-byte aligned */
-    max_align_t data[];
+    union { long double ld; void *p; long long ll; } data[];   /* max alignment (C99) */
 };
 
 void oc_arena_init(oc_arena *a, size_t block_size)
@@ -68,7 +68,12 @@ int oc_dec_number(json_t *j, double *out)
 int oc_dec_int(json_t *j, int64_t *out)
 {
     if (json_is_integer(j)) { *out = (int64_t)json_integer_value(j); return OC_OK; }
-    if (json_is_real(j))    { *out = (int64_t)json_real_value(j); return OC_OK; }
+    if (json_is_real(j)) {              /* JS has one number type: 3.0 is an integer, 3.5 is not */
+        double d = json_real_value(j);
+        if (!(d >= -9007199254740992.0 && d <= 9007199254740992.0) || d != (double)(int64_t)d) return OC_EDECODE;
+        *out = (int64_t)d;
+        return OC_OK;
+    }
     return OC_EDECODE;
 }
 
@@ -132,25 +137,41 @@ void oc_buf_query(oc_buf *b, int *first, const char *name, const char *value)
 
 void oc_buf_free(oc_buf *b) { free(b->p); b->p = NULL; b->len = b->cap = 0; }
 
-int oc_call(oc_client *c, const char *method, oc_buf *path, json_t *body,
-            json_t **out, oc_err *err)
+void oc_bytes_free(oc_bytes *b) { if (b) { free(b->p); b->p = NULL; b->n = 0; } }
+
+json_t *oc_enc_string(const char *s) { return s ? json_string(s) : NULL; }
+
+json_t *oc_enc_number(double d)
 {
-    long status = 0;
-    json_t *resp = NULL;
+    if (d > -9007199254740992.0 && d < 9007199254740992.0 && d == (double)(json_int_t)d)
+        return json_integer((json_int_t)d);
+    return json_real(d);
+}
+
+int oc_call(oc_client *c, const oc_req *rq, json_t **out, oc_bytes *bytes, oc_err *err)
+{
+    oc_resp r;
     memset(err, 0, sizeof *err);
+    memset(&r, 0, sizeof r);
     *out = NULL;
-    if (c->send(c->ctx, method, path->p, body, &status, &resp) != 0) {
+    if (bytes) { bytes->p = NULL; bytes->n = 0; }
+    if (c->send(c->ctx, rq, &r) != 0) {
         err->kind = OC_ERR_TRANSPORT;
+        json_decref(r.json); oc_bytes_free(&r.bytes);
         return -1;
     }
-    if (status < 200 || status > 299) {
-        err->http_status = status;
+    if (r.status < 200 || r.status > 299) {
+        err->http_status = r.status;
         err->kind = OC_ERR_STATUS;
-        json_t *tag = resp ? json_object_get(resp, "_tag") : NULL;
+        json_t *tag = r.json ? json_object_get(r.json, "_tag") : NULL;
         if (json_is_string(tag)) { err->kind = OC_ERR_DECLARED; err->tag = json_string_value(tag); }
-        *out = resp;                    /* caller may inspect declared error body */
+        json_t *msg = r.json ? json_object_get(r.json, "message") : NULL;
+        if (json_is_string(msg)) err->message = json_string_value(msg);
+        *out = r.json;                  /* caller may inspect the declared error body */
+        oc_bytes_free(&r.bytes);
         return -1;
     }
-    *out = resp;
+    *out = r.json;
+    if (bytes) *bytes = r.bytes; else oc_bytes_free(&r.bytes);
     return 0;
 }

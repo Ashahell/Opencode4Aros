@@ -86,12 +86,16 @@ Build rules for every C object (revised after Phase 0): clang 20 via `ci/x86_64-
 4. Toolchain container = `ci/` + frozen SDK (Phase 1 step 2).
 5. Server must run with `OPENCODE_FLAGS=machines` for the machine worker (Phase 5) while the link API is experimental.
 
+**Status after Phase 1 (2026-12-02):** 2, 3 and 4 done; 1 understood. On the Dell, processes started by `Run` get no CLI (`pr_CLI = 0`, even with QEMU's Run binary), so the C startup waits for a Workbench message that never comes. This is an AROS dos/shell fix; until then start programs directly and create detached tasks in code. See [Phase 1 Foundations](wiki/port/phase1-foundations.md).
+
 ### Phase 1 — Foundations (≈3 weeks)
 1. Repo, submodule, CONTRIBUTING (AROS C rules above; `IPTR`; no `fork`; `VOL:name` never `VOL:/`; no constructors in libraries; lazy init).
 2. CI: Linux build + unit tests + ASan/UBSan + libFuzzer targets; AROS cross-build; `.lha` packaging.
 3. `tools/ocgen` v1 (rules in [All-C client design](wiki/port/c-client-design.md)): types, encoders/decoders, endpoint wrappers, event union; golden tests; "regenerate and diff" CI gate.
 4. `tools/apidiff`: additive vs breaking report per tag.
 5. Test harness: replay fixtures recorded with upstream `http-recorder`; hosted-AROS runner; QEMU runner (log upload via httppost, HMP `screendump`).
+
+**Phase 1 status (2026-12-02):** steps 1–4 done. Step 5: replay fixtures (`make record`, upstream recorder format) plus QEMU and Dell runners (`ci/aros-test.sh`); the hosted-AROS runner is still open (no hosted build here). Toolchain container: `ci/container.sh`. Upstream pinned at v2.4.3 (561 schemas, 195 operations; the earlier 575 counts came from a dev snapshot).
 
 ### Phase 2 — `ocore-c` (≈6 weeks)
 - `oc_arena`: per-response arenas; one free per response; bounded pools (no fragmentation creep).
@@ -181,7 +185,7 @@ Build rules for every C object (revised after Phase 0): clang 20 via `ci/x86_64-
 
 R1 generator coverage of 575 schemas / 105 events · R2 curl SSE/WS on AROS · R3 AROSTCP non-blocking-connect panic / IPv6 crash · R4 SDK ABI mismatch · R5 Zune UTF-8 rendering · R6 machine link is `experimental` · R7 no git on AROS · R8 no fork/PTY · R9 memory fragmentation · R10 upstream churn · R11 C memory safety (mitigated by arenas, fuzzing, sanitizers).
 
-After Phase 0: R1, R2, R5 retired by passing spikes (generator covers all 575 schemas and 105 events; SSE 10 min and WebSocket pass; UTF-8 renders). R3 not seen (no tcp_output panic, IPv6 disabled). R4 handled by the frozen SDK and r12 gate. New: R12 Dell `Run` startup crash (open).
+After Phase 0: R1, R2, R5 retired by passing spikes (generator covers all 575 schemas and 105 events; SSE 10 min and WebSocket pass; UTF-8 renders). R3 not seen (no tcp_output panic, IPv6 disabled). R4 handled by the frozen SDK and r12 gate. New: R12 Dell `Run` startup crash (cause found in Phase 1: no CLI for Run processes on the Dell; AROS-side fix pending).
 
 ## 9. Decisions needed from you
 

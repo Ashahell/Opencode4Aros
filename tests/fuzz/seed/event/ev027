@@ -1,0 +1,1 @@
+{"id":"evt_23794c4aa001GUAKRbsSnt293v","created":1796228826282,"type":"pty.created","location":{"directory":"/home/user/project"},"data":{"info":{"id":"pty_23794c498001c0TMMJG58qvWAh","title":"fixture","command":"/bin/sh","args":["-c","echo fixture; sleep 2","-l"],"cwd":"/home/user/project","status":"running","pid":3823219}}}

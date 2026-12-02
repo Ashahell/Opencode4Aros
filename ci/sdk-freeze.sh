@@ -12,6 +12,10 @@ rm -rf build/sdk.new && mkdir -p build/sdk.new
 cp -a --reflink=auto "$CORE/bin/pc-x86_64/AROS/Developer" build/sdk.new/Developer
 cp -a --reflink=auto "$CORE/bin/linux-x86_64/tools" build/sdk.new/tools
 cp -a --reflink=auto "$TC" build/sdk.new/toolchain
+# host tool links that point into the shared tree -> the frozen toolchain's own binaries
+for l in $(find build/sdk.new/tools -maxdepth 1 -type l -lname '/*'); do
+  ln -sfn "../toolchain/bin/$(basename "$(readlink "$l")")" "$l"
+done
 { echo "core=$CORE"; echo "toolchain=$TC"; date -u +frozen=%FT%TZ; } >build/sdk.new/SOURCE
 rm -rf build/sdk && mv build/sdk.new build/sdk
 cat build/sdk/SOURCE

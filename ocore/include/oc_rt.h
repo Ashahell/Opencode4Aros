@@ -41,11 +41,32 @@ typedef struct oc_err {
 } oc_err;
 enum { OC_ERR_NONE = 0, OC_ERR_TRANSPORT, OC_ERR_STATUS, OC_ERR_DECODE, OC_ERR_DECLARED };
 
+/* One request as the generated code hands it to the transport. */
+typedef struct oc_req {
+    const char *method;          /* "GET", "POST", ... */
+    const char *path;            /* path params and query already encoded */
+    const char *const *headers;  /* name, value pairs ending in a NULL name; NULL values are skipped */
+    json_t *json;                /* JSON body (borrowed), or NULL */
+    const void *raw;             /* non-JSON body, or NULL */
+    size_t raw_len;
+    const char *raw_type;        /* content type of raw */
+} oc_req;
+
+/* Raw response bytes (octet-stream endpoints). Free with oc_bytes_free. */
+typedef struct oc_bytes { unsigned char *p; size_t n; } oc_bytes;
+void oc_bytes_free(oc_bytes *b);
+
+/* What the transport returns: the status, and the body as parsed JSON when it is JSON,
+ * otherwise as bytes (malloc'd). The caller owns both. */
+typedef struct oc_resp {
+    long status;
+    json_t *json;
+    oc_bytes bytes;
+} oc_resp;
+
 /* Transport hook implemented by oc_net (curl) or by the replay transport in tests.
- * method: "GET"/"POST"/...; path already has path params and query encoded.
- * On success returns 0 and sets *status and *body (owned by caller, json_decref). */
-typedef int (*oc_transport_fn)(void *ctx, const char *method, const char *path,
-                               json_t *request_body, long *status, json_t **body);
+ * Returns 0 when a response arrived (any status), nonzero on transport failure. */
+typedef int (*oc_transport_fn)(void *ctx, const oc_req *req, oc_resp *resp);
 
 typedef struct oc_client {
     oc_transport_fn send;
@@ -58,6 +79,8 @@ int oc_dec_number(json_t *j, double *out);
 int oc_dec_int(json_t *j, int64_t *out);
 int oc_dec_bool(json_t *j, int *out);
 int oc_enum_lookup(const char *const *names, int count, const char *s);
+json_t *oc_enc_string(const char *s);       /* NULL -> NULL (field left out) */
+json_t *oc_enc_number(double d);            /* integral values stay JSON integers (JS numbers) */
 
 /* Path building with percent-encoding of parameter values. */
 typedef struct oc_buf { char *p; size_t len, cap; } oc_buf;
@@ -66,7 +89,8 @@ void oc_buf_put_escaped(oc_buf *b, const char *s);
 void oc_buf_query(oc_buf *b, int *first, const char *name, const char *value);
 void oc_buf_free(oc_buf *b);
 
-int oc_call(oc_client *c, const char *method, oc_buf *path, json_t *body,
-            json_t **out, oc_err *err);
+/* Sends rq. 2xx: *out = JSON body (or bytes into *bytes when given), returns 0.
+ * Otherwise returns -1 with err filled; *out may hold a declared error body. */
+int oc_call(oc_client *c, const oc_req *rq, json_t **out, oc_bytes *bytes, oc_err *err);
 
 #endif

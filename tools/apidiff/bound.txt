@@ -1,0 +1,28 @@
+# Operations and events the AROS client uses (ocore-c, desktop, machine worker).
+# A breaking upstream change to any of these, or to a schema they reach, stops the
+# automatic upstream bump (PLAN.md section 5). Grows with Phases 2-5.
+server.info
+session.list
+session.get
+session.create
+session.remove
+session.message.list
+pty.create
+pty.get
+pty.remove
+pty.connect.token
+event.subscribe
+experimental.machine.add
+event:server.connected
+event:session.created
+event:session.deleted
+event:session.renamed
+event:session.status
+event:session.text.delta
+event:session.reasoning.delta
+event:session.tool.called
+event:session.tool.success
+event:session.tool.failed
+event:pty.created
+event:pty.exited
+event:pty.deleted

@@ -5,10 +5,15 @@
 int ocapi_server_info(oc_client *cl, const ocapi_server_info_in *in, oc_arena *a, json_t **doc, oc_ServerInfo *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/info");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_ServerInfo_decode(a, *doc, &(*out));
@@ -17,13 +22,33 @@ int ocapi_server_info(oc_client *cl, const ocapi_server_info_in *in, oc_arena *a
     return rc;
 }
 
+static int opdec_server_info(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_ServerInfo *o_ = out;
+    rc = oc_ServerInfo_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_server_info(const void *v)
+{
+    json_t *e;
+    const oc_ServerInfo *o_ = v;
+    e = oc_ServerInfo_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_server_pair(oc_client *cl, const ocapi_server_pair_in *in, oc_arena *a, json_t **doc, oc_PairingCode *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/pair");
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_PairingCode_decode(a, *doc, &(*out));
@@ -32,14 +57,34 @@ int ocapi_server_pair(oc_client *cl, const ocapi_server_pair_in *in, oc_arena *a
     return rc;
 }
 
+static int opdec_server_pair(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_PairingCode *o_ = out;
+    rc = oc_PairingCode_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_server_pair(const void *v)
+{
+    json_t *e;
+    const oc_PairingCode *o_ = v;
+    e = oc_PairingCode_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_server_connect(oc_client *cl, const ocapi_server_connect_in *in, oc_arena *a, json_t **doc, oc_PairingSession *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/auth/connect/");
     oc_buf_put_escaped(&p, in->code ? in->code : "");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_PairingSession_decode(a, *doc, &(*out));
@@ -48,14 +93,34 @@ int ocapi_server_connect(oc_client *cl, const ocapi_server_connect_in *in, oc_ar
     return rc;
 }
 
+static int opdec_server_connect(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_PairingSession *o_ = out;
+    rc = oc_PairingSession_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_server_connect(const void *v)
+{
+    json_t *e;
+    const oc_PairingSession *o_ = v;
+    e = oc_PairingSession_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_location_get(oc_client *cl, const ocapi_location_get_in *in, oc_arena *a, json_t **doc, oc_Location_PublicInfo *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/location");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_Location_PublicInfo_decode(a, *doc, &(*out));
@@ -64,13 +129,33 @@ int ocapi_location_get(oc_client *cl, const ocapi_location_get_in *in, oc_arena 
     return rc;
 }
 
+static int opdec_location_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_Location_PublicInfo *o_ = out;
+    rc = oc_Location_PublicInfo_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_location_get(const void *v)
+{
+    json_t *e;
+    const oc_Location_PublicInfo *o_ = v;
+    e = oc_Location_PublicInfo_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_location_reload(oc_client *cl, const ocapi_location_reload_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/location/reload");
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -78,11 +163,16 @@ int ocapi_location_reload(oc_client *cl, const ocapi_location_reload_in *in, oc_
 int ocapi_agent_list(oc_client *cl, const ocapi_agent_list_in *in, oc_arena *a, json_t **doc, oc_agent_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/agent");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_agent_list_out_decode(a, *doc, &(*out));
@@ -91,15 +181,35 @@ int ocapi_agent_list(oc_client *cl, const ocapi_agent_list_in *in, oc_arena *a, 
     return rc;
 }
 
+static int opdec_agent_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_agent_list_out *o_ = out;
+    rc = oc_agent_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_agent_list(const void *v)
+{
+    json_t *e;
+    const oc_agent_list_out *o_ = v;
+    e = oc_agent_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_agent_get(oc_client *cl, const ocapi_agent_get_in *in, oc_arena *a, json_t **doc, oc_agent_get_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/agent/");
     oc_buf_put_escaped(&p, in->agentID ? in->agentID : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_agent_get_out_decode(a, *doc, &(*out));
@@ -108,14 +218,34 @@ int ocapi_agent_get(oc_client *cl, const ocapi_agent_get_in *in, oc_arena *a, js
     return rc;
 }
 
+static int opdec_agent_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_agent_get_out *o_ = out;
+    rc = oc_agent_get_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_agent_get(const void *v)
+{
+    json_t *e;
+    const oc_agent_get_out *o_ = v;
+    e = oc_agent_get_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_plugin_list(oc_client *cl, const ocapi_plugin_list_in *in, oc_arena *a, json_t **doc, oc_plugin_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/plugin");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_plugin_list_out_decode(a, *doc, &(*out));
@@ -124,15 +254,35 @@ int ocapi_plugin_list(oc_client *cl, const ocapi_plugin_list_in *in, oc_arena *a
     return rc;
 }
 
+static int opdec_plugin_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_plugin_list_out *o_ = out;
+    rc = oc_plugin_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_plugin_list(const void *v)
+{
+    json_t *e;
+    const oc_plugin_list_out *o_ = v;
+    e = oc_plugin_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_plugin_gui(oc_client *cl, const ocapi_plugin_gui_in *in, oc_arena *a, json_t **doc, oc_plugin_gui_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/plugin/gui");
-    oc_buf_query(&p, &first, "location", in->location);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
     oc_buf_query(&p, &first, "id", in->id);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_plugin_gui_out_decode(a, *doc, &(*out));
@@ -141,14 +291,35 @@ int ocapi_plugin_gui(oc_client *cl, const ocapi_plugin_gui_in *in, oc_arena *a, 
     return rc;
 }
 
+static int opdec_plugin_gui(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_plugin_gui_out *o_ = out;
+    rc = oc_plugin_gui_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_plugin_gui(const void *v)
+{
+    json_t *e;
+    const oc_plugin_gui_out *o_ = v;
+    e = oc_plugin_gui_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_plugin_check(oc_client *cl, const ocapi_plugin_check_in *in, oc_arena *a, json_t **doc, oc_plugin_check_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/plugin/check");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_plugin_check_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_plugin_check_out_decode(a, *doc, &(*out));
@@ -157,14 +328,35 @@ int ocapi_plugin_check(oc_client *cl, const ocapi_plugin_check_in *in, oc_arena 
     return rc;
 }
 
+static int opdec_plugin_check(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_plugin_check_out *o_ = out;
+    rc = oc_plugin_check_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_plugin_check(const void *v)
+{
+    json_t *e;
+    const oc_plugin_check_out *o_ = v;
+    e = oc_plugin_check_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_plugin_update(oc_client *cl, const ocapi_plugin_update_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/plugin/update");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_plugin_update_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -172,8 +364,10 @@ int ocapi_plugin_update(oc_client *cl, const ocapi_plugin_update_in *in, oc_aren
 int ocapi_session_list(oc_client *cl, const ocapi_session_list_in *in, oc_arena *a, json_t **doc, oc_SessionsResponse *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session");
     oc_buf_query(&p, &first, "limit", in->limit);
     oc_buf_query(&p, &first, "order", in->order);
@@ -184,7 +378,10 @@ int ocapi_session_list(oc_client *cl, const ocapi_session_list_in *in, oc_arena 
     oc_buf_query(&p, &first, "project", in->project);
     oc_buf_query(&p, &first, "subpath", in->subpath);
     oc_buf_query(&p, &first, "cursor", in->cursor);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_SessionsResponse_decode(a, *doc, &(*out));
@@ -193,13 +390,34 @@ int ocapi_session_list(oc_client *cl, const ocapi_session_list_in *in, oc_arena 
     return rc;
 }
 
+static int opdec_session_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_SessionsResponse *o_ = out;
+    rc = oc_SessionsResponse_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_list(const void *v)
+{
+    json_t *e;
+    const oc_SessionsResponse *o_ = v;
+    e = oc_SessionsResponse_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_create(oc_client *cl, const ocapi_session_create_in *in, oc_arena *a, json_t **doc, oc_session_create_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_create_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_create_out_decode(a, *doc, &(*out));
@@ -208,18 +426,38 @@ int ocapi_session_create(oc_client *cl, const ocapi_session_create_in *in, oc_ar
     return rc;
 }
 
+static int opdec_session_create(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_create_out *o_ = out;
+    rc = oc_session_create_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_create(const void *v)
+{
+    json_t *e;
+    const oc_session_create_out *o_ = v;
+    e = oc_session_create_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_session_stats(oc_client *cl, const ocapi_experimental_session_stats_in *in, oc_arena *a, json_t **doc, oc_experimental_session_stats_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/session/stats");
     oc_buf_query(&p, &first, "from", in->from);
     oc_buf_query(&p, &first, "to", in->to);
     oc_buf_query(&p, &first, "project", in->project);
     oc_buf_query(&p, &first, "timezone", in->timezone);
     oc_buf_query(&p, &first, "tools", in->tools);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_session_stats_out_decode(a, *doc, &(*out));
@@ -228,13 +466,34 @@ int ocapi_experimental_session_stats(oc_client *cl, const ocapi_experimental_ses
     return rc;
 }
 
+static int opdec_experimental_session_stats(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_session_stats_out *o_ = out;
+    rc = oc_experimental_session_stats_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_session_stats(const void *v)
+{
+    json_t *e;
+    const oc_experimental_session_stats_out *o_ = v;
+    e = oc_experimental_session_stats_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_session_import(oc_client *cl, const ocapi_experimental_session_import_in *in, oc_arena *a, json_t **doc, oc_experimental_session_import_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/session/import");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_experimental_session_import_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_session_import_out_decode(a, *doc, &(*out));
@@ -243,16 +502,36 @@ int ocapi_experimental_session_import(oc_client *cl, const ocapi_experimental_se
     return rc;
 }
 
+static int opdec_experimental_session_import(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_session_import_out *o_ = out;
+    rc = oc_experimental_session_import_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_session_import(const void *v)
+{
+    json_t *e;
+    const oc_experimental_session_import_out *o_ = v;
+    e = oc_experimental_session_import_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_session_export(oc_client *cl, const ocapi_experimental_session_export_in *in, oc_arena *a, json_t **doc, oc_experimental_session_export_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/export");
     oc_buf_query(&p, &first, "sanitize", in->sanitize);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_session_export_out_decode(a, *doc, &(*out));
@@ -261,13 +540,33 @@ int ocapi_experimental_session_export(oc_client *cl, const ocapi_experimental_se
     return rc;
 }
 
+static int opdec_experimental_session_export(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_session_export_out *o_ = out;
+    rc = oc_experimental_session_export_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_session_export(const void *v)
+{
+    json_t *e;
+    const oc_experimental_session_export_out *o_ = v;
+    e = oc_experimental_session_export_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_active(oc_client *cl, const ocapi_session_active_in *in, oc_arena *a, json_t **doc, oc_session_active_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/active");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_active_out_decode(a, *doc, &(*out));
@@ -276,14 +575,34 @@ int ocapi_session_active(oc_client *cl, const ocapi_session_active_in *in, oc_ar
     return rc;
 }
 
+static int opdec_session_active(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_active_out *o_ = out;
+    rc = oc_session_active_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_active(const void *v)
+{
+    json_t *e;
+    const oc_session_active_out *o_ = v;
+    e = oc_session_active_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_get(oc_client *cl, const ocapi_session_get_in *in, oc_arena *a, json_t **doc, oc_session_get_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_get_out_decode(a, *doc, &(*out));
@@ -292,14 +611,34 @@ int ocapi_session_get(oc_client *cl, const ocapi_session_get_in *in, oc_arena *a
     return rc;
 }
 
+static int opdec_session_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_get_out *o_ = out;
+    rc = oc_session_get_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_get(const void *v)
+{
+    json_t *e;
+    const oc_session_get_out *o_ = v;
+    e = oc_session_get_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_remove(oc_client *cl, const ocapi_session_remove_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -307,11 +646,17 @@ int ocapi_session_remove(oc_client *cl, const ocapi_session_remove_in *in, oc_ar
 int ocapi_session_update(oc_client *cl, const ocapi_session_update_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
-    rc = oc_call(cl, "PATCH", &p, in->body, doc, err);
+    rq.method = "PATCH";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_update_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -319,12 +664,18 @@ int ocapi_session_update(oc_client *cl, const ocapi_session_update_in *in, oc_ar
 int ocapi_session_fork(oc_client *cl, const ocapi_session_fork_in *in, oc_arena *a, json_t **doc, oc_session_fork_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/fork");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_fork_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_fork_out_decode(a, *doc, &(*out));
@@ -333,15 +684,36 @@ int ocapi_session_fork(oc_client *cl, const ocapi_session_fork_in *in, oc_arena 
     return rc;
 }
 
+static int opdec_session_fork(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_fork_out *o_ = out;
+    rc = oc_session_fork_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_fork(const void *v)
+{
+    json_t *e;
+    const oc_session_fork_out *o_ = v;
+    e = oc_session_fork_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_switchAgent(oc_client *cl, const ocapi_session_switchAgent_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/agent");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_switchAgent_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -349,12 +721,18 @@ int ocapi_session_switchAgent(oc_client *cl, const ocapi_session_switchAgent_in 
 int ocapi_session_switchModel(oc_client *cl, const ocapi_session_switchModel_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/model");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_switchModel_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -362,12 +740,18 @@ int ocapi_session_switchModel(oc_client *cl, const ocapi_session_switchModel_in 
 int ocapi_session_move(oc_client *cl, const ocapi_session_move_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/move");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_move_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -375,12 +759,18 @@ int ocapi_session_move(oc_client *cl, const ocapi_session_move_in *in, oc_arena 
 int ocapi_session_prompt(oc_client *cl, const ocapi_session_prompt_in *in, oc_arena *a, json_t **doc, oc_session_prompt_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/prompt");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_prompt_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_prompt_out_decode(a, *doc, &(*out));
@@ -389,15 +779,36 @@ int ocapi_session_prompt(oc_client *cl, const ocapi_session_prompt_in *in, oc_ar
     return rc;
 }
 
+static int opdec_session_prompt(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_prompt_out *o_ = out;
+    rc = oc_session_prompt_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_prompt(const void *v)
+{
+    json_t *e;
+    const oc_session_prompt_out *o_ = v;
+    e = oc_session_prompt_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_command(oc_client *cl, const ocapi_session_command_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/command");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_command_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -405,12 +816,18 @@ int ocapi_session_command(oc_client *cl, const ocapi_session_command_in *in, oc_
 int ocapi_experimental_session_skill(oc_client *cl, const ocapi_experimental_session_skill_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/skill");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_experimental_session_skill_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -418,12 +835,18 @@ int ocapi_experimental_session_skill(oc_client *cl, const ocapi_experimental_ses
 int ocapi_session_synthetic(oc_client *cl, const ocapi_session_synthetic_in *in, oc_arena *a, json_t **doc, oc_session_synthetic_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/synthetic");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_synthetic_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_synthetic_out_decode(a, *doc, &(*out));
@@ -432,15 +855,36 @@ int ocapi_session_synthetic(oc_client *cl, const ocapi_session_synthetic_in *in,
     return rc;
 }
 
+static int opdec_session_synthetic(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_synthetic_out *o_ = out;
+    rc = oc_session_synthetic_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_synthetic(const void *v)
+{
+    json_t *e;
+    const oc_session_synthetic_out *o_ = v;
+    e = oc_session_synthetic_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_shell(oc_client *cl, const ocapi_session_shell_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/shell");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_shell_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -448,12 +892,18 @@ int ocapi_session_shell(oc_client *cl, const ocapi_session_shell_in *in, oc_aren
 int ocapi_session_compact(oc_client *cl, const ocapi_session_compact_in *in, oc_arena *a, json_t **doc, oc_session_compact_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/compact");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_compact_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_compact_out_decode(a, *doc, &(*out));
@@ -462,15 +912,35 @@ int ocapi_session_compact(oc_client *cl, const ocapi_session_compact_in *in, oc_
     return rc;
 }
 
+static int opdec_session_compact(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_compact_out *o_ = out;
+    rc = oc_session_compact_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_compact(const void *v)
+{
+    json_t *e;
+    const oc_session_compact_out *o_ = v;
+    e = oc_session_compact_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_session_wait(oc_client *cl, const ocapi_experimental_session_wait_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/wait");
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -478,12 +948,18 @@ int ocapi_experimental_session_wait(oc_client *cl, const ocapi_experimental_sess
 int ocapi_session_revert_stage(oc_client *cl, const ocapi_session_revert_stage_in *in, oc_arena *a, json_t **doc, oc_session_revert_stage_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/revert/stage");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_revert_stage_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_revert_stage_out_decode(a, *doc, &(*out));
@@ -492,15 +968,35 @@ int ocapi_session_revert_stage(oc_client *cl, const ocapi_session_revert_stage_i
     return rc;
 }
 
+static int opdec_session_revert_stage(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_revert_stage_out *o_ = out;
+    rc = oc_session_revert_stage_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_revert_stage(const void *v)
+{
+    json_t *e;
+    const oc_session_revert_stage_out *o_ = v;
+    e = oc_session_revert_stage_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_revert_clear(oc_client *cl, const ocapi_session_revert_clear_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/revert");
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -508,12 +1004,17 @@ int ocapi_session_revert_clear(oc_client *cl, const ocapi_session_revert_clear_i
 int ocapi_session_revert_commit(oc_client *cl, const ocapi_session_revert_commit_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/revert/commit");
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -521,12 +1022,17 @@ int ocapi_session_revert_commit(oc_client *cl, const ocapi_session_revert_commit
 int ocapi_session_context(oc_client *cl, const ocapi_session_context_in *in, oc_arena *a, json_t **doc, oc_session_context_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/context");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_context_out_decode(a, *doc, &(*out));
@@ -535,18 +1041,38 @@ int ocapi_session_context(oc_client *cl, const ocapi_session_context_in *in, oc_
     return rc;
 }
 
+static int opdec_session_context(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_context_out *o_ = out;
+    rc = oc_session_context_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_context(const void *v)
+{
+    json_t *e;
+    const oc_session_context_out *o_ = v;
+    e = oc_session_context_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_diff(oc_client *cl, const ocapi_session_diff_in *in, oc_arena *a, json_t **doc, oc_session_diff_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/diff");
     oc_buf_query(&p, &first, "from", in->from);
     oc_buf_query(&p, &first, "to", in->to);
     oc_buf_query(&p, &first, "context", in->context);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_diff_out_decode(a, *doc, &(*out));
@@ -555,15 +1081,35 @@ int ocapi_session_diff(oc_client *cl, const ocapi_session_diff_in *in, oc_arena 
     return rc;
 }
 
+static int opdec_session_diff(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_diff_out *o_ = out;
+    rc = oc_session_diff_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_diff(const void *v)
+{
+    json_t *e;
+    const oc_session_diff_out *o_ = v;
+    e = oc_session_diff_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_inbox_list(oc_client *cl, const ocapi_session_inbox_list_in *in, oc_arena *a, json_t **doc, oc_session_inbox_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/inbox");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_inbox_list_out_decode(a, *doc, &(*out));
@@ -572,16 +1118,36 @@ int ocapi_session_inbox_list(oc_client *cl, const ocapi_session_inbox_list_in *i
     return rc;
 }
 
+static int opdec_session_inbox_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_inbox_list_out *o_ = out;
+    rc = oc_session_inbox_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_inbox_list(const void *v)
+{
+    json_t *e;
+    const oc_session_inbox_list_out *o_ = v;
+    e = oc_session_inbox_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_inbox_cancel(oc_client *cl, const ocapi_session_inbox_cancel_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/inbox/");
     oc_buf_put_escaped(&p, in->inboxID ? in->inboxID : "");
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -589,13 +1155,19 @@ int ocapi_session_inbox_cancel(oc_client *cl, const ocapi_session_inbox_cancel_i
 int ocapi_session_inbox_update(oc_client *cl, const ocapi_session_inbox_update_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/inbox/");
     oc_buf_put_escaped(&p, in->inboxID ? in->inboxID : "");
-    rc = oc_call(cl, "PATCH", &p, in->body, doc, err);
+    rq.method = "PATCH";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_inbox_update_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -603,12 +1175,17 @@ int ocapi_session_inbox_update(oc_client *cl, const ocapi_session_inbox_update_i
 int ocapi_experimental_session_instructions_entry_list(oc_client *cl, const ocapi_experimental_session_instructions_entry_list_in *in, oc_arena *a, json_t **doc, oc_experimental_session_instructions_entry_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/instructions/entries");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_session_instructions_entry_list_out_decode(a, *doc, &(*out));
@@ -617,16 +1194,37 @@ int ocapi_experimental_session_instructions_entry_list(oc_client *cl, const ocap
     return rc;
 }
 
+static int opdec_experimental_session_instructions_entry_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_session_instructions_entry_list_out *o_ = out;
+    rc = oc_experimental_session_instructions_entry_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_session_instructions_entry_list(const void *v)
+{
+    json_t *e;
+    const oc_experimental_session_instructions_entry_list_out *o_ = v;
+    e = oc_experimental_session_instructions_entry_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_session_instructions_entry_put(oc_client *cl, const ocapi_experimental_session_instructions_entry_put_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/instructions/entries/");
     oc_buf_put_escaped(&p, in->key ? in->key : "");
-    rc = oc_call(cl, "PUT", &p, in->body, doc, err);
+    rq.method = "PUT";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_experimental_session_instructions_entry_put_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -634,13 +1232,18 @@ int ocapi_experimental_session_instructions_entry_put(oc_client *cl, const ocapi
 int ocapi_experimental_session_instructions_entry_remove(oc_client *cl, const ocapi_experimental_session_instructions_entry_remove_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/instructions/entries/");
     oc_buf_put_escaped(&p, in->key ? in->key : "");
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -648,12 +1251,18 @@ int ocapi_experimental_session_instructions_entry_remove(oc_client *cl, const oc
 int ocapi_session_generate(oc_client *cl, const ocapi_session_generate_in *in, oc_arena *a, json_t **doc, oc_SessionGenerateResponse *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/generate");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_generate_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_SessionGenerateResponse_decode(a, *doc, &(*out));
@@ -662,17 +1271,37 @@ int ocapi_session_generate(oc_client *cl, const ocapi_session_generate_in *in, o
     return rc;
 }
 
+static int opdec_session_generate(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_SessionGenerateResponse *o_ = out;
+    rc = oc_SessionGenerateResponse_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_generate(const void *v)
+{
+    json_t *e;
+    const oc_SessionGenerateResponse *o_ = v;
+    e = oc_SessionGenerateResponse_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_session_log(oc_client *cl, const ocapi_experimental_session_log_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/log");
     oc_buf_query(&p, &first, "after", in->after);
     oc_buf_query(&p, &first, "follow", in->follow);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -680,13 +1309,18 @@ int ocapi_experimental_session_log(oc_client *cl, const ocapi_experimental_sessi
 int ocapi_session_interrupt(oc_client *cl, const ocapi_session_interrupt_in *in, oc_arena *a, json_t **doc, oc_SessionInterruptResponse *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/interrupt");
     oc_buf_query(&p, &first, "resume", in->resume);
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_SessionInterruptResponse_decode(a, *doc, &(*out));
@@ -695,15 +1329,35 @@ int ocapi_session_interrupt(oc_client *cl, const ocapi_session_interrupt_in *in,
     return rc;
 }
 
+static int opdec_session_interrupt(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_SessionInterruptResponse *o_ = out;
+    rc = oc_SessionInterruptResponse_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_interrupt(const void *v)
+{
+    json_t *e;
+    const oc_SessionInterruptResponse *o_ = v;
+    e = oc_SessionInterruptResponse_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_background(oc_client *cl, const ocapi_session_background_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/background");
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -711,13 +1365,18 @@ int ocapi_session_background(oc_client *cl, const ocapi_session_background_in *i
 int ocapi_session_message_get(oc_client *cl, const ocapi_session_message_get_in *in, oc_arena *a, json_t **doc, oc_session_message_get_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/message/");
     oc_buf_put_escaped(&p, in->messageID ? in->messageID : "");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_message_get_out_decode(a, *doc, &(*out));
@@ -726,15 +1385,35 @@ int ocapi_session_message_get(oc_client *cl, const ocapi_session_message_get_in 
     return rc;
 }
 
+static int opdec_session_message_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_message_get_out *o_ = out;
+    rc = oc_session_message_get_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_message_get(const void *v)
+{
+    json_t *e;
+    const oc_session_message_get_out *o_ = v;
+    e = oc_session_message_get_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_form_list(oc_client *cl, const ocapi_session_form_list_in *in, oc_arena *a, json_t **doc, oc_session_form_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/form");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_form_list_out_decode(a, *doc, &(*out));
@@ -743,15 +1422,36 @@ int ocapi_session_form_list(oc_client *cl, const ocapi_session_form_list_in *in,
     return rc;
 }
 
+static int opdec_session_form_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_form_list_out *o_ = out;
+    rc = oc_session_form_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_form_list(const void *v)
+{
+    json_t *e;
+    const oc_session_form_list_out *o_ = v;
+    e = oc_session_form_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_form_create(oc_client *cl, const ocapi_session_form_create_in *in, oc_arena *a, json_t **doc, oc_session_form_create_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/form");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Form_CreatePayload_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_form_create_out_decode(a, *doc, &(*out));
@@ -760,16 +1460,36 @@ int ocapi_session_form_create(oc_client *cl, const ocapi_session_form_create_in 
     return rc;
 }
 
+static int opdec_session_form_create(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_form_create_out *o_ = out;
+    rc = oc_session_form_create_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_form_create(const void *v)
+{
+    json_t *e;
+    const oc_session_form_create_out *o_ = v;
+    e = oc_session_form_create_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_form_get(oc_client *cl, const ocapi_session_form_get_in *in, oc_arena *a, json_t **doc, oc_session_form_get_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/form/");
     oc_buf_put_escaped(&p, in->formID ? in->formID : "");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_form_get_out_decode(a, *doc, &(*out));
@@ -778,17 +1498,37 @@ int ocapi_session_form_get(oc_client *cl, const ocapi_session_form_get_in *in, o
     return rc;
 }
 
+static int opdec_session_form_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_form_get_out *o_ = out;
+    rc = oc_session_form_get_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_form_get(const void *v)
+{
+    json_t *e;
+    const oc_session_form_get_out *o_ = v;
+    e = oc_session_form_get_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_form_cancel(oc_client *cl, const ocapi_session_form_cancel_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/form/");
     oc_buf_put_escaped(&p, in->formID ? in->formID : "");
     oc_buf_query(&p, &first, "message", in->message);
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -796,14 +1536,20 @@ int ocapi_session_form_cancel(oc_client *cl, const ocapi_session_form_cancel_in 
 int ocapi_session_form_reply(oc_client *cl, const ocapi_session_form_reply_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/form/");
     oc_buf_put_escaped(&p, in->formID ? in->formID : "");
     oc_buf_put(&p, "/reply");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Form_Reply_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -811,12 +1557,18 @@ int ocapi_session_form_reply(oc_client *cl, const ocapi_session_form_reply_in *i
 int ocapi_session_environment(oc_client *cl, const ocapi_session_environment_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/environment");
-    rc = oc_call(cl, "PUT", &p, in->body, doc, err);
+    rq.method = "PUT";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_environment_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -824,12 +1576,18 @@ int ocapi_session_environment(oc_client *cl, const ocapi_session_environment_in 
 int ocapi_session_view(oc_client *cl, const ocapi_session_view_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/view");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_view_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -837,8 +1595,10 @@ int ocapi_session_view(oc_client *cl, const ocapi_session_view_in *in, oc_arena 
 int ocapi_session_message_list(oc_client *cl, const ocapi_session_message_list_in *in, oc_arena *a, json_t **doc, oc_SessionMessagesResponse *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/message");
@@ -846,7 +1606,10 @@ int ocapi_session_message_list(oc_client *cl, const ocapi_session_message_list_i
     oc_buf_query(&p, &first, "order", in->order);
     oc_buf_query(&p, &first, "cursor", in->cursor);
     oc_buf_query(&p, &first, "type", in->type);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_SessionMessagesResponse_decode(a, *doc, &(*out));
@@ -855,15 +1618,35 @@ int ocapi_session_message_list(oc_client *cl, const ocapi_session_message_list_i
     return rc;
 }
 
+static int opdec_session_message_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_SessionMessagesResponse *o_ = out;
+    rc = oc_SessionMessagesResponse_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_message_list(const void *v)
+{
+    json_t *e;
+    const oc_SessionMessagesResponse *o_ = v;
+    e = oc_SessionMessagesResponse_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_model_list(oc_client *cl, const ocapi_model_list_in *in, oc_arena *a, json_t **doc, oc_model_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/model");
-    oc_buf_query(&p, &first, "location", in->location);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
     oc_buf_query(&p, &first, "types", in->types);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_model_list_out_decode(a, *doc, &(*out));
@@ -872,14 +1655,34 @@ int ocapi_model_list(oc_client *cl, const ocapi_model_list_in *in, oc_arena *a, 
     return rc;
 }
 
+static int opdec_model_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_model_list_out *o_ = out;
+    rc = oc_model_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_model_list(const void *v)
+{
+    json_t *e;
+    const oc_model_list_out *o_ = v;
+    e = oc_model_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_model_default(oc_client *cl, const ocapi_model_default_in *in, oc_arena *a, json_t **doc, oc_model_default_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/model/default");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_model_default_out_decode(a, *doc, &(*out));
@@ -888,28 +1691,70 @@ int ocapi_model_default(oc_client *cl, const ocapi_model_default_in *in, oc_aren
     return rc;
 }
 
+static int opdec_model_default(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_model_default_out *o_ = out;
+    rc = oc_model_default_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_model_default(const void *v)
+{
+    json_t *e;
+    const oc_model_default_out *o_ = v;
+    e = oc_model_default_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_generate_text(oc_client *cl, const ocapi_experimental_generate_text_in *in, oc_arena *a, json_t **doc, oc_GenerateTextResponse *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/generate/text");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_experimental_generate_text_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_GenerateTextResponse_decode(a, *doc, &(*out));
         if (rc) { err->kind = OC_ERR_DECODE; return -1; }
     }
     return rc;
+}
+
+static int opdec_experimental_generate_text(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_GenerateTextResponse *o_ = out;
+    rc = oc_GenerateTextResponse_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_generate_text(const void *v)
+{
+    json_t *e;
+    const oc_GenerateTextResponse *o_ = v;
+    e = oc_GenerateTextResponse_encode(&((*o_)));
+    return e;
 }
 
 int ocapi_experimental_generate_textLegacy(oc_client *cl, const ocapi_experimental_generate_textLegacy_in *in, oc_arena *a, json_t **doc, oc_GenerateTextResponse *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/generate");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_experimental_generate_textLegacy_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_GenerateTextResponse_decode(a, *doc, &(*out));
@@ -918,13 +1763,34 @@ int ocapi_experimental_generate_textLegacy(oc_client *cl, const ocapi_experiment
     return rc;
 }
 
+static int opdec_experimental_generate_textLegacy(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_GenerateTextResponse *o_ = out;
+    rc = oc_GenerateTextResponse_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_generate_textLegacy(const void *v)
+{
+    json_t *e;
+    const oc_GenerateTextResponse *o_ = v;
+    e = oc_GenerateTextResponse_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_generate_image(oc_client *cl, const ocapi_experimental_generate_image_in *in, oc_arena *a, json_t **doc, oc_GenerateImageResponse *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/generate/image");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Generate_ImageRequest_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_GenerateImageResponse_decode(a, *doc, &(*out));
@@ -933,13 +1799,34 @@ int ocapi_experimental_generate_image(oc_client *cl, const ocapi_experimental_ge
     return rc;
 }
 
+static int opdec_experimental_generate_image(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_GenerateImageResponse *o_ = out;
+    rc = oc_GenerateImageResponse_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_generate_image(const void *v)
+{
+    json_t *e;
+    const oc_GenerateImageResponse *o_ = v;
+    e = oc_GenerateImageResponse_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_generate_video_create(oc_client *cl, const ocapi_experimental_generate_video_create_in *in, oc_arena *a, json_t **doc, oc_GenerateVideoCreateResponse *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/generate/video");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Generate_VideoRequest_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_GenerateVideoCreateResponse_decode(a, *doc, &(*out));
@@ -948,14 +1835,34 @@ int ocapi_experimental_generate_video_create(oc_client *cl, const ocapi_experime
     return rc;
 }
 
+static int opdec_experimental_generate_video_create(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_GenerateVideoCreateResponse *o_ = out;
+    rc = oc_GenerateVideoCreateResponse_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_generate_video_create(const void *v)
+{
+    json_t *e;
+    const oc_GenerateVideoCreateResponse *o_ = v;
+    e = oc_GenerateVideoCreateResponse_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_generate_video_get(oc_client *cl, const ocapi_experimental_generate_video_get_in *in, oc_arena *a, json_t **doc, oc_GenerateVideoGetResponse *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/generate/video/");
     oc_buf_put_escaped(&p, in->id ? in->id : "");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_GenerateVideoGetResponse_decode(a, *doc, &(*out));
@@ -964,13 +1871,34 @@ int ocapi_experimental_generate_video_get(oc_client *cl, const ocapi_experimenta
     return rc;
 }
 
+static int opdec_experimental_generate_video_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_GenerateVideoGetResponse *o_ = out;
+    rc = oc_GenerateVideoGetResponse_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_generate_video_get(const void *v)
+{
+    json_t *e;
+    const oc_GenerateVideoGetResponse *o_ = v;
+    e = oc_GenerateVideoGetResponse_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_generate_decisions(oc_client *cl, const ocapi_experimental_generate_decisions_in *in, oc_arena *a, json_t **doc, oc_GenerateDecisionsResponse *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/generate/decisions");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Generate_DecisionRequest_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_GenerateDecisionsResponse_decode(a, *doc, &(*out));
@@ -979,13 +1907,33 @@ int ocapi_experimental_generate_decisions(oc_client *cl, const ocapi_experimenta
     return rc;
 }
 
+static int opdec_experimental_generate_decisions(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_GenerateDecisionsResponse *o_ = out;
+    rc = oc_GenerateDecisionsResponse_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_generate_decisions(const void *v)
+{
+    json_t *e;
+    const oc_GenerateDecisionsResponse *o_ = v;
+    e = oc_GenerateDecisionsResponse_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_voice_models(oc_client *cl, const ocapi_experimental_voice_models_in *in, oc_arena *a, json_t **doc, oc_VoiceModelsResponse *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/voice/models");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_VoiceModelsResponse_decode(a, *doc, &(*out));
@@ -994,13 +1942,34 @@ int ocapi_experimental_voice_models(oc_client *cl, const ocapi_experimental_voic
     return rc;
 }
 
+static int opdec_experimental_voice_models(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_VoiceModelsResponse *o_ = out;
+    rc = oc_VoiceModelsResponse_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_voice_models(const void *v)
+{
+    json_t *e;
+    const oc_VoiceModelsResponse *o_ = v;
+    e = oc_VoiceModelsResponse_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_voice_session(oc_client *cl, const ocapi_experimental_voice_session_in *in, oc_arena *a, json_t **doc, oc_VoiceSessionResponse *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/voice/session");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_experimental_voice_session_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_VoiceSessionResponse_decode(a, *doc, &(*out));
@@ -1009,14 +1978,34 @@ int ocapi_experimental_voice_session(oc_client *cl, const ocapi_experimental_voi
     return rc;
 }
 
+static int opdec_experimental_voice_session(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_VoiceSessionResponse *o_ = out;
+    rc = oc_VoiceSessionResponse_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_voice_session(const void *v)
+{
+    json_t *e;
+    const oc_VoiceSessionResponse *o_ = v;
+    e = oc_VoiceSessionResponse_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_provider_list(oc_client *cl, const ocapi_provider_list_in *in, oc_arena *a, json_t **doc, oc_provider_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/provider");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_provider_list_out_decode(a, *doc, &(*out));
@@ -1025,15 +2014,35 @@ int ocapi_provider_list(oc_client *cl, const ocapi_provider_list_in *in, oc_aren
     return rc;
 }
 
+static int opdec_provider_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_provider_list_out *o_ = out;
+    rc = oc_provider_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_provider_list(const void *v)
+{
+    json_t *e;
+    const oc_provider_list_out *o_ = v;
+    e = oc_provider_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_provider_get(oc_client *cl, const ocapi_provider_get_in *in, oc_arena *a, json_t **doc, oc_provider_get_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/provider/");
     oc_buf_put_escaped(&p, in->providerID ? in->providerID : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_provider_get_out_decode(a, *doc, &(*out));
@@ -1042,14 +2051,34 @@ int ocapi_provider_get(oc_client *cl, const ocapi_provider_get_in *in, oc_arena 
     return rc;
 }
 
+static int opdec_provider_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_provider_get_out *o_ = out;
+    rc = oc_provider_get_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_provider_get(const void *v)
+{
+    json_t *e;
+    const oc_provider_get_out *o_ = v;
+    e = oc_provider_get_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_integration_list(oc_client *cl, const ocapi_integration_list_in *in, oc_arena *a, json_t **doc, oc_integration_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/integration");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_integration_list_out_decode(a, *doc, &(*out));
@@ -1058,15 +2087,35 @@ int ocapi_integration_list(oc_client *cl, const ocapi_integration_list_in *in, o
     return rc;
 }
 
+static int opdec_integration_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_integration_list_out *o_ = out;
+    rc = oc_integration_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_integration_list(const void *v)
+{
+    json_t *e;
+    const oc_integration_list_out *o_ = v;
+    e = oc_integration_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_integration_get(oc_client *cl, const ocapi_integration_get_in *in, oc_arena *a, json_t **doc, oc_integration_get_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/integration/");
     oc_buf_put_escaped(&p, in->integrationID ? in->integrationID : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_integration_get_out_decode(a, *doc, &(*out));
@@ -1075,14 +2124,35 @@ int ocapi_integration_get(oc_client *cl, const ocapi_integration_get_in *in, oc_
     return rc;
 }
 
+static int opdec_integration_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_integration_get_out *o_ = out;
+    rc = oc_integration_get_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_integration_get(const void *v)
+{
+    json_t *e;
+    const oc_integration_get_out *o_ = v;
+    e = oc_integration_get_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_integration_wellknown_add(oc_client *cl, const ocapi_experimental_integration_wellknown_add_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/integration/wellknown");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_experimental_integration_wellknown_add_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1090,13 +2160,19 @@ int ocapi_experimental_integration_wellknown_add(oc_client *cl, const ocapi_expe
 int ocapi_integration_connect_key(oc_client *cl, const ocapi_integration_connect_key_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/integration/");
     oc_buf_put_escaped(&p, in->integrationID ? in->integrationID : "");
     oc_buf_put(&p, "/connect/key");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_integration_connect_key_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1104,13 +2180,19 @@ int ocapi_integration_connect_key(oc_client *cl, const ocapi_integration_connect
 int ocapi_integration_connect_external(oc_client *cl, const ocapi_integration_connect_external_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/integration/");
     oc_buf_put_escaped(&p, in->integrationID ? in->integrationID : "");
     oc_buf_put(&p, "/connect/external");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_integration_connect_external_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1118,13 +2200,19 @@ int ocapi_integration_connect_external(oc_client *cl, const ocapi_integration_co
 int ocapi_integration_oauth_connect(oc_client *cl, const ocapi_integration_oauth_connect_in *in, oc_arena *a, json_t **doc, oc_integration_oauth_connect_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/integration/");
     oc_buf_put_escaped(&p, in->integrationID ? in->integrationID : "");
     oc_buf_put(&p, "/connect/oauth");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_integration_oauth_connect_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_integration_oauth_connect_out_decode(a, *doc, &(*out));
@@ -1133,17 +2221,37 @@ int ocapi_integration_oauth_connect(oc_client *cl, const ocapi_integration_oauth
     return rc;
 }
 
+static int opdec_integration_oauth_connect(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_integration_oauth_connect_out *o_ = out;
+    rc = oc_integration_oauth_connect_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_integration_oauth_connect(const void *v)
+{
+    json_t *e;
+    const oc_integration_oauth_connect_out *o_ = v;
+    e = oc_integration_oauth_connect_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_integration_oauth_status(oc_client *cl, const ocapi_integration_oauth_status_in *in, oc_arena *a, json_t **doc, oc_integration_oauth_status_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/integration/");
     oc_buf_put_escaped(&p, in->integrationID ? in->integrationID : "");
     oc_buf_put(&p, "/connect/oauth/");
     oc_buf_put_escaped(&p, in->attemptID ? in->attemptID : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_integration_oauth_status_out_decode(a, *doc, &(*out));
@@ -1152,17 +2260,37 @@ int ocapi_integration_oauth_status(oc_client *cl, const ocapi_integration_oauth_
     return rc;
 }
 
+static int opdec_integration_oauth_status(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_integration_oauth_status_out *o_ = out;
+    rc = oc_integration_oauth_status_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_integration_oauth_status(const void *v)
+{
+    json_t *e;
+    const oc_integration_oauth_status_out *o_ = v;
+    e = oc_integration_oauth_status_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_integration_oauth_cancel(oc_client *cl, const ocapi_integration_oauth_cancel_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/integration/");
     oc_buf_put_escaped(&p, in->integrationID ? in->integrationID : "");
     oc_buf_put(&p, "/connect/oauth/");
     oc_buf_put_escaped(&p, in->attemptID ? in->attemptID : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1170,15 +2298,21 @@ int ocapi_integration_oauth_cancel(oc_client *cl, const ocapi_integration_oauth_
 int ocapi_integration_oauth_complete(oc_client *cl, const ocapi_integration_oauth_complete_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/integration/");
     oc_buf_put_escaped(&p, in->integrationID ? in->integrationID : "");
     oc_buf_put(&p, "/connect/oauth/");
     oc_buf_put_escaped(&p, in->attemptID ? in->attemptID : "");
     oc_buf_put(&p, "/complete");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_integration_oauth_complete_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1186,13 +2320,19 @@ int ocapi_integration_oauth_complete(oc_client *cl, const ocapi_integration_oaut
 int ocapi_integration_command_connect(oc_client *cl, const ocapi_integration_command_connect_in *in, oc_arena *a, json_t **doc, oc_integration_command_connect_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/integration/");
     oc_buf_put_escaped(&p, in->integrationID ? in->integrationID : "");
     oc_buf_put(&p, "/connect/command");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_integration_command_connect_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_integration_command_connect_out_decode(a, *doc, &(*out));
@@ -1201,17 +2341,37 @@ int ocapi_integration_command_connect(oc_client *cl, const ocapi_integration_com
     return rc;
 }
 
+static int opdec_integration_command_connect(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_integration_command_connect_out *o_ = out;
+    rc = oc_integration_command_connect_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_integration_command_connect(const void *v)
+{
+    json_t *e;
+    const oc_integration_command_connect_out *o_ = v;
+    e = oc_integration_command_connect_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_integration_command_status(oc_client *cl, const ocapi_integration_command_status_in *in, oc_arena *a, json_t **doc, oc_integration_command_status_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/integration/");
     oc_buf_put_escaped(&p, in->integrationID ? in->integrationID : "");
     oc_buf_put(&p, "/connect/command/");
     oc_buf_put_escaped(&p, in->attemptID ? in->attemptID : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_integration_command_status_out_decode(a, *doc, &(*out));
@@ -1220,17 +2380,37 @@ int ocapi_integration_command_status(oc_client *cl, const ocapi_integration_comm
     return rc;
 }
 
+static int opdec_integration_command_status(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_integration_command_status_out *o_ = out;
+    rc = oc_integration_command_status_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_integration_command_status(const void *v)
+{
+    json_t *e;
+    const oc_integration_command_status_out *o_ = v;
+    e = oc_integration_command_status_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_integration_command_cancel(oc_client *cl, const ocapi_integration_command_cancel_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/integration/");
     oc_buf_put_escaped(&p, in->integrationID ? in->integrationID : "");
     oc_buf_put(&p, "/connect/command/");
     oc_buf_put_escaped(&p, in->attemptID ? in->attemptID : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1238,11 +2418,16 @@ int ocapi_integration_command_cancel(oc_client *cl, const ocapi_integration_comm
 int ocapi_mcp_list(oc_client *cl, const ocapi_mcp_list_in *in, oc_arena *a, json_t **doc, oc_mcp_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/mcp");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_mcp_list_out_decode(a, *doc, &(*out));
@@ -1251,15 +2436,36 @@ int ocapi_mcp_list(oc_client *cl, const ocapi_mcp_list_in *in, oc_arena *a, json
     return rc;
 }
 
+static int opdec_mcp_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_mcp_list_out *o_ = out;
+    rc = oc_mcp_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_mcp_list(const void *v)
+{
+    json_t *e;
+    const oc_mcp_list_out *o_ = v;
+    e = oc_mcp_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_mcp_add(oc_client *cl, const ocapi_experimental_mcp_add_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/mcp/");
     oc_buf_put_escaped(&p, in->server ? in->server : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "PUT", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "PUT";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_experimental_mcp_add_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1267,12 +2473,17 @@ int ocapi_experimental_mcp_add(oc_client *cl, const ocapi_experimental_mcp_add_i
 int ocapi_experimental_mcp_remove(oc_client *cl, const ocapi_experimental_mcp_remove_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/mcp/");
     oc_buf_put_escaped(&p, in->server ? in->server : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1280,13 +2491,18 @@ int ocapi_experimental_mcp_remove(oc_client *cl, const ocapi_experimental_mcp_re
 int ocapi_experimental_mcp_connect(oc_client *cl, const ocapi_experimental_mcp_connect_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/mcp/");
     oc_buf_put_escaped(&p, in->server ? in->server : "");
     oc_buf_put(&p, "/connect");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1294,13 +2510,18 @@ int ocapi_experimental_mcp_connect(oc_client *cl, const ocapi_experimental_mcp_c
 int ocapi_experimental_mcp_disconnect(oc_client *cl, const ocapi_experimental_mcp_disconnect_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/mcp/");
     oc_buf_put_escaped(&p, in->server ? in->server : "");
     oc_buf_put(&p, "/disconnect");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1308,11 +2529,16 @@ int ocapi_experimental_mcp_disconnect(oc_client *cl, const ocapi_experimental_mc
 int ocapi_mcp_resource_catalog(oc_client *cl, const ocapi_mcp_resource_catalog_in *in, oc_arena *a, json_t **doc, oc_mcp_resource_catalog_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/mcp/resource");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_mcp_resource_catalog_out_decode(a, *doc, &(*out));
@@ -1321,15 +2547,37 @@ int ocapi_mcp_resource_catalog(oc_client *cl, const ocapi_mcp_resource_catalog_i
     return rc;
 }
 
+static int opdec_mcp_resource_catalog(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_mcp_resource_catalog_out *o_ = out;
+    rc = oc_mcp_resource_catalog_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_mcp_resource_catalog(const void *v)
+{
+    json_t *e;
+    const oc_mcp_resource_catalog_out *o_ = v;
+    e = oc_mcp_resource_catalog_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_mcp_client_token(oc_client *cl, const ocapi_experimental_mcp_client_token_in *in, oc_arena *a, json_t **doc, oc_experimental_mcp_client_token_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/client-mcp/token");
-    oc_buf_query(&p, &first, "location", in->location);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
     oc_buf_query(&p, &first, "name", in->name);
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    const char *hdr[] = { "x-opencode-ticket", in->x_opencode_ticket, NULL };
+    rq.headers = hdr;
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_mcp_client_token_out_decode(a, *doc, &(*out));
@@ -1338,16 +2586,36 @@ int ocapi_experimental_mcp_client_token(oc_client *cl, const ocapi_experimental_
     return rc;
 }
 
+static int opdec_experimental_mcp_client_token(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_mcp_client_token_out *o_ = out;
+    rc = oc_experimental_mcp_client_token_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_mcp_client_token(const void *v)
+{
+    json_t *e;
+    const oc_experimental_mcp_client_token_out *o_ = v;
+    e = oc_experimental_mcp_client_token_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_mcp_client(oc_client *cl, const ocapi_experimental_mcp_client_in *in, oc_arena *a, json_t **doc, int *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/client-mcp");
-    oc_buf_query(&p, &first, "location", in->location);
+    oc_buf_query(&p, &first, "directory", in->location_directory);
     oc_buf_query(&p, &first, "name", in->name);
     oc_buf_query(&p, &first, "ticket", in->ticket);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_dec_bool(*doc, &(*out));
@@ -1356,13 +2624,33 @@ int ocapi_experimental_mcp_client(oc_client *cl, const ocapi_experimental_mcp_cl
     return rc;
 }
 
+static int opdec_experimental_mcp_client(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    int *o_ = out;
+    rc = oc_dec_bool(j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_mcp_client(const void *v)
+{
+    json_t *e;
+    const int *o_ = v;
+    e = json_boolean((*o_));
+    return e;
+}
+
 int ocapi_credential_list(oc_client *cl, const ocapi_credential_list_in *in, oc_arena *a, json_t **doc, oc_credential_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/credential");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_credential_list_out_decode(a, *doc, &(*out));
@@ -1371,13 +2659,34 @@ int ocapi_credential_list(oc_client *cl, const ocapi_credential_list_in *in, oc_
     return rc;
 }
 
+static int opdec_credential_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_credential_list_out *o_ = out;
+    rc = oc_credential_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_credential_list(const void *v)
+{
+    json_t *e;
+    const oc_credential_list_out *o_ = v;
+    e = oc_credential_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_credential_create(oc_client *cl, const ocapi_credential_create_in *in, oc_arena *a, json_t **doc, oc_credential_create_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/credential");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Credential_CreateInput_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_credential_create_out_decode(a, *doc, &(*out));
@@ -1386,14 +2695,35 @@ int ocapi_credential_create(oc_client *cl, const ocapi_credential_create_in *in,
     return rc;
 }
 
+static int opdec_credential_create(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_credential_create_out *o_ = out;
+    rc = oc_credential_create_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_credential_create(const void *v)
+{
+    json_t *e;
+    const oc_credential_create_out *o_ = v;
+    e = oc_credential_create_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_credential_update(oc_client *cl, const ocapi_credential_update_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/credential/");
     oc_buf_put_escaped(&p, in->credentialID ? in->credentialID : "");
-    rc = oc_call(cl, "PATCH", &p, in->body, doc, err);
+    rq.method = "PATCH";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_credential_update_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1401,11 +2731,16 @@ int ocapi_credential_update(oc_client *cl, const ocapi_credential_update_in *in,
 int ocapi_credential_remove(oc_client *cl, const ocapi_credential_remove_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/credential/");
     oc_buf_put_escaped(&p, in->credentialID ? in->credentialID : "");
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1413,12 +2748,17 @@ int ocapi_credential_remove(oc_client *cl, const ocapi_credential_remove_in *in,
 int ocapi_credential_activate(oc_client *cl, const ocapi_credential_activate_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/credential/");
     oc_buf_put_escaped(&p, in->credentialID ? in->credentialID : "");
     oc_buf_put(&p, "/activate");
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1426,27 +2766,53 @@ int ocapi_credential_activate(oc_client *cl, const ocapi_credential_activate_in 
 int ocapi_project_list(oc_client *cl, const ocapi_project_list_in *in, oc_arena *a, json_t **doc, oc_array *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/project");
     oc_buf_query(&p, &first, "archived", in->archived);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
-        { if (!json_is_array(*doc)) rc = OC_EDECODE; else { size_t n_ = json_array_size(*doc), i_; json_t * *v_ = n_ ? oc_arena_alloc(a, n_ * sizeof *v_) : NULL; rc = (n_ && !v_) ? OC_ENOMEM : OC_OK; for (i_ = 0; i_ < n_ && rc == OC_OK; i_++) { json_t *e_ = json_array_get(*doc, i_); v_[i_] = e_; rc = OC_OK; } (*out).n = n_; (*out).items = v_; } }
+        { if (!json_is_array(*doc)) rc = OC_EDECODE; else { size_t n0_ = json_array_size(*doc), i0_; json_t * *v0_ = n0_ ? oc_arena_alloc(a, n0_ * sizeof *v0_) : NULL; rc = (n0_ && !v0_) ? OC_ENOMEM : OC_OK; for (i0_ = 0; i0_ < n0_ && rc == OC_OK; i0_++) { json_t *e0_ = json_array_get(*doc, i0_); v0_[i0_] = e0_; rc = OC_OK; } (*out).n = n0_; (*out).items = v0_; } }
         if (rc) { err->kind = OC_ERR_DECODE; return -1; }
     }
     return rc;
 }
 
+static int opdec_project_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_array *o_ = out;
+    { if (!json_is_array(j)) rc = OC_EDECODE; else { size_t n0_ = json_array_size(j), i0_; json_t * *v0_ = n0_ ? oc_arena_alloc(a, n0_ * sizeof *v0_) : NULL; rc = (n0_ && !v0_) ? OC_ENOMEM : OC_OK; for (i0_ = 0; i0_ < n0_ && rc == OC_OK; i0_++) { json_t *e0_ = json_array_get(j, i0_); v0_[i0_] = e0_; rc = OC_OK; } (*o_).n = n0_; (*o_).items = v0_; } }
+    return rc;
+}
+static json_t *openc_project_list(const void *v)
+{
+    json_t *e;
+    const oc_array *o_ = v;
+    { json_t *arr0_ = json_array(); json_t * const *v0_ = (json_t * const *)((*o_)).items; size_t i0_; for (i0_ = 0; arr0_ && i0_ < ((*o_)).n; i0_++) { json_t *e0_; e0_ = v0_[i0_] ? json_incref(v0_[i0_]) : NULL; json_array_append_new(arr0_, e0_ ? e0_ : json_null()); } e = arr0_; }
+    return e;
+}
+
 int ocapi_project_update(oc_client *cl, const ocapi_project_update_in *in, oc_arena *a, json_t **doc, oc_Project *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/project/");
     oc_buf_put_escaped(&p, in->projectID ? in->projectID : "");
-    rc = oc_call(cl, "PATCH", &p, in->body, doc, err);
+    rq.method = "PATCH";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_project_update_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_Project_decode(a, *doc, &(*out));
@@ -1455,14 +2821,34 @@ int ocapi_project_update(oc_client *cl, const ocapi_project_update_in *in, oc_ar
     return rc;
 }
 
+static int opdec_project_update(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_Project *o_ = out;
+    rc = oc_Project_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_project_update(const void *v)
+{
+    json_t *e;
+    const oc_Project *o_ = v;
+    e = oc_Project_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_form_list(oc_client *cl, const ocapi_form_list_in *in, oc_arena *a, json_t **doc, oc_form_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/form");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_form_list_out_decode(a, *doc, &(*out));
@@ -1471,14 +2857,34 @@ int ocapi_form_list(oc_client *cl, const ocapi_form_list_in *in, oc_arena *a, js
     return rc;
 }
 
+static int opdec_form_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_form_list_out *o_ = out;
+    rc = oc_form_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_form_list(const void *v)
+{
+    json_t *e;
+    const oc_form_list_out *o_ = v;
+    e = oc_form_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_permission_request_list(oc_client *cl, const ocapi_permission_request_list_in *in, oc_arena *a, json_t **doc, oc_permission_request_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/permission/request");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_permission_request_list_out_decode(a, *doc, &(*out));
@@ -1487,14 +2893,34 @@ int ocapi_permission_request_list(oc_client *cl, const ocapi_permission_request_
     return rc;
 }
 
+static int opdec_permission_request_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_permission_request_list_out *o_ = out;
+    rc = oc_permission_request_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_permission_request_list(const void *v)
+{
+    json_t *e;
+    const oc_permission_request_list_out *o_ = v;
+    e = oc_permission_request_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_permission_saved_list(oc_client *cl, const ocapi_permission_saved_list_in *in, oc_arena *a, json_t **doc, oc_permission_saved_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/permission/saved");
     oc_buf_query(&p, &first, "projectID", in->projectID);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_permission_saved_list_out_decode(a, *doc, &(*out));
@@ -1503,14 +2929,35 @@ int ocapi_permission_saved_list(oc_client *cl, const ocapi_permission_saved_list
     return rc;
 }
 
+static int opdec_permission_saved_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_permission_saved_list_out *o_ = out;
+    rc = oc_permission_saved_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_permission_saved_list(const void *v)
+{
+    json_t *e;
+    const oc_permission_saved_list_out *o_ = v;
+    e = oc_permission_saved_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_permission_saved_update(oc_client *cl, const ocapi_permission_saved_update_in *in, oc_arena *a, json_t **doc, oc_permission_saved_update_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/permission/saved/");
     oc_buf_put_escaped(&p, in->id ? in->id : "");
-    rc = oc_call(cl, "PATCH", &p, in->body, doc, err);
+    rq.method = "PATCH";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_permission_saved_update_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_permission_saved_update_out_decode(a, *doc, &(*out));
@@ -1519,14 +2966,34 @@ int ocapi_permission_saved_update(oc_client *cl, const ocapi_permission_saved_up
     return rc;
 }
 
+static int opdec_permission_saved_update(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_permission_saved_update_out *o_ = out;
+    rc = oc_permission_saved_update_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_permission_saved_update(const void *v)
+{
+    json_t *e;
+    const oc_permission_saved_update_out *o_ = v;
+    e = oc_permission_saved_update_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_permission_saved_remove(oc_client *cl, const ocapi_permission_saved_remove_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/permission/saved/");
     oc_buf_put_escaped(&p, in->id ? in->id : "");
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1534,12 +3001,18 @@ int ocapi_permission_saved_remove(oc_client *cl, const ocapi_permission_saved_re
 int ocapi_session_permission_create(oc_client *cl, const ocapi_session_permission_create_in *in, oc_arena *a, json_t **doc, oc_session_permission_create_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/permission");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_permission_create_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_permission_create_out_decode(a, *doc, &(*out));
@@ -1548,15 +3021,35 @@ int ocapi_session_permission_create(oc_client *cl, const ocapi_session_permissio
     return rc;
 }
 
+static int opdec_session_permission_create(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_permission_create_out *o_ = out;
+    rc = oc_session_permission_create_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_permission_create(const void *v)
+{
+    json_t *e;
+    const oc_session_permission_create_out *o_ = v;
+    e = oc_session_permission_create_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_permission_list(oc_client *cl, const ocapi_session_permission_list_in *in, oc_arena *a, json_t **doc, oc_session_permission_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/permission");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_permission_list_out_decode(a, *doc, &(*out));
@@ -1565,16 +3058,36 @@ int ocapi_session_permission_list(oc_client *cl, const ocapi_session_permission_
     return rc;
 }
 
+static int opdec_session_permission_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_permission_list_out *o_ = out;
+    rc = oc_session_permission_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_permission_list(const void *v)
+{
+    json_t *e;
+    const oc_session_permission_list_out *o_ = v;
+    e = oc_session_permission_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_permission_get(oc_client *cl, const ocapi_session_permission_get_in *in, oc_arena *a, json_t **doc, oc_session_permission_get_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/permission/");
     oc_buf_put_escaped(&p, in->requestID ? in->requestID : "");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_session_permission_get_out_decode(a, *doc, &(*out));
@@ -1583,29 +3096,55 @@ int ocapi_session_permission_get(oc_client *cl, const ocapi_session_permission_g
     return rc;
 }
 
+static int opdec_session_permission_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_session_permission_get_out *o_ = out;
+    rc = oc_session_permission_get_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_session_permission_get(const void *v)
+{
+    json_t *e;
+    const oc_session_permission_get_out *o_ = v;
+    e = oc_session_permission_get_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_session_permission_reply(oc_client *cl, const ocapi_session_permission_reply_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/permission/");
     oc_buf_put_escaped(&p, in->requestID ? in->requestID : "");
     oc_buf_put(&p, "/reply");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_session_permission_reply_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
 
-int ocapi_fs_read(oc_client *cl, const ocapi_fs_read_in *in, oc_arena *a, json_t **doc, oc_err *err)
+int ocapi_fs_read(oc_client *cl, const ocapi_fs_read_in *in, oc_arena *a, json_t **doc, oc_bytes *bytes, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/fs/read/*");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, bytes, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1613,12 +3152,17 @@ int ocapi_fs_read(oc_client *cl, const ocapi_fs_read_in *in, oc_arena *a, json_t
 int ocapi_fs_list(oc_client *cl, const ocapi_fs_list_in *in, oc_arena *a, json_t **doc, oc_fs_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/fs/list");
-    oc_buf_query(&p, &first, "location", in->location);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
     oc_buf_query(&p, &first, "path", in->path);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_fs_list_out_decode(a, *doc, &(*out));
@@ -1627,17 +3171,37 @@ int ocapi_fs_list(oc_client *cl, const ocapi_fs_list_in *in, oc_arena *a, json_t
     return rc;
 }
 
+static int opdec_fs_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_fs_list_out *o_ = out;
+    rc = oc_fs_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_fs_list(const void *v)
+{
+    json_t *e;
+    const oc_fs_list_out *o_ = v;
+    e = oc_fs_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_fs_find(oc_client *cl, const ocapi_fs_find_in *in, oc_arena *a, json_t **doc, oc_fs_find_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/fs/find");
-    oc_buf_query(&p, &first, "location", in->location);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
     oc_buf_query(&p, &first, "query", in->query);
     oc_buf_query(&p, &first, "type", in->type);
     oc_buf_query(&p, &first, "limit", in->limit);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_fs_find_out_decode(a, *doc, &(*out));
@@ -1646,15 +3210,36 @@ int ocapi_fs_find(oc_client *cl, const ocapi_fs_find_in *in, oc_arena *a, json_t
     return rc;
 }
 
+static int opdec_fs_find(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_fs_find_out *o_ = out;
+    rc = oc_fs_find_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_fs_find(const void *v)
+{
+    json_t *e;
+    const oc_fs_find_out *o_ = v;
+    e = oc_fs_find_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_fs_write(oc_client *cl, const ocapi_experimental_fs_write_in *in, oc_arena *a, json_t **doc, oc_experimental_fs_write_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/fs/write");
-    oc_buf_query(&p, &first, "location", in->location);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
     oc_buf_query(&p, &first, "path", in->path);
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.raw = in->raw; rq.raw_len = in->raw_len; rq.raw_type = "application/octet-stream";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_fs_write_out_decode(a, *doc, &(*out));
@@ -1663,14 +3248,35 @@ int ocapi_experimental_fs_write(oc_client *cl, const ocapi_experimental_fs_write
     return rc;
 }
 
+static int opdec_experimental_fs_write(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_fs_write_out *o_ = out;
+    rc = oc_experimental_fs_write_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_fs_write(const void *v)
+{
+    json_t *e;
+    const oc_experimental_fs_write_out *o_ = v;
+    e = oc_experimental_fs_write_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_fs_watch(oc_client *cl, const ocapi_experimental_fs_watch_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/fs/watch");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_experimental_fs_watch_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1678,11 +3284,17 @@ int ocapi_experimental_fs_watch(oc_client *cl, const ocapi_experimental_fs_watch
 int ocapi_experimental_fs_unwatch(oc_client *cl, const ocapi_experimental_fs_unwatch_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/fs/watch");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "DELETE", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_experimental_fs_unwatch_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1690,11 +3302,16 @@ int ocapi_experimental_fs_unwatch(oc_client *cl, const ocapi_experimental_fs_unw
 int ocapi_command_list(oc_client *cl, const ocapi_command_list_in *in, oc_arena *a, json_t **doc, oc_command_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/command");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_command_list_out_decode(a, *doc, &(*out));
@@ -1703,14 +3320,34 @@ int ocapi_command_list(oc_client *cl, const ocapi_command_list_in *in, oc_arena 
     return rc;
 }
 
+static int opdec_command_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_command_list_out *o_ = out;
+    rc = oc_command_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_command_list(const void *v)
+{
+    json_t *e;
+    const oc_command_list_out *o_ = v;
+    e = oc_command_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_skill_list(oc_client *cl, const ocapi_skill_list_in *in, oc_arena *a, json_t **doc, oc_skill_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/skill");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_skill_list_out_decode(a, *doc, &(*out));
@@ -1719,16 +3356,36 @@ int ocapi_skill_list(oc_client *cl, const ocapi_skill_list_in *in, oc_arena *a, 
     return rc;
 }
 
-int ocapi_experimental_skill_file(oc_client *cl, const ocapi_experimental_skill_file_in *in, oc_arena *a, json_t **doc, oc_err *err)
+static int opdec_skill_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_skill_list_out *o_ = out;
+    rc = oc_skill_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_skill_list(const void *v)
+{
+    json_t *e;
+    const oc_skill_list_out *o_ = v;
+    e = oc_skill_list_out_encode(&((*o_)));
+    return e;
+}
+
+int ocapi_experimental_skill_file(oc_client *cl, const ocapi_experimental_skill_file_in *in, oc_arena *a, json_t **doc, oc_bytes *bytes, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/skill/");
     oc_buf_put_escaped(&p, in->skillID ? in->skillID : "");
     oc_buf_put(&p, "/file/*");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "directory", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, bytes, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1736,14 +3393,20 @@ int ocapi_experimental_skill_file(oc_client *cl, const ocapi_experimental_skill_
 int ocapi_rpc_call(oc_client *cl, const ocapi_rpc_call_in *in, oc_arena *a, json_t **doc, oc_Rpc_Output *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/rpc/");
     oc_buf_put_escaped(&p, in->rpcID ? in->rpcID : "");
     oc_buf_put(&p, "/");
     oc_buf_put_escaped(&p, in->method ? in->method : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Rpc_Input_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_Rpc_Output_decode(a, *doc, &(*out));
@@ -1752,14 +3415,34 @@ int ocapi_rpc_call(oc_client *cl, const ocapi_rpc_call_in *in, oc_arena *a, json
     return rc;
 }
 
+static int opdec_rpc_call(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_Rpc_Output *o_ = out;
+    rc = oc_Rpc_Output_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_rpc_call(const void *v)
+{
+    json_t *e;
+    const oc_Rpc_Output *o_ = v;
+    e = oc_Rpc_Output_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_event_subscribe(oc_client *cl, const ocapi_event_subscribe_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/event");
     oc_buf_query(&p, &first, "types", in->types);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1767,11 +3450,16 @@ int ocapi_event_subscribe(oc_client *cl, const ocapi_event_subscribe_in *in, oc_
 int ocapi_pty_list(oc_client *cl, const ocapi_pty_list_in *in, oc_arena *a, json_t **doc, oc_pty_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/pty");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_pty_list_out_decode(a, *doc, &(*out));
@@ -1780,14 +3468,35 @@ int ocapi_pty_list(oc_client *cl, const ocapi_pty_list_in *in, oc_arena *a, json
     return rc;
 }
 
+static int opdec_pty_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_pty_list_out *o_ = out;
+    rc = oc_pty_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_pty_list(const void *v)
+{
+    json_t *e;
+    const oc_pty_list_out *o_ = v;
+    e = oc_pty_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_pty_create(oc_client *cl, const ocapi_pty_create_in *in, oc_arena *a, json_t **doc, oc_pty_create_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/pty");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_pty_create_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_pty_create_out_decode(a, *doc, &(*out));
@@ -1796,15 +3505,35 @@ int ocapi_pty_create(oc_client *cl, const ocapi_pty_create_in *in, oc_arena *a, 
     return rc;
 }
 
+static int opdec_pty_create(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_pty_create_out *o_ = out;
+    rc = oc_pty_create_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_pty_create(const void *v)
+{
+    json_t *e;
+    const oc_pty_create_out *o_ = v;
+    e = oc_pty_create_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_pty_get(oc_client *cl, const ocapi_pty_get_in *in, oc_arena *a, json_t **doc, oc_pty_get_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/pty/");
     oc_buf_put_escaped(&p, in->ptyID ? in->ptyID : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_pty_get_out_decode(a, *doc, &(*out));
@@ -1813,15 +3542,36 @@ int ocapi_pty_get(oc_client *cl, const ocapi_pty_get_in *in, oc_arena *a, json_t
     return rc;
 }
 
+static int opdec_pty_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_pty_get_out *o_ = out;
+    rc = oc_pty_get_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_pty_get(const void *v)
+{
+    json_t *e;
+    const oc_pty_get_out *o_ = v;
+    e = oc_pty_get_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_pty_update(oc_client *cl, const ocapi_pty_update_in *in, oc_arena *a, json_t **doc, oc_pty_update_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/pty/");
     oc_buf_put_escaped(&p, in->ptyID ? in->ptyID : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "PUT", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "PUT";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_pty_update_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_pty_update_out_decode(a, *doc, &(*out));
@@ -1830,15 +3580,35 @@ int ocapi_pty_update(oc_client *cl, const ocapi_pty_update_in *in, oc_arena *a, 
     return rc;
 }
 
+static int opdec_pty_update(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_pty_update_out *o_ = out;
+    rc = oc_pty_update_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_pty_update(const void *v)
+{
+    json_t *e;
+    const oc_pty_update_out *o_ = v;
+    e = oc_pty_update_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_pty_remove(oc_client *cl, const ocapi_pty_remove_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/pty/");
     oc_buf_put_escaped(&p, in->ptyID ? in->ptyID : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1846,13 +3616,20 @@ int ocapi_pty_remove(oc_client *cl, const ocapi_pty_remove_in *in, oc_arena *a, 
 int ocapi_pty_connect_token(oc_client *cl, const ocapi_pty_connect_token_in *in, oc_arena *a, json_t **doc, oc_pty_connect_token_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/pty/");
     oc_buf_put_escaped(&p, in->ptyID ? in->ptyID : "");
     oc_buf_put(&p, "/connect-token");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    const char *hdr[] = { "x-opencode-ticket", in->x_opencode_ticket, NULL };
+    rq.headers = hdr;
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_pty_connect_token_out_decode(a, *doc, &(*out));
@@ -1861,18 +3638,38 @@ int ocapi_pty_connect_token(oc_client *cl, const ocapi_pty_connect_token_in *in,
     return rc;
 }
 
+static int opdec_pty_connect_token(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_pty_connect_token_out *o_ = out;
+    rc = oc_pty_connect_token_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_pty_connect_token(const void *v)
+{
+    json_t *e;
+    const oc_pty_connect_token_out *o_ = v;
+    e = oc_pty_connect_token_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_pty_connect(oc_client *cl, const ocapi_pty_connect_in *in, oc_arena *a, json_t **doc, int *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/pty/");
     oc_buf_put_escaped(&p, in->ptyID ? in->ptyID : "");
     oc_buf_put(&p, "/connect");
     oc_buf_query(&p, &first, "location[directory]", in->location_directory_);
     oc_buf_query(&p, &first, "cursor", in->cursor);
     oc_buf_query(&p, &first, "ticket", in->ticket);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_dec_bool(*doc, &(*out));
@@ -1881,16 +3678,36 @@ int ocapi_pty_connect(oc_client *cl, const ocapi_pty_connect_in *in, oc_arena *a
     return rc;
 }
 
+static int opdec_pty_connect(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    int *o_ = out;
+    rc = oc_dec_bool(j, &(*o_));
+    return rc;
+}
+static json_t *openc_pty_connect(const void *v)
+{
+    json_t *e;
+    const int *o_ = v;
+    e = json_boolean((*o_));
+    return e;
+}
+
 int ocapi_experimental_persistentPty_read(oc_client *cl, const ocapi_experimental_persistentPty_read_in *in, oc_arena *a, json_t **doc, oc_experimental_persistentPty_read_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/terminal/read");
     oc_buf_query(&p, &first, "lines", in->lines);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_persistentPty_read_out_decode(a, *doc, &(*out));
@@ -1899,15 +3716,35 @@ int ocapi_experimental_persistentPty_read(oc_client *cl, const ocapi_experimenta
     return rc;
 }
 
+static int opdec_experimental_persistentPty_read(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_persistentPty_read_out *o_ = out;
+    rc = oc_experimental_persistentPty_read_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_persistentPty_read(const void *v)
+{
+    json_t *e;
+    const oc_experimental_persistentPty_read_out *o_ = v;
+    e = oc_experimental_persistentPty_read_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_persistentPty_list(oc_client *cl, const ocapi_experimental_persistentPty_list_in *in, oc_arena *a, json_t **doc, oc_experimental_persistentPty_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/terminal");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_persistentPty_list_out_decode(a, *doc, &(*out));
@@ -1916,15 +3753,36 @@ int ocapi_experimental_persistentPty_list(oc_client *cl, const ocapi_experimenta
     return rc;
 }
 
+static int opdec_experimental_persistentPty_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_persistentPty_list_out *o_ = out;
+    rc = oc_experimental_persistentPty_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_persistentPty_list(const void *v)
+{
+    json_t *e;
+    const oc_experimental_persistentPty_list_out *o_ = v;
+    e = oc_experimental_persistentPty_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_persistentPty_create(oc_client *cl, const ocapi_experimental_persistentPty_create_in *in, oc_arena *a, json_t **doc, oc_experimental_persistentPty_create_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
     oc_buf_put(&p, "/terminal");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_PersistentPty_CreateInput_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_persistentPty_create_out_decode(a, *doc, &(*out));
@@ -1933,13 +3791,33 @@ int ocapi_experimental_persistentPty_create(oc_client *cl, const ocapi_experimen
     return rc;
 }
 
+static int opdec_experimental_persistentPty_create(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_persistentPty_create_out *o_ = out;
+    rc = oc_experimental_persistentPty_create_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_persistentPty_create(const void *v)
+{
+    json_t *e;
+    const oc_experimental_persistentPty_create_out *o_ = v;
+    e = oc_experimental_persistentPty_create_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_persistentPty_shutdown(oc_client *cl, const ocapi_experimental_persistentPty_shutdown_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/persistent-pty/shutdown");
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -1947,10 +3825,15 @@ int ocapi_experimental_persistentPty_shutdown(oc_client *cl, const ocapi_experim
 int ocapi_experimental_persistentPty_handoff(oc_client *cl, const ocapi_experimental_persistentPty_handoff_in *in, oc_arena *a, json_t **doc, oc_experimental_persistentPty_handoff_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/persistent-pty/handoff");
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_persistentPty_handoff_out_decode(a, *doc, &(*out));
@@ -1959,14 +3842,34 @@ int ocapi_experimental_persistentPty_handoff(oc_client *cl, const ocapi_experime
     return rc;
 }
 
+static int opdec_experimental_persistentPty_handoff(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_persistentPty_handoff_out *o_ = out;
+    rc = oc_experimental_persistentPty_handoff_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_persistentPty_handoff(const void *v)
+{
+    json_t *e;
+    const oc_experimental_persistentPty_handoff_out *o_ = v;
+    e = oc_experimental_persistentPty_handoff_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_persistentPty_get(oc_client *cl, const ocapi_experimental_persistentPty_get_in *in, oc_arena *a, json_t **doc, oc_experimental_persistentPty_get_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/persistent-pty/");
     oc_buf_put_escaped(&p, in->ptyID ? in->ptyID : "");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_persistentPty_get_out_decode(a, *doc, &(*out));
@@ -1975,14 +3878,35 @@ int ocapi_experimental_persistentPty_get(oc_client *cl, const ocapi_experimental
     return rc;
 }
 
+static int opdec_experimental_persistentPty_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_persistentPty_get_out *o_ = out;
+    rc = oc_experimental_persistentPty_get_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_persistentPty_get(const void *v)
+{
+    json_t *e;
+    const oc_experimental_persistentPty_get_out *o_ = v;
+    e = oc_experimental_persistentPty_get_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_persistentPty_update(oc_client *cl, const ocapi_experimental_persistentPty_update_in *in, oc_arena *a, json_t **doc, oc_experimental_persistentPty_update_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/persistent-pty/");
     oc_buf_put_escaped(&p, in->ptyID ? in->ptyID : "");
-    rc = oc_call(cl, "PUT", &p, in->body, doc, err);
+    rq.method = "PUT";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_PersistentPty_UpdateInput_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_persistentPty_update_out_decode(a, *doc, &(*out));
@@ -1991,14 +3915,34 @@ int ocapi_experimental_persistentPty_update(oc_client *cl, const ocapi_experimen
     return rc;
 }
 
+static int opdec_experimental_persistentPty_update(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_persistentPty_update_out *o_ = out;
+    rc = oc_experimental_persistentPty_update_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_persistentPty_update(const void *v)
+{
+    json_t *e;
+    const oc_experimental_persistentPty_update_out *o_ = v;
+    e = oc_experimental_persistentPty_update_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_persistentPty_remove(oc_client *cl, const ocapi_experimental_persistentPty_remove_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/persistent-pty/");
     oc_buf_put_escaped(&p, in->ptyID ? in->ptyID : "");
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -2006,12 +3950,17 @@ int ocapi_experimental_persistentPty_remove(oc_client *cl, const ocapi_experimen
 int ocapi_experimental_persistentPty_snapshot(oc_client *cl, const ocapi_experimental_persistentPty_snapshot_in *in, oc_arena *a, json_t **doc, oc_experimental_persistentPty_snapshot_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/persistent-pty/");
     oc_buf_put_escaped(&p, in->ptyID ? in->ptyID : "");
     oc_buf_put(&p, "/snapshot");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_persistentPty_snapshot_out_decode(a, *doc, &(*out));
@@ -2020,15 +3969,37 @@ int ocapi_experimental_persistentPty_snapshot(oc_client *cl, const ocapi_experim
     return rc;
 }
 
+static int opdec_experimental_persistentPty_snapshot(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_persistentPty_snapshot_out *o_ = out;
+    rc = oc_experimental_persistentPty_snapshot_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_persistentPty_snapshot(const void *v)
+{
+    json_t *e;
+    const oc_experimental_persistentPty_snapshot_out *o_ = v;
+    e = oc_experimental_persistentPty_snapshot_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_persistentPty_connectToken(oc_client *cl, const ocapi_experimental_persistentPty_connectToken_in *in, oc_arena *a, json_t **doc, oc_experimental_persistentPty_connectToken_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/persistent-pty/");
     oc_buf_put_escaped(&p, in->ptyID ? in->ptyID : "");
     oc_buf_put(&p, "/connect-token");
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    const char *hdr[] = { "x-opencode-ticket", in->x_opencode_ticket, NULL };
+    rq.headers = hdr;
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_persistentPty_connectToken_out_decode(a, *doc, &(*out));
@@ -2037,11 +4008,28 @@ int ocapi_experimental_persistentPty_connectToken(oc_client *cl, const ocapi_exp
     return rc;
 }
 
+static int opdec_experimental_persistentPty_connectToken(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_persistentPty_connectToken_out *o_ = out;
+    rc = oc_experimental_persistentPty_connectToken_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_persistentPty_connectToken(const void *v)
+{
+    json_t *e;
+    const oc_experimental_persistentPty_connectToken_out *o_ = v;
+    e = oc_experimental_persistentPty_connectToken_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_persistentPty_connect(oc_client *cl, const ocapi_experimental_persistentPty_connect_in *in, oc_arena *a, json_t **doc, int *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/persistent-pty/");
     oc_buf_put_escaped(&p, in->ptyID ? in->ptyID : "");
     oc_buf_put(&p, "/connect");
@@ -2051,7 +4039,10 @@ int ocapi_experimental_persistentPty_connect(oc_client *cl, const ocapi_experime
     oc_buf_query(&p, &first, "takeover", in->takeover);
     oc_buf_query(&p, &first, "input_protocol", in->input_protocol);
     oc_buf_query(&p, &first, "ticket", in->ticket);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_dec_bool(*doc, &(*out));
@@ -2060,106 +4051,51 @@ int ocapi_experimental_persistentPty_connect(oc_client *cl, const ocapi_experime
     return rc;
 }
 
-int ocapi_experimental_media_get(oc_client *cl, const ocapi_experimental_media_get_in *in, oc_arena *a, json_t **doc, oc_err *err)
+static int opdec_experimental_persistentPty_connect(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    int *o_ = out;
+    rc = oc_dec_bool(j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_persistentPty_connect(const void *v)
+{
+    json_t *e;
+    const int *o_ = v;
+    e = json_boolean((*o_));
+    return e;
+}
+
+int ocapi_experimental_media_get(oc_client *cl, const ocapi_experimental_media_get_in *in, oc_arena *a, json_t **doc, oc_bytes *bytes, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/media/");
     oc_buf_put_escaped(&p, in->hash ? in->hash : "");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, bytes, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
 
-int ocapi_experimental_blob_list(oc_client *cl, const ocapi_experimental_blob_list_in *in, oc_arena *a, json_t **doc, oc_Blob_ListResponse *out, oc_err *err)
+int ocapi_experimental_blob_get(oc_client *cl, const ocapi_experimental_blob_get_in *in, oc_arena *a, json_t **doc, oc_bytes *bytes, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
-    oc_buf_put(&p, "/api/experimental/blob");
-    oc_buf_query(&p, &first, "sessionID", in->sessionID);
-    oc_buf_query(&p, &first, "limit", in->limit);
-    oc_buf_query(&p, &first, "cursor", in->cursor);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
-    oc_buf_free(&p);
-    if (rc == 0 && *doc) {
-        rc = oc_Blob_ListResponse_decode(a, *doc, &(*out));
-        if (rc) { err->kind = OC_ERR_DECODE; return -1; }
-    }
-    return rc;
-}
-
-int ocapi_experimental_blob_create(oc_client *cl, const ocapi_experimental_blob_create_in *in, oc_arena *a, json_t **doc, oc_experimental_blob_create_out *out, oc_err *err)
-{
-    oc_buf p = {0};
-    int first = 1, rc;
-    (void)first; (void)a;
-    oc_buf_put(&p, "/api/experimental/blob");
-    oc_buf_query(&p, &first, "name", in->name);
-    oc_buf_query(&p, &first, "sessionID", in->sessionID);
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
-    oc_buf_free(&p);
-    if (rc == 0 && *doc) {
-        rc = oc_experimental_blob_create_out_decode(a, *doc, &(*out));
-        if (rc) { err->kind = OC_ERR_DECODE; return -1; }
-    }
-    return rc;
-}
-
-int ocapi_experimental_blob_get(oc_client *cl, const ocapi_experimental_blob_get_in *in, oc_arena *a, json_t **doc, oc_experimental_blob_get_out *out, oc_err *err)
-{
-    oc_buf p = {0};
-    int first = 1, rc;
-    (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/blob/");
-    oc_buf_put_escaped(&p, in->blobID ? in->blobID : "");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
-    oc_buf_free(&p);
-    if (rc == 0 && *doc) {
-        rc = oc_experimental_blob_get_out_decode(a, *doc, &(*out));
-        if (rc) { err->kind = OC_ERR_DECODE; return -1; }
-    }
-    return rc;
-}
-
-int ocapi_experimental_blob_update(oc_client *cl, const ocapi_experimental_blob_update_in *in, oc_arena *a, json_t **doc, oc_experimental_blob_update_out *out, oc_err *err)
-{
-    oc_buf p = {0};
-    int first = 1, rc;
-    (void)first; (void)a;
-    oc_buf_put(&p, "/api/experimental/blob/");
-    oc_buf_put_escaped(&p, in->blobID ? in->blobID : "");
-    rc = oc_call(cl, "PATCH", &p, in->body, doc, err);
-    oc_buf_free(&p);
-    if (rc == 0 && *doc) {
-        rc = oc_experimental_blob_update_out_decode(a, *doc, &(*out));
-        if (rc) { err->kind = OC_ERR_DECODE; return -1; }
-    }
-    return rc;
-}
-
-int ocapi_experimental_blob_remove(oc_client *cl, const ocapi_experimental_blob_remove_in *in, oc_arena *a, json_t **doc, oc_err *err)
-{
-    oc_buf p = {0};
-    int first = 1, rc;
-    (void)first; (void)a;
-    oc_buf_put(&p, "/api/experimental/blob/");
-    oc_buf_put_escaped(&p, in->blobID ? in->blobID : "");
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
-    oc_buf_free(&p);
-    return rc;
-}
-
-int ocapi_experimental_blob_content(oc_client *cl, const ocapi_experimental_blob_content_in *in, oc_arena *a, json_t **doc, oc_err *err)
-{
-    oc_buf p = {0};
-    int first = 1, rc;
-    (void)first; (void)a;
-    oc_buf_put(&p, "/api/experimental/blob/");
-    oc_buf_put_escaped(&p, in->blobID ? in->blobID : "");
-    oc_buf_put(&p, "/content");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_put_escaped(&p, in->id ? in->id : "");
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, bytes, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -2167,10 +4103,15 @@ int ocapi_experimental_blob_content(oc_client *cl, const ocapi_experimental_blob
 int ocapi_experimental_browser_tunnel(oc_client *cl, const ocapi_experimental_browser_tunnel_in *in, oc_arena *a, json_t **doc, int *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/browser/tunnel");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_dec_bool(*doc, &(*out));
@@ -2179,13 +4120,34 @@ int ocapi_experimental_browser_tunnel(oc_client *cl, const ocapi_experimental_br
     return rc;
 }
 
+static int opdec_experimental_browser_tunnel(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    int *o_ = out;
+    rc = oc_dec_bool(j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_browser_tunnel(const void *v)
+{
+    json_t *e;
+    const int *o_ = v;
+    e = json_boolean((*o_));
+    return e;
+}
+
 int ocapi_experimental_automation_create(oc_client *cl, const ocapi_experimental_automation_create_in *in, oc_arena *a, json_t **doc, oc_experimental_automation_create_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/automation");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Automation_CreatePayload_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_automation_create_out_decode(a, *doc, &(*out));
@@ -2194,15 +4156,35 @@ int ocapi_experimental_automation_create(oc_client *cl, const ocapi_experimental
     return rc;
 }
 
+static int opdec_experimental_automation_create(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_automation_create_out *o_ = out;
+    rc = oc_experimental_automation_create_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_automation_create(const void *v)
+{
+    json_t *e;
+    const oc_experimental_automation_create_out *o_ = v;
+    e = oc_experimental_automation_create_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_automation_list(oc_client *cl, const ocapi_experimental_automation_list_in *in, oc_arena *a, json_t **doc, oc_experimental_automation_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/automation");
     oc_buf_query(&p, &first, "sessionID", in->sessionID);
     oc_buf_query(&p, &first, "directory", in->directory);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_automation_list_out_decode(a, *doc, &(*out));
@@ -2211,14 +4193,34 @@ int ocapi_experimental_automation_list(oc_client *cl, const ocapi_experimental_a
     return rc;
 }
 
+static int opdec_experimental_automation_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_automation_list_out *o_ = out;
+    rc = oc_experimental_automation_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_automation_list(const void *v)
+{
+    json_t *e;
+    const oc_experimental_automation_list_out *o_ = v;
+    e = oc_experimental_automation_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_automation_get(oc_client *cl, const ocapi_experimental_automation_get_in *in, oc_arena *a, json_t **doc, oc_experimental_automation_get_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/automation/");
     oc_buf_put_escaped(&p, in->automationID ? in->automationID : "");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_automation_get_out_decode(a, *doc, &(*out));
@@ -2227,14 +4229,34 @@ int ocapi_experimental_automation_get(oc_client *cl, const ocapi_experimental_au
     return rc;
 }
 
+static int opdec_experimental_automation_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_automation_get_out *o_ = out;
+    rc = oc_experimental_automation_get_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_automation_get(const void *v)
+{
+    json_t *e;
+    const oc_experimental_automation_get_out *o_ = v;
+    e = oc_experimental_automation_get_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_automation_delete(oc_client *cl, const ocapi_experimental_automation_delete_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/automation/");
     oc_buf_put_escaped(&p, in->automationID ? in->automationID : "");
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -2242,12 +4264,17 @@ int ocapi_experimental_automation_delete(oc_client *cl, const ocapi_experimental
 int ocapi_experimental_automation_pause(oc_client *cl, const ocapi_experimental_automation_pause_in *in, oc_arena *a, json_t **doc, oc_experimental_automation_pause_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/automation/");
     oc_buf_put_escaped(&p, in->automationID ? in->automationID : "");
     oc_buf_put(&p, "/pause");
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_automation_pause_out_decode(a, *doc, &(*out));
@@ -2256,15 +4283,35 @@ int ocapi_experimental_automation_pause(oc_client *cl, const ocapi_experimental_
     return rc;
 }
 
+static int opdec_experimental_automation_pause(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_automation_pause_out *o_ = out;
+    rc = oc_experimental_automation_pause_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_automation_pause(const void *v)
+{
+    json_t *e;
+    const oc_experimental_automation_pause_out *o_ = v;
+    e = oc_experimental_automation_pause_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_automation_resume(oc_client *cl, const ocapi_experimental_automation_resume_in *in, oc_arena *a, json_t **doc, oc_experimental_automation_resume_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/automation/");
     oc_buf_put_escaped(&p, in->automationID ? in->automationID : "");
     oc_buf_put(&p, "/resume");
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_automation_resume_out_decode(a, *doc, &(*out));
@@ -2273,14 +4320,34 @@ int ocapi_experimental_automation_resume(oc_client *cl, const ocapi_experimental
     return rc;
 }
 
+static int opdec_experimental_automation_resume(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_automation_resume_out *o_ = out;
+    rc = oc_experimental_automation_resume_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_automation_resume(const void *v)
+{
+    json_t *e;
+    const oc_experimental_automation_resume_out *o_ = v;
+    e = oc_experimental_automation_resume_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_artifacts_providers(oc_client *cl, const ocapi_experimental_artifacts_providers_in *in, oc_arena *a, json_t **doc, oc_experimental_artifacts_providers_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/artifacts/providers");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "directory", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_artifacts_providers_out_decode(a, *doc, &(*out));
@@ -2289,16 +4356,36 @@ int ocapi_experimental_artifacts_providers(oc_client *cl, const ocapi_experiment
     return rc;
 }
 
+static int opdec_experimental_artifacts_providers(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_artifacts_providers_out *o_ = out;
+    rc = oc_experimental_artifacts_providers_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_artifacts_providers(const void *v)
+{
+    json_t *e;
+    const oc_experimental_artifacts_providers_out *o_ = v;
+    e = oc_experimental_artifacts_providers_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_artifacts_list(oc_client *cl, const ocapi_experimental_artifacts_list_in *in, oc_arena *a, json_t **doc, oc_experimental_artifacts_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/artifacts");
-    oc_buf_query(&p, &first, "location", in->location);
+    oc_buf_query(&p, &first, "directory", in->location_directory);
     oc_buf_query(&p, &first, "sessionID", in->sessionID);
     oc_buf_query(&p, &first, "provider", in->provider);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_artifacts_list_out_decode(a, *doc, &(*out));
@@ -2307,14 +4394,35 @@ int ocapi_experimental_artifacts_list(oc_client *cl, const ocapi_experimental_ar
     return rc;
 }
 
+static int opdec_experimental_artifacts_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_artifacts_list_out *o_ = out;
+    rc = oc_experimental_artifacts_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_artifacts_list(const void *v)
+{
+    json_t *e;
+    const oc_experimental_artifacts_list_out *o_ = v;
+    e = oc_experimental_artifacts_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_artifacts_create(oc_client *cl, const ocapi_experimental_artifacts_create_in *in, oc_arena *a, json_t **doc, oc_experimental_artifacts_create_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/artifacts");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "directory", in->location_directory);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Artifact_CreateInput_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_artifacts_create_out_decode(a, *doc, &(*out));
@@ -2323,15 +4431,35 @@ int ocapi_experimental_artifacts_create(oc_client *cl, const ocapi_experimental_
     return rc;
 }
 
+static int opdec_experimental_artifacts_create(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_artifacts_create_out *o_ = out;
+    rc = oc_experimental_artifacts_create_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_artifacts_create(const void *v)
+{
+    json_t *e;
+    const oc_experimental_artifacts_create_out *o_ = v;
+    e = oc_experimental_artifacts_create_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_artifacts_get(oc_client *cl, const ocapi_experimental_artifacts_get_in *in, oc_arena *a, json_t **doc, oc_experimental_artifacts_get_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/artifacts/");
     oc_buf_put_escaped(&p, in->artifactID ? in->artifactID : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "directory", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_artifacts_get_out_decode(a, *doc, &(*out));
@@ -2340,15 +4468,36 @@ int ocapi_experimental_artifacts_get(oc_client *cl, const ocapi_experimental_art
     return rc;
 }
 
+static int opdec_experimental_artifacts_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_artifacts_get_out *o_ = out;
+    rc = oc_experimental_artifacts_get_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_artifacts_get(const void *v)
+{
+    json_t *e;
+    const oc_experimental_artifacts_get_out *o_ = v;
+    e = oc_experimental_artifacts_get_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_artifacts_update(oc_client *cl, const ocapi_experimental_artifacts_update_in *in, oc_arena *a, json_t **doc, oc_experimental_artifacts_update_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/artifacts/");
     oc_buf_put_escaped(&p, in->artifactID ? in->artifactID : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "PATCH", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "directory", in->location_directory);
+    rq.method = "PATCH";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Artifact_UpdateInput_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_artifacts_update_out_decode(a, *doc, &(*out));
@@ -2357,29 +4506,54 @@ int ocapi_experimental_artifacts_update(oc_client *cl, const ocapi_experimental_
     return rc;
 }
 
+static int opdec_experimental_artifacts_update(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_artifacts_update_out *o_ = out;
+    rc = oc_experimental_artifacts_update_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_artifacts_update(const void *v)
+{
+    json_t *e;
+    const oc_experimental_artifacts_update_out *o_ = v;
+    e = oc_experimental_artifacts_update_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_artifacts_delete(oc_client *cl, const ocapi_experimental_artifacts_delete_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/artifacts/");
     oc_buf_put_escaped(&p, in->artifactID ? in->artifactID : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "directory", in->location_directory);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
 
-int ocapi_experimental_artifacts_view(oc_client *cl, const ocapi_experimental_artifacts_view_in *in, oc_arena *a, json_t **doc, oc_err *err)
+int ocapi_experimental_artifacts_view(oc_client *cl, const ocapi_experimental_artifacts_view_in *in, oc_arena *a, json_t **doc, oc_bytes *bytes, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/artifacts/");
     oc_buf_put_escaped(&p, in->artifactID ? in->artifactID : "");
     oc_buf_put(&p, "/view/*");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "directory", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, bytes, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -2387,14 +4561,19 @@ int ocapi_experimental_artifacts_view(oc_client *cl, const ocapi_experimental_ar
 int ocapi_experimental_job_list(oc_client *cl, const ocapi_experimental_job_list_in *in, oc_arena *a, json_t **doc, oc_experimental_job_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/job");
     oc_buf_query(&p, &first, "sessionID", in->sessionID);
     oc_buf_query(&p, &first, "kind", in->kind);
     oc_buf_query(&p, &first, "status", in->status);
     oc_buf_query(&p, &first, "descendants", in->descendants);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_job_list_out_decode(a, *doc, &(*out));
@@ -2403,15 +4582,35 @@ int ocapi_experimental_job_list(oc_client *cl, const ocapi_experimental_job_list
     return rc;
 }
 
+static int opdec_experimental_job_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_job_list_out *o_ = out;
+    rc = oc_experimental_job_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_job_list(const void *v)
+{
+    json_t *e;
+    const oc_experimental_job_list_out *o_ = v;
+    e = oc_experimental_job_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_job_cancel(oc_client *cl, const ocapi_experimental_job_cancel_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/job/");
     oc_buf_put_escaped(&p, in->id ? in->id : "");
     oc_buf_put(&p, "/cancel");
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -2419,10 +4618,15 @@ int ocapi_experimental_job_cancel(oc_client *cl, const ocapi_experimental_job_ca
 int ocapi_experimental_machine_link(oc_client *cl, const ocapi_experimental_machine_link_in *in, oc_arena *a, json_t **doc, int *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/machine/link");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_dec_bool(*doc, &(*out));
@@ -2431,13 +4635,33 @@ int ocapi_experimental_machine_link(oc_client *cl, const ocapi_experimental_mach
     return rc;
 }
 
+static int opdec_experimental_machine_link(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    int *o_ = out;
+    rc = oc_dec_bool(j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_machine_link(const void *v)
+{
+    json_t *e;
+    const int *o_ = v;
+    e = json_boolean((*o_));
+    return e;
+}
+
 int ocapi_experimental_machine_list(oc_client *cl, const ocapi_experimental_machine_list_in *in, oc_arena *a, json_t **doc, oc_experimental_machine_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/machine");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_machine_list_out_decode(a, *doc, &(*out));
@@ -2446,13 +4670,34 @@ int ocapi_experimental_machine_list(oc_client *cl, const ocapi_experimental_mach
     return rc;
 }
 
+static int opdec_experimental_machine_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_machine_list_out *o_ = out;
+    rc = oc_experimental_machine_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_machine_list(const void *v)
+{
+    json_t *e;
+    const oc_experimental_machine_list_out *o_ = v;
+    e = oc_experimental_machine_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_machine_add(oc_client *cl, const ocapi_experimental_machine_add_in *in, oc_arena *a, json_t **doc, oc_experimental_machine_add_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/machine");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Machine_AddPayload_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_machine_add_out_decode(a, *doc, &(*out));
@@ -2461,42 +4706,50 @@ int ocapi_experimental_machine_add(oc_client *cl, const ocapi_experimental_machi
     return rc;
 }
 
+static int opdec_experimental_machine_add(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_machine_add_out *o_ = out;
+    rc = oc_experimental_machine_add_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_machine_add(const void *v)
+{
+    json_t *e;
+    const oc_experimental_machine_add_out *o_ = v;
+    e = oc_experimental_machine_add_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_machine_remove(oc_client *cl, const ocapi_experimental_machine_remove_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/machine/");
     oc_buf_put_escaped(&p, in->name ? in->name : "");
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
-    return rc;
-}
-
-int ocapi_experimental_machine_update(oc_client *cl, const ocapi_experimental_machine_update_in *in, oc_arena *a, json_t **doc, oc_experimental_machine_update_out *out, oc_err *err)
-{
-    oc_buf p = {0};
-    int first = 1, rc;
-    (void)first; (void)a;
-    oc_buf_put(&p, "/api/experimental/machine/");
-    oc_buf_put_escaped(&p, in->name ? in->name : "");
-    oc_buf_put(&p, "/update");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
-    oc_buf_free(&p);
-    if (rc == 0 && *doc) {
-        rc = oc_experimental_machine_update_out_decode(a, *doc, &(*out));
-        if (rc) { err->kind = OC_ERR_DECODE; return -1; }
-    }
     return rc;
 }
 
 int ocapi_experimental_push_get(oc_client *cl, const ocapi_experimental_push_get_in *in, oc_arena *a, json_t **doc, oc_experimental_push_get_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/push");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_push_get_out_decode(a, *doc, &(*out));
@@ -2505,14 +4758,35 @@ int ocapi_experimental_push_get(oc_client *cl, const ocapi_experimental_push_get
     return rc;
 }
 
+static int opdec_experimental_push_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_push_get_out *o_ = out;
+    rc = oc_experimental_push_get_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_push_get(const void *v)
+{
+    json_t *e;
+    const oc_experimental_push_get_out *o_ = v;
+    e = oc_experimental_push_get_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_push_device_register(oc_client *cl, const ocapi_experimental_push_device_register_in *in, oc_arena *a, json_t **doc, oc_experimental_push_device_register_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/push/device/");
     oc_buf_put_escaped(&p, in->deviceID ? in->deviceID : "");
-    rc = oc_call(cl, "PUT", &p, in->body, doc, err);
+    rq.method = "PUT";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Push_Register_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_push_device_register_out_decode(a, *doc, &(*out));
@@ -2521,14 +4795,34 @@ int ocapi_experimental_push_device_register(oc_client *cl, const ocapi_experimen
     return rc;
 }
 
+static int opdec_experimental_push_device_register(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_push_device_register_out *o_ = out;
+    rc = oc_experimental_push_device_register_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_push_device_register(const void *v)
+{
+    json_t *e;
+    const oc_experimental_push_device_register_out *o_ = v;
+    e = oc_experimental_push_device_register_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_push_device_remove(oc_client *cl, const ocapi_experimental_push_device_remove_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/push/device/");
     oc_buf_put_escaped(&p, in->deviceID ? in->deviceID : "");
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -2536,11 +4830,17 @@ int ocapi_experimental_push_device_remove(oc_client *cl, const ocapi_experimenta
 int ocapi_experimental_push_device_update(oc_client *cl, const ocapi_experimental_push_device_update_in *in, oc_arena *a, json_t **doc, oc_experimental_push_device_update_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/push/device/");
     oc_buf_put_escaped(&p, in->deviceID ? in->deviceID : "");
-    rc = oc_call(cl, "PATCH", &p, in->body, doc, err);
+    rq.method = "PATCH";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Push_DevicePatch_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_push_device_update_out_decode(a, *doc, &(*out));
@@ -2549,16 +4849,37 @@ int ocapi_experimental_push_device_update(oc_client *cl, const ocapi_experimenta
     return rc;
 }
 
+static int opdec_experimental_push_device_update(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_push_device_update_out *o_ = out;
+    rc = oc_experimental_push_device_update_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_push_device_update(const void *v)
+{
+    json_t *e;
+    const oc_experimental_push_device_update_out *o_ = v;
+    e = oc_experimental_push_device_update_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_push_device_session_set(oc_client *cl, const ocapi_experimental_push_device_session_set_in *in, oc_arena *a, json_t **doc, oc_experimental_push_device_session_set_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/push/device/");
     oc_buf_put_escaped(&p, in->deviceID ? in->deviceID : "");
     oc_buf_put(&p, "/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
-    rc = oc_call(cl, "PUT", &p, in->body, doc, err);
+    rq.method = "PUT";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Push_Bell_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_push_device_session_set_out_decode(a, *doc, &(*out));
@@ -2567,16 +4888,36 @@ int ocapi_experimental_push_device_session_set(oc_client *cl, const ocapi_experi
     return rc;
 }
 
+static int opdec_experimental_push_device_session_set(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_push_device_session_set_out *o_ = out;
+    rc = oc_experimental_push_device_session_set_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_push_device_session_set(const void *v)
+{
+    json_t *e;
+    const oc_experimental_push_device_session_set_out *o_ = v;
+    e = oc_experimental_push_device_session_set_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_push_device_session_remove(oc_client *cl, const ocapi_experimental_push_device_session_remove_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/push/device/");
     oc_buf_put_escaped(&p, in->deviceID ? in->deviceID : "");
     oc_buf_put(&p, "/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -2584,11 +4925,17 @@ int ocapi_experimental_push_device_session_remove(oc_client *cl, const ocapi_exp
 int ocapi_experimental_push_session_set(oc_client *cl, const ocapi_experimental_push_session_set_in *in, oc_arena *a, json_t **doc, oc_experimental_push_session_set_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/push/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
-    rc = oc_call(cl, "PUT", &p, in->body, doc, err);
+    rq.method = "PUT";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Push_Bell_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_push_session_set_out_decode(a, *doc, &(*out));
@@ -2597,14 +4944,34 @@ int ocapi_experimental_push_session_set(oc_client *cl, const ocapi_experimental_
     return rc;
 }
 
+static int opdec_experimental_push_session_set(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_push_session_set_out *o_ = out;
+    rc = oc_experimental_push_session_set_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_push_session_set(const void *v)
+{
+    json_t *e;
+    const oc_experimental_push_session_set_out *o_ = v;
+    e = oc_experimental_push_session_set_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_push_session_remove(oc_client *cl, const ocapi_experimental_push_session_remove_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/push/session/");
     oc_buf_put_escaped(&p, in->sessionID ? in->sessionID : "");
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -2612,10 +4979,16 @@ int ocapi_experimental_push_session_remove(oc_client *cl, const ocapi_experiment
 int ocapi_experimental_push_settings_set(oc_client *cl, const ocapi_experimental_push_settings_set_in *in, oc_arena *a, json_t **doc, oc_experimental_push_settings_set_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/push/settings");
-    rc = oc_call(cl, "PUT", &p, in->body, doc, err);
+    rq.method = "PUT";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Push_Settings_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_push_settings_set_out_decode(a, *doc, &(*out));
@@ -2624,13 +4997,34 @@ int ocapi_experimental_push_settings_set(oc_client *cl, const ocapi_experimental
     return rc;
 }
 
+static int opdec_experimental_push_settings_set(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_push_settings_set_out *o_ = out;
+    rc = oc_experimental_push_settings_set_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_push_settings_set(const void *v)
+{
+    json_t *e;
+    const oc_experimental_push_settings_set_out *o_ = v;
+    e = oc_experimental_push_settings_set_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_space_write(oc_client *cl, const ocapi_experimental_space_write_in *in, oc_arena *a, json_t **doc, oc_experimental_space_write_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/space/write");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_experimental_space_write_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_space_write_out_decode(a, *doc, &(*out));
@@ -2639,13 +5033,34 @@ int ocapi_experimental_space_write(oc_client *cl, const ocapi_experimental_space
     return rc;
 }
 
+static int opdec_experimental_space_write(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_space_write_out *o_ = out;
+    rc = oc_experimental_space_write_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_space_write(const void *v)
+{
+    json_t *e;
+    const oc_experimental_space_write_out *o_ = v;
+    e = oc_experimental_space_write_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_space_sync(oc_client *cl, const ocapi_experimental_space_sync_in *in, oc_arena *a, json_t **doc, oc_experimental_space_sync_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/space/sync");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_experimental_space_sync_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_space_sync_out_decode(a, *doc, &(*out));
@@ -2654,13 +5069,34 @@ int ocapi_experimental_space_sync(oc_client *cl, const ocapi_experimental_space_
     return rc;
 }
 
+static int opdec_experimental_space_sync(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_space_sync_out *o_ = out;
+    rc = oc_experimental_space_sync_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_space_sync(const void *v)
+{
+    json_t *e;
+    const oc_experimental_space_sync_out *o_ = v;
+    e = oc_experimental_space_sync_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_space_subscribe(oc_client *cl, const ocapi_experimental_space_subscribe_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/space/subscribe");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_experimental_space_subscribe_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -2668,10 +5104,16 @@ int ocapi_experimental_space_subscribe(oc_client *cl, const ocapi_experimental_s
 int ocapi_experimental_space_unsubscribe(oc_client *cl, const ocapi_experimental_space_unsubscribe_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/space/unsubscribe");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_experimental_space_unsubscribe_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -2679,10 +5121,15 @@ int ocapi_experimental_space_unsubscribe(oc_client *cl, const ocapi_experimental
 int ocapi_experimental_space_reset(oc_client *cl, const ocapi_experimental_space_reset_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/space/reset");
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -2690,11 +5137,16 @@ int ocapi_experimental_space_reset(oc_client *cl, const ocapi_experimental_space
 int ocapi_shell_list(oc_client *cl, const ocapi_shell_list_in *in, oc_arena *a, json_t **doc, oc_shell_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/shell");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_shell_list_out_decode(a, *doc, &(*out));
@@ -2703,14 +5155,35 @@ int ocapi_shell_list(oc_client *cl, const ocapi_shell_list_in *in, oc_arena *a, 
     return rc;
 }
 
+static int opdec_shell_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_shell_list_out *o_ = out;
+    rc = oc_shell_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_shell_list(const void *v)
+{
+    json_t *e;
+    const oc_shell_list_out *o_ = v;
+    e = oc_shell_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_shell_create(oc_client *cl, const ocapi_shell_create_in *in, oc_arena *a, json_t **doc, oc_shell_create_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/shell");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_shell_create_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_shell_create_out_decode(a, *doc, &(*out));
@@ -2719,15 +5192,35 @@ int ocapi_shell_create(oc_client *cl, const ocapi_shell_create_in *in, oc_arena 
     return rc;
 }
 
+static int opdec_shell_create(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_shell_create_out *o_ = out;
+    rc = oc_shell_create_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_shell_create(const void *v)
+{
+    json_t *e;
+    const oc_shell_create_out *o_ = v;
+    e = oc_shell_create_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_shell_get(oc_client *cl, const ocapi_shell_get_in *in, oc_arena *a, json_t **doc, oc_shell_get_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/shell/");
     oc_buf_put_escaped(&p, in->id ? in->id : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_shell_get_out_decode(a, *doc, &(*out));
@@ -2736,15 +5229,35 @@ int ocapi_shell_get(oc_client *cl, const ocapi_shell_get_in *in, oc_arena *a, js
     return rc;
 }
 
+static int opdec_shell_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_shell_get_out *o_ = out;
+    rc = oc_shell_get_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_shell_get(const void *v)
+{
+    json_t *e;
+    const oc_shell_get_out *o_ = v;
+    e = oc_shell_get_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_shell_remove(oc_client *cl, const ocapi_shell_remove_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/shell/");
     oc_buf_put_escaped(&p, in->id ? in->id : "");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -2752,15 +5265,20 @@ int ocapi_shell_remove(oc_client *cl, const ocapi_shell_remove_in *in, oc_arena 
 int ocapi_shell_output(oc_client *cl, const ocapi_shell_output_in *in, oc_arena *a, json_t **doc, oc_shell_output_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/shell/");
     oc_buf_put_escaped(&p, in->id ? in->id : "");
     oc_buf_put(&p, "/output");
-    oc_buf_query(&p, &first, "location", in->location);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
     oc_buf_query(&p, &first, "cursor", in->cursor);
     oc_buf_query(&p, &first, "limit", in->limit);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_shell_output_out_decode(a, *doc, &(*out));
@@ -2769,14 +5287,34 @@ int ocapi_shell_output(oc_client *cl, const ocapi_shell_output_in *in, oc_arena 
     return rc;
 }
 
+static int opdec_shell_output(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_shell_output_out *o_ = out;
+    rc = oc_shell_output_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_shell_output(const void *v)
+{
+    json_t *e;
+    const oc_shell_output_out *o_ = v;
+    e = oc_shell_output_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_reference_list(oc_client *cl, const ocapi_reference_list_in *in, oc_arena *a, json_t **doc, oc_reference_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/reference");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_reference_list_out_decode(a, *doc, &(*out));
@@ -2785,14 +5323,34 @@ int ocapi_reference_list(oc_client *cl, const ocapi_reference_list_in *in, oc_ar
     return rc;
 }
 
+static int opdec_reference_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_reference_list_out *o_ = out;
+    rc = oc_reference_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_reference_list(const void *v)
+{
+    json_t *e;
+    const oc_reference_list_out *o_ = v;
+    e = oc_reference_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_worktree_list(oc_client *cl, const ocapi_worktree_list_in *in, oc_arena *a, json_t **doc, oc_Worktree_List *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/worktree");
     oc_buf_query(&p, &first, "projectID", in->projectID);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_Worktree_List_decode(a, *doc, &(*out));
@@ -2801,13 +5359,34 @@ int ocapi_worktree_list(oc_client *cl, const ocapi_worktree_list_in *in, oc_aren
     return rc;
 }
 
+static int opdec_worktree_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_Worktree_List *o_ = out;
+    rc = oc_Worktree_List_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_worktree_list(const void *v)
+{
+    json_t *e;
+    const oc_Worktree_List *o_ = v;
+    e = oc_Worktree_List_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_worktree_create(oc_client *cl, const ocapi_worktree_create_in *in, oc_arena *a, json_t **doc, oc_Worktree_Info *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/worktree");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Worktree_CreateInput_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_Worktree_Info_decode(a, *doc, &(*out));
@@ -2816,13 +5395,34 @@ int ocapi_worktree_create(oc_client *cl, const ocapi_worktree_create_in *in, oc_
     return rc;
 }
 
+static int opdec_worktree_create(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_Worktree_Info *o_ = out;
+    rc = oc_Worktree_Info_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_worktree_create(const void *v)
+{
+    json_t *e;
+    const oc_Worktree_Info *o_ = v;
+    e = oc_Worktree_Info_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_worktree_remove(oc_client *cl, const ocapi_worktree_remove_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/worktree");
-    rc = oc_call(cl, "DELETE", &p, in->body, doc, err);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Worktree_RemoveInput_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -2830,10 +5430,16 @@ int ocapi_worktree_remove(oc_client *cl, const ocapi_worktree_remove_in *in, oc_
 int ocapi_worktree_refresh(oc_client *cl, const ocapi_worktree_refresh_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/worktree/refresh");
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_worktree_refresh_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -2841,12 +5447,17 @@ int ocapi_worktree_refresh(oc_client *cl, const ocapi_worktree_refresh_in *in, o
 int ocapi_vcs_init(oc_client *cl, const ocapi_vcs_init_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/vcs/init");
-    oc_buf_query(&p, &first, "location", in->location);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
     oc_buf_query(&p, &first, "provider", in->provider);
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -2854,11 +5465,16 @@ int ocapi_vcs_init(oc_client *cl, const ocapi_vcs_init_in *in, oc_arena *a, json
 int ocapi_vcs_get(oc_client *cl, const ocapi_vcs_get_in *in, oc_arena *a, json_t **doc, oc_vcs_get_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/vcs");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_vcs_get_out_decode(a, *doc, &(*out));
@@ -2867,14 +5483,34 @@ int ocapi_vcs_get(oc_client *cl, const ocapi_vcs_get_in *in, oc_arena *a, json_t
     return rc;
 }
 
+static int opdec_vcs_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_vcs_get_out *o_ = out;
+    rc = oc_vcs_get_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_vcs_get(const void *v)
+{
+    json_t *e;
+    const oc_vcs_get_out *o_ = v;
+    e = oc_vcs_get_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_vcs_base(oc_client *cl, const ocapi_vcs_base_in *in, oc_arena *a, json_t **doc, oc_vcs_base_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/vcs/base");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_vcs_base_out_decode(a, *doc, &(*out));
@@ -2883,14 +5519,34 @@ int ocapi_vcs_base(oc_client *cl, const ocapi_vcs_base_in *in, oc_arena *a, json
     return rc;
 }
 
+static int opdec_vcs_base(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_vcs_base_out *o_ = out;
+    rc = oc_vcs_base_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_vcs_base(const void *v)
+{
+    json_t *e;
+    const oc_vcs_base_out *o_ = v;
+    e = oc_vcs_base_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_vcs_status(oc_client *cl, const ocapi_vcs_status_in *in, oc_arena *a, json_t **doc, oc_vcs_status_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/vcs/status");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_vcs_status_out_decode(a, *doc, &(*out));
@@ -2899,16 +5555,36 @@ int ocapi_vcs_status(oc_client *cl, const ocapi_vcs_status_in *in, oc_arena *a, 
     return rc;
 }
 
+static int opdec_vcs_status(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_vcs_status_out *o_ = out;
+    rc = oc_vcs_status_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_vcs_status(const void *v)
+{
+    json_t *e;
+    const oc_vcs_status_out *o_ = v;
+    e = oc_vcs_status_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_vcs_branch_list(oc_client *cl, const ocapi_vcs_branch_list_in *in, oc_arena *a, json_t **doc, oc_vcs_branch_list_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/vcs/branch");
-    oc_buf_query(&p, &first, "location", in->location);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
     oc_buf_query(&p, &first, "search", in->search);
     oc_buf_query(&p, &first, "limit", in->limit);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_vcs_branch_list_out_decode(a, *doc, &(*out));
@@ -2917,18 +5593,38 @@ int ocapi_vcs_branch_list(oc_client *cl, const ocapi_vcs_branch_list_in *in, oc_
     return rc;
 }
 
+static int opdec_vcs_branch_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_vcs_branch_list_out *o_ = out;
+    rc = oc_vcs_branch_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_vcs_branch_list(const void *v)
+{
+    json_t *e;
+    const oc_vcs_branch_list_out *o_ = v;
+    e = oc_vcs_branch_list_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_vcs_diff(oc_client *cl, const ocapi_vcs_diff_in *in, oc_arena *a, json_t **doc, oc_vcs_diff_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/vcs/diff");
-    oc_buf_query(&p, &first, "location", in->location);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
     oc_buf_query(&p, &first, "mode", in->mode);
     oc_buf_query(&p, &first, "base", in->base);
     oc_buf_query(&p, &first, "context", in->context);
     oc_buf_query(&p, &first, "untracked", in->untracked);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_vcs_diff_out_decode(a, *doc, &(*out));
@@ -2937,14 +5633,34 @@ int ocapi_vcs_diff(oc_client *cl, const ocapi_vcs_diff_in *in, oc_arena *a, json
     return rc;
 }
 
+static int opdec_vcs_diff(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_vcs_diff_out *o_ = out;
+    rc = oc_vcs_diff_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_vcs_diff(const void *v)
+{
+    json_t *e;
+    const oc_vcs_diff_out *o_ = v;
+    e = oc_vcs_diff_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_debug_heapDump(oc_client *cl, const ocapi_debug_heapDump_in *in, oc_arena *a, json_t **doc, oc_debug_heapDump_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/debug/heap-dump");
     oc_buf_query(&p, &first, "directory", in->directory);
-    rc = oc_call(cl, "POST", &p, NULL, doc, err);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_debug_heapDump_out_decode(a, *doc, &(*out));
@@ -2953,29 +5669,69 @@ int ocapi_debug_heapDump(oc_client *cl, const ocapi_debug_heapDump_in *in, oc_ar
     return rc;
 }
 
+static int opdec_debug_heapDump(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_debug_heapDump_out *o_ = out;
+    rc = oc_debug_heapDump_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_debug_heapDump(const void *v)
+{
+    json_t *e;
+    const oc_debug_heapDump_out *o_ = v;
+    e = oc_debug_heapDump_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_debug_location_list(oc_client *cl, const ocapi_debug_location_list_in *in, oc_arena *a, json_t **doc, oc_array *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/debug/location");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
-        { if (!json_is_array(*doc)) rc = OC_EDECODE; else { size_t n_ = json_array_size(*doc), i_; json_t * *v_ = n_ ? oc_arena_alloc(a, n_ * sizeof *v_) : NULL; rc = (n_ && !v_) ? OC_ENOMEM : OC_OK; for (i_ = 0; i_ < n_ && rc == OC_OK; i_++) { json_t *e_ = json_array_get(*doc, i_); v_[i_] = e_; rc = OC_OK; } (*out).n = n_; (*out).items = v_; } }
+        { if (!json_is_array(*doc)) rc = OC_EDECODE; else { size_t n0_ = json_array_size(*doc), i0_; json_t * *v0_ = n0_ ? oc_arena_alloc(a, n0_ * sizeof *v0_) : NULL; rc = (n0_ && !v0_) ? OC_ENOMEM : OC_OK; for (i0_ = 0; i0_ < n0_ && rc == OC_OK; i0_++) { json_t *e0_ = json_array_get(*doc, i0_); v0_[i0_] = e0_; rc = OC_OK; } (*out).n = n0_; (*out).items = v0_; } }
         if (rc) { err->kind = OC_ERR_DECODE; return -1; }
     }
     return rc;
 }
 
+static int opdec_debug_location_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_array *o_ = out;
+    { if (!json_is_array(j)) rc = OC_EDECODE; else { size_t n0_ = json_array_size(j), i0_; json_t * *v0_ = n0_ ? oc_arena_alloc(a, n0_ * sizeof *v0_) : NULL; rc = (n0_ && !v0_) ? OC_ENOMEM : OC_OK; for (i0_ = 0; i0_ < n0_ && rc == OC_OK; i0_++) { json_t *e0_ = json_array_get(j, i0_); v0_[i0_] = e0_; rc = OC_OK; } (*o_).n = n0_; (*o_).items = v0_; } }
+    return rc;
+}
+static json_t *openc_debug_location_list(const void *v)
+{
+    json_t *e;
+    const oc_array *o_ = v;
+    { json_t *arr0_ = json_array(); json_t * const *v0_ = (json_t * const *)((*o_)).items; size_t i0_; for (i0_ = 0; arr0_ && i0_ < ((*o_)).n; i0_++) { json_t *e0_; e0_ = v0_[i0_] ? json_incref(v0_[i0_]) : NULL; json_array_append_new(arr0_, e0_ ? e0_ : json_null()); } e = arr0_; }
+    return e;
+}
+
 int ocapi_debug_location_evict(oc_client *cl, const ocapi_debug_location_evict_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/debug/location");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "DELETE", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "DELETE";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -2983,10 +5739,15 @@ int ocapi_debug_location_evict(oc_client *cl, const ocapi_debug_location_evict_i
 int ocapi_experimental_migration_v1_status(oc_client *cl, const ocapi_experimental_migration_v1_status_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/migration/v1");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
@@ -2994,11 +5755,16 @@ int ocapi_experimental_migration_v1_status(oc_client *cl, const ocapi_experiment
 int ocapi_websearch_providers(oc_client *cl, const ocapi_websearch_providers_in *in, oc_arena *a, json_t **doc, oc_websearch_providers_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/websearch/provider");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_websearch_providers_out_decode(a, *doc, &(*out));
@@ -3007,14 +5773,35 @@ int ocapi_websearch_providers(oc_client *cl, const ocapi_websearch_providers_in 
     return rc;
 }
 
+static int opdec_websearch_providers(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_websearch_providers_out *o_ = out;
+    rc = oc_websearch_providers_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_websearch_providers(const void *v)
+{
+    json_t *e;
+    const oc_websearch_providers_out *o_ = v;
+    e = oc_websearch_providers_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_websearch_query(oc_client *cl, const ocapi_websearch_query_in *in, oc_arena *a, json_t **doc, oc_websearch_query_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/websearch");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "POST", &p, in->body, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_websearch_query_body_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_websearch_query_out_decode(a, *doc, &(*out));
@@ -3023,14 +5810,34 @@ int ocapi_websearch_query(oc_client *cl, const ocapi_websearch_query_in *in, oc_
     return rc;
 }
 
+static int opdec_websearch_query(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_websearch_query_out *o_ = out;
+    rc = oc_websearch_query_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_websearch_query(const void *v)
+{
+    json_t *e;
+    const oc_websearch_query_out *o_ = v;
+    e = oc_websearch_query_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_usage_limits(oc_client *cl, const ocapi_experimental_usage_limits_in *in, oc_arena *a, json_t **doc, oc_experimental_usage_limits_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/usage/limits");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_usage_limits_out_decode(a, *doc, &(*out));
@@ -3039,14 +5846,34 @@ int ocapi_experimental_usage_limits(oc_client *cl, const ocapi_experimental_usag
     return rc;
 }
 
+static int opdec_experimental_usage_limits(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_usage_limits_out *o_ = out;
+    rc = oc_experimental_usage_limits_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_usage_limits(const void *v)
+{
+    json_t *e;
+    const oc_experimental_usage_limits_out *o_ = v;
+    e = oc_experimental_usage_limits_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_experimental_flag_get(oc_client *cl, const ocapi_experimental_flag_get_in *in, oc_arena *a, json_t **doc, oc_experimental_flag_get_out *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/flag");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
         rc = oc_experimental_flag_get_out_decode(a, *doc, &(*out));
@@ -3055,45 +5882,303 @@ int ocapi_experimental_flag_get(oc_client *cl, const ocapi_experimental_flag_get
     return rc;
 }
 
+static int opdec_experimental_flag_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_flag_get_out *o_ = out;
+    rc = oc_experimental_flag_get_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_flag_get(const void *v)
+{
+    json_t *e;
+    const oc_experimental_flag_get_out *o_ = v;
+    e = oc_experimental_flag_get_out_encode(&((*o_)));
+    return e;
+}
+
 int ocapi_config_get(oc_client *cl, const ocapi_config_get_in *in, oc_arena *a, json_t **doc, oc_array *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/config");
-    oc_buf_query(&p, &first, "location", in->location);
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    oc_buf_query(&p, &first, "location[directory]", in->location_directory);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
-        { if (!json_is_array(*doc)) rc = OC_EDECODE; else { size_t n_ = json_array_size(*doc), i_; json_t * *v_ = n_ ? oc_arena_alloc(a, n_ * sizeof *v_) : NULL; rc = (n_ && !v_) ? OC_ENOMEM : OC_OK; for (i_ = 0; i_ < n_ && rc == OC_OK; i_++) { json_t *e_ = json_array_get(*doc, i_); v_[i_] = e_; rc = OC_OK; } (*out).n = n_; (*out).items = v_; } }
+        { if (!json_is_array(*doc)) rc = OC_EDECODE; else { size_t n0_ = json_array_size(*doc), i0_; json_t * *v0_ = n0_ ? oc_arena_alloc(a, n0_ * sizeof *v0_) : NULL; rc = (n0_ && !v0_) ? OC_ENOMEM : OC_OK; for (i0_ = 0; i0_ < n0_ && rc == OC_OK; i0_++) { json_t *e0_ = json_array_get(*doc, i0_); v0_[i0_] = e0_; rc = OC_OK; } (*out).n = n0_; (*out).items = v0_; } }
         if (rc) { err->kind = OC_ERR_DECODE; return -1; }
     }
     return rc;
+}
+
+static int opdec_config_get(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_array *o_ = out;
+    { if (!json_is_array(j)) rc = OC_EDECODE; else { size_t n0_ = json_array_size(j), i0_; json_t * *v0_ = n0_ ? oc_arena_alloc(a, n0_ * sizeof *v0_) : NULL; rc = (n0_ && !v0_) ? OC_ENOMEM : OC_OK; for (i0_ = 0; i0_ < n0_ && rc == OC_OK; i0_++) { json_t *e0_ = json_array_get(j, i0_); v0_[i0_] = e0_; rc = OC_OK; } (*o_).n = n0_; (*o_).items = v0_; } }
+    return rc;
+}
+static json_t *openc_config_get(const void *v)
+{
+    json_t *e;
+    const oc_array *o_ = v;
+    { json_t *arr0_ = json_array(); json_t * const *v0_ = (json_t * const *)((*o_)).items; size_t i0_; for (i0_ = 0; arr0_ && i0_ < ((*o_)).n; i0_++) { json_t *e0_; e0_ = v0_[i0_] ? json_incref(v0_[i0_]) : NULL; json_array_append_new(arr0_, e0_ ? e0_ : json_null()); } e = arr0_; }
+    return e;
 }
 
 int ocapi_config_shells(oc_client *cl, const ocapi_config_shells_in *in, oc_arena *a, json_t **doc, oc_array *out, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/config/shell");
-    rc = oc_call(cl, "GET", &p, NULL, doc, err);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     if (rc == 0 && *doc) {
-        { if (!json_is_array(*doc)) rc = OC_EDECODE; else { size_t n_ = json_array_size(*doc), i_; json_t * *v_ = n_ ? oc_arena_alloc(a, n_ * sizeof *v_) : NULL; rc = (n_ && !v_) ? OC_ENOMEM : OC_OK; for (i_ = 0; i_ < n_ && rc == OC_OK; i_++) { json_t *e_ = json_array_get(*doc, i_); v_[i_] = e_; rc = OC_OK; } (*out).n = n_; (*out).items = v_; } }
+        { if (!json_is_array(*doc)) rc = OC_EDECODE; else { size_t n0_ = json_array_size(*doc), i0_; json_t * *v0_ = n0_ ? oc_arena_alloc(a, n0_ * sizeof *v0_) : NULL; rc = (n0_ && !v0_) ? OC_ENOMEM : OC_OK; for (i0_ = 0; i0_ < n0_ && rc == OC_OK; i0_++) { json_t *e0_ = json_array_get(*doc, i0_); v0_[i0_] = e0_; rc = OC_OK; } (*out).n = n0_; (*out).items = v0_; } }
         if (rc) { err->kind = OC_ERR_DECODE; return -1; }
     }
     return rc;
 }
 
+static int opdec_config_shells(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_array *o_ = out;
+    { if (!json_is_array(j)) rc = OC_EDECODE; else { size_t n0_ = json_array_size(j), i0_; json_t * *v0_ = n0_ ? oc_arena_alloc(a, n0_ * sizeof *v0_) : NULL; rc = (n0_ && !v0_) ? OC_ENOMEM : OC_OK; for (i0_ = 0; i0_ < n0_ && rc == OC_OK; i0_++) { json_t *e0_ = json_array_get(j, i0_); v0_[i0_] = e0_; rc = OC_OK; } (*o_).n = n0_; (*o_).items = v0_; } }
+    return rc;
+}
+static json_t *openc_config_shells(const void *v)
+{
+    json_t *e;
+    const oc_array *o_ = v;
+    { json_t *arr0_ = json_array(); json_t * const *v0_ = (json_t * const *)((*o_)).items; size_t i0_; for (i0_ = 0; arr0_ && i0_ < ((*o_)).n; i0_++) { json_t *e0_; e0_ = v0_[i0_] ? json_incref(v0_[i0_]) : NULL; json_array_append_new(arr0_, e0_ ? e0_ : json_null()); } e = arr0_; }
+    return e;
+}
+
 int ocapi_experimental_config_update(oc_client *cl, const ocapi_experimental_config_update_in *in, oc_arena *a, json_t **doc, oc_err *err)
 {
     oc_buf p = {0};
+    oc_req rq;
     int first = 1, rc;
     (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/config");
-    rc = oc_call(cl, "PATCH", &p, in->body, doc, err);
+    rq.method = "PATCH";
+    rq.path = p.p ? p.p : "";
+    rq.json = in->body ? json_incref(in->body) : in->body_v ? oc_Config_Patch_encode(in->body_v) : NULL;
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
     oc_buf_free(&p);
     return rc;
 }
 
+const oc_op_info oc_ops[195] = {
+    { "GET", "/api/info", "server.info", OC_OP_JSON, sizeof(oc_ServerInfo), opdec_server_info, openc_server_info },
+    { "POST", "/api/pair", "server.pair", OC_OP_JSON, sizeof(oc_PairingCode), opdec_server_pair, openc_server_pair },
+    { "GET", "/auth/connect/{code}", "server.connect", OC_OP_JSON, sizeof(oc_PairingSession), opdec_server_connect, openc_server_connect },
+    { "GET", "/api/location", "location.get", OC_OP_JSON, sizeof(oc_Location_PublicInfo), opdec_location_get, openc_location_get },
+    { "POST", "/api/location/reload", "location.reload", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/agent", "agent.list", OC_OP_JSON, sizeof(oc_agent_list_out), opdec_agent_list, openc_agent_list },
+    { "GET", "/api/agent/{agentID}", "agent.get", OC_OP_JSON, sizeof(oc_agent_get_out), opdec_agent_get, openc_agent_get },
+    { "GET", "/api/plugin", "plugin.list", OC_OP_JSON, sizeof(oc_plugin_list_out), opdec_plugin_list, openc_plugin_list },
+    { "GET", "/api/plugin/gui", "plugin.gui", OC_OP_JSON, sizeof(oc_plugin_gui_out), opdec_plugin_gui, openc_plugin_gui },
+    { "POST", "/api/plugin/check", "plugin.check", OC_OP_JSON, sizeof(oc_plugin_check_out), opdec_plugin_check, openc_plugin_check },
+    { "POST", "/api/plugin/update", "plugin.update", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/session", "session.list", OC_OP_JSON, sizeof(oc_SessionsResponse), opdec_session_list, openc_session_list },
+    { "POST", "/api/session", "session.create", OC_OP_JSON, sizeof(oc_session_create_out), opdec_session_create, openc_session_create },
+    { "GET", "/api/experimental/session/stats", "experimental.session.stats", OC_OP_JSON, sizeof(oc_experimental_session_stats_out), opdec_experimental_session_stats, openc_experimental_session_stats },
+    { "POST", "/api/experimental/session/import", "experimental.session.import", OC_OP_JSON, sizeof(oc_experimental_session_import_out), opdec_experimental_session_import, openc_experimental_session_import },
+    { "GET", "/api/experimental/session/{sessionID}/export", "experimental.session.export", OC_OP_JSON, sizeof(oc_experimental_session_export_out), opdec_experimental_session_export, openc_experimental_session_export },
+    { "GET", "/api/session/active", "session.active", OC_OP_JSON, sizeof(oc_session_active_out), opdec_session_active, openc_session_active },
+    { "GET", "/api/session/{sessionID}", "session.get", OC_OP_JSON, sizeof(oc_session_get_out), opdec_session_get, openc_session_get },
+    { "DELETE", "/api/session/{sessionID}", "session.remove", OC_OP_JSON, 0, NULL, NULL },
+    { "PATCH", "/api/session/{sessionID}", "session.update", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/session/{sessionID}/fork", "session.fork", OC_OP_JSON, sizeof(oc_session_fork_out), opdec_session_fork, openc_session_fork },
+    { "POST", "/api/session/{sessionID}/agent", "session.switchAgent", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/session/{sessionID}/model", "session.switchModel", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/session/{sessionID}/move", "session.move", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/session/{sessionID}/prompt", "session.prompt", OC_OP_JSON, sizeof(oc_session_prompt_out), opdec_session_prompt, openc_session_prompt },
+    { "POST", "/api/session/{sessionID}/command", "session.command", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/experimental/session/{sessionID}/skill", "experimental.session.skill", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/session/{sessionID}/synthetic", "session.synthetic", OC_OP_JSON, sizeof(oc_session_synthetic_out), opdec_session_synthetic, openc_session_synthetic },
+    { "POST", "/api/session/{sessionID}/shell", "session.shell", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/session/{sessionID}/compact", "session.compact", OC_OP_JSON, sizeof(oc_session_compact_out), opdec_session_compact, openc_session_compact },
+    { "POST", "/api/experimental/session/{sessionID}/wait", "experimental.session.wait", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/session/{sessionID}/revert/stage", "session.revert.stage", OC_OP_JSON, sizeof(oc_session_revert_stage_out), opdec_session_revert_stage, openc_session_revert_stage },
+    { "DELETE", "/api/session/{sessionID}/revert", "session.revert.clear", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/session/{sessionID}/revert/commit", "session.revert.commit", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/session/{sessionID}/context", "session.context", OC_OP_JSON, sizeof(oc_session_context_out), opdec_session_context, openc_session_context },
+    { "GET", "/api/session/{sessionID}/diff", "session.diff", OC_OP_JSON, sizeof(oc_session_diff_out), opdec_session_diff, openc_session_diff },
+    { "GET", "/api/session/{sessionID}/inbox", "session.inbox.list", OC_OP_JSON, sizeof(oc_session_inbox_list_out), opdec_session_inbox_list, openc_session_inbox_list },
+    { "DELETE", "/api/session/{sessionID}/inbox/{inboxID}", "session.inbox.cancel", OC_OP_JSON, 0, NULL, NULL },
+    { "PATCH", "/api/session/{sessionID}/inbox/{inboxID}", "session.inbox.update", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/experimental/session/{sessionID}/instructions/entries", "experimental.session.instructions.entry.list", OC_OP_JSON, sizeof(oc_experimental_session_instructions_entry_list_out), opdec_experimental_session_instructions_entry_list, openc_experimental_session_instructions_entry_list },
+    { "PUT", "/api/experimental/session/{sessionID}/instructions/entries/{key}", "experimental.session.instructions.entry.put", OC_OP_JSON, 0, NULL, NULL },
+    { "DELETE", "/api/experimental/session/{sessionID}/instructions/entries/{key}", "experimental.session.instructions.entry.remove", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/session/{sessionID}/generate", "session.generate", OC_OP_JSON, sizeof(oc_SessionGenerateResponse), opdec_session_generate, openc_session_generate },
+    { "GET", "/api/experimental/session/{sessionID}/log", "experimental.session.log", OC_OP_STREAM, 0, NULL, NULL },
+    { "POST", "/api/session/{sessionID}/interrupt", "session.interrupt", OC_OP_JSON, sizeof(oc_SessionInterruptResponse), opdec_session_interrupt, openc_session_interrupt },
+    { "POST", "/api/session/{sessionID}/background", "session.background", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/session/{sessionID}/message/{messageID}", "session.message.get", OC_OP_JSON, sizeof(oc_session_message_get_out), opdec_session_message_get, openc_session_message_get },
+    { "GET", "/api/session/{sessionID}/form", "session.form.list", OC_OP_JSON, sizeof(oc_session_form_list_out), opdec_session_form_list, openc_session_form_list },
+    { "POST", "/api/session/{sessionID}/form", "session.form.create", OC_OP_JSON, sizeof(oc_session_form_create_out), opdec_session_form_create, openc_session_form_create },
+    { "GET", "/api/session/{sessionID}/form/{formID}", "session.form.get", OC_OP_JSON, sizeof(oc_session_form_get_out), opdec_session_form_get, openc_session_form_get },
+    { "DELETE", "/api/session/{sessionID}/form/{formID}", "session.form.cancel", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/session/{sessionID}/form/{formID}/reply", "session.form.reply", OC_OP_JSON, 0, NULL, NULL },
+    { "PUT", "/api/session/{sessionID}/environment", "session.environment", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/session/{sessionID}/view", "session.view", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/session/{sessionID}/message", "session.message.list", OC_OP_JSON, sizeof(oc_SessionMessagesResponse), opdec_session_message_list, openc_session_message_list },
+    { "GET", "/api/model", "model.list", OC_OP_JSON, sizeof(oc_model_list_out), opdec_model_list, openc_model_list },
+    { "GET", "/api/model/default", "model.default", OC_OP_JSON, sizeof(oc_model_default_out), opdec_model_default, openc_model_default },
+    { "POST", "/api/experimental/generate/text", "experimental.generate.text", OC_OP_JSON, sizeof(oc_GenerateTextResponse), opdec_experimental_generate_text, openc_experimental_generate_text },
+    { "POST", "/api/experimental/generate", "experimental.generate.textLegacy", OC_OP_JSON, sizeof(oc_GenerateTextResponse), opdec_experimental_generate_textLegacy, openc_experimental_generate_textLegacy },
+    { "POST", "/api/experimental/generate/image", "experimental.generate.image", OC_OP_JSON, sizeof(oc_GenerateImageResponse), opdec_experimental_generate_image, openc_experimental_generate_image },
+    { "POST", "/api/experimental/generate/video", "experimental.generate.video.create", OC_OP_JSON, sizeof(oc_GenerateVideoCreateResponse), opdec_experimental_generate_video_create, openc_experimental_generate_video_create },
+    { "GET", "/api/experimental/generate/video/{id}", "experimental.generate.video.get", OC_OP_JSON, sizeof(oc_GenerateVideoGetResponse), opdec_experimental_generate_video_get, openc_experimental_generate_video_get },
+    { "POST", "/api/experimental/generate/decisions", "experimental.generate.decisions", OC_OP_JSON, sizeof(oc_GenerateDecisionsResponse), opdec_experimental_generate_decisions, openc_experimental_generate_decisions },
+    { "GET", "/api/experimental/voice/models", "experimental.voice.models", OC_OP_JSON, sizeof(oc_VoiceModelsResponse), opdec_experimental_voice_models, openc_experimental_voice_models },
+    { "POST", "/api/experimental/voice/session", "experimental.voice.session", OC_OP_JSON, sizeof(oc_VoiceSessionResponse), opdec_experimental_voice_session, openc_experimental_voice_session },
+    { "GET", "/api/provider", "provider.list", OC_OP_JSON, sizeof(oc_provider_list_out), opdec_provider_list, openc_provider_list },
+    { "GET", "/api/provider/{providerID}", "provider.get", OC_OP_JSON, sizeof(oc_provider_get_out), opdec_provider_get, openc_provider_get },
+    { "GET", "/api/integration", "integration.list", OC_OP_JSON, sizeof(oc_integration_list_out), opdec_integration_list, openc_integration_list },
+    { "GET", "/api/integration/{integrationID}", "integration.get", OC_OP_JSON, sizeof(oc_integration_get_out), opdec_integration_get, openc_integration_get },
+    { "POST", "/api/experimental/integration/wellknown", "experimental.integration.wellknown.add", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/integration/{integrationID}/connect/key", "integration.connect.key", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/integration/{integrationID}/connect/external", "integration.connect.external", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/integration/{integrationID}/connect/oauth", "integration.oauth.connect", OC_OP_JSON, sizeof(oc_integration_oauth_connect_out), opdec_integration_oauth_connect, openc_integration_oauth_connect },
+    { "GET", "/api/integration/{integrationID}/connect/oauth/{attemptID}", "integration.oauth.status", OC_OP_JSON, sizeof(oc_integration_oauth_status_out), opdec_integration_oauth_status, openc_integration_oauth_status },
+    { "DELETE", "/api/integration/{integrationID}/connect/oauth/{attemptID}", "integration.oauth.cancel", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/integration/{integrationID}/connect/oauth/{attemptID}/complete", "integration.oauth.complete", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/integration/{integrationID}/connect/command", "integration.command.connect", OC_OP_JSON, sizeof(oc_integration_command_connect_out), opdec_integration_command_connect, openc_integration_command_connect },
+    { "GET", "/api/integration/{integrationID}/connect/command/{attemptID}", "integration.command.status", OC_OP_JSON, sizeof(oc_integration_command_status_out), opdec_integration_command_status, openc_integration_command_status },
+    { "DELETE", "/api/integration/{integrationID}/connect/command/{attemptID}", "integration.command.cancel", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/mcp", "mcp.list", OC_OP_JSON, sizeof(oc_mcp_list_out), opdec_mcp_list, openc_mcp_list },
+    { "PUT", "/api/experimental/mcp/{server}", "experimental.mcp.add", OC_OP_JSON, 0, NULL, NULL },
+    { "DELETE", "/api/experimental/mcp/{server}", "experimental.mcp.remove", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/experimental/mcp/{server}/connect", "experimental.mcp.connect", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/experimental/mcp/{server}/disconnect", "experimental.mcp.disconnect", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/mcp/resource", "mcp.resource.catalog", OC_OP_JSON, sizeof(oc_mcp_resource_catalog_out), opdec_mcp_resource_catalog, openc_mcp_resource_catalog },
+    { "POST", "/api/experimental/client-mcp/token", "experimental.mcp.client.token", OC_OP_JSON, sizeof(oc_experimental_mcp_client_token_out), opdec_experimental_mcp_client_token, openc_experimental_mcp_client_token },
+    { "GET", "/api/experimental/client-mcp", "experimental.mcp.client", OC_OP_JSON, sizeof(int), opdec_experimental_mcp_client, openc_experimental_mcp_client },
+    { "GET", "/api/credential", "credential.list", OC_OP_JSON, sizeof(oc_credential_list_out), opdec_credential_list, openc_credential_list },
+    { "POST", "/api/credential", "credential.create", OC_OP_JSON, sizeof(oc_credential_create_out), opdec_credential_create, openc_credential_create },
+    { "PATCH", "/api/credential/{credentialID}", "credential.update", OC_OP_JSON, 0, NULL, NULL },
+    { "DELETE", "/api/credential/{credentialID}", "credential.remove", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/credential/{credentialID}/activate", "credential.activate", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/project", "project.list", OC_OP_JSON, sizeof(oc_array), opdec_project_list, openc_project_list },
+    { "PATCH", "/api/project/{projectID}", "project.update", OC_OP_JSON, sizeof(oc_Project), opdec_project_update, openc_project_update },
+    { "GET", "/api/form", "form.list", OC_OP_JSON, sizeof(oc_form_list_out), opdec_form_list, openc_form_list },
+    { "GET", "/api/permission/request", "permission.request.list", OC_OP_JSON, sizeof(oc_permission_request_list_out), opdec_permission_request_list, openc_permission_request_list },
+    { "GET", "/api/permission/saved", "permission.saved.list", OC_OP_JSON, sizeof(oc_permission_saved_list_out), opdec_permission_saved_list, openc_permission_saved_list },
+    { "PATCH", "/api/permission/saved/{id}", "permission.saved.update", OC_OP_JSON, sizeof(oc_permission_saved_update_out), opdec_permission_saved_update, openc_permission_saved_update },
+    { "DELETE", "/api/permission/saved/{id}", "permission.saved.remove", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/session/{sessionID}/permission", "session.permission.create", OC_OP_JSON, sizeof(oc_session_permission_create_out), opdec_session_permission_create, openc_session_permission_create },
+    { "GET", "/api/session/{sessionID}/permission", "session.permission.list", OC_OP_JSON, sizeof(oc_session_permission_list_out), opdec_session_permission_list, openc_session_permission_list },
+    { "GET", "/api/session/{sessionID}/permission/{requestID}", "session.permission.get", OC_OP_JSON, sizeof(oc_session_permission_get_out), opdec_session_permission_get, openc_session_permission_get },
+    { "POST", "/api/session/{sessionID}/permission/{requestID}/reply", "session.permission.reply", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/fs/read/*", "fs.read", OC_OP_BYTES, 0, NULL, NULL },
+    { "GET", "/api/fs/list", "fs.list", OC_OP_JSON, sizeof(oc_fs_list_out), opdec_fs_list, openc_fs_list },
+    { "GET", "/api/fs/find", "fs.find", OC_OP_JSON, sizeof(oc_fs_find_out), opdec_fs_find, openc_fs_find },
+    { "POST", "/api/experimental/fs/write", "experimental.fs.write", OC_OP_JSON, sizeof(oc_experimental_fs_write_out), opdec_experimental_fs_write, openc_experimental_fs_write },
+    { "POST", "/api/experimental/fs/watch", "experimental.fs.watch", OC_OP_JSON, 0, NULL, NULL },
+    { "DELETE", "/api/experimental/fs/watch", "experimental.fs.unwatch", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/command", "command.list", OC_OP_JSON, sizeof(oc_command_list_out), opdec_command_list, openc_command_list },
+    { "GET", "/api/skill", "skill.list", OC_OP_JSON, sizeof(oc_skill_list_out), opdec_skill_list, openc_skill_list },
+    { "GET", "/api/experimental/skill/{skillID}/file/*", "experimental.skill.file", OC_OP_BYTES, 0, NULL, NULL },
+    { "POST", "/api/rpc/{rpcID}/{method}", "rpc.call", OC_OP_JSON, sizeof(oc_Rpc_Output), opdec_rpc_call, openc_rpc_call },
+    { "GET", "/api/event", "event.subscribe", OC_OP_STREAM, 0, NULL, NULL },
+    { "GET", "/api/pty", "pty.list", OC_OP_JSON, sizeof(oc_pty_list_out), opdec_pty_list, openc_pty_list },
+    { "POST", "/api/pty", "pty.create", OC_OP_JSON, sizeof(oc_pty_create_out), opdec_pty_create, openc_pty_create },
+    { "GET", "/api/pty/{ptyID}", "pty.get", OC_OP_JSON, sizeof(oc_pty_get_out), opdec_pty_get, openc_pty_get },
+    { "PUT", "/api/pty/{ptyID}", "pty.update", OC_OP_JSON, sizeof(oc_pty_update_out), opdec_pty_update, openc_pty_update },
+    { "DELETE", "/api/pty/{ptyID}", "pty.remove", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/pty/{ptyID}/connect-token", "pty.connect.token", OC_OP_JSON, sizeof(oc_pty_connect_token_out), opdec_pty_connect_token, openc_pty_connect_token },
+    { "GET", "/api/pty/{ptyID}/connect", "pty.connect", OC_OP_JSON, sizeof(int), opdec_pty_connect, openc_pty_connect },
+    { "GET", "/api/experimental/session/{sessionID}/terminal/read", "experimental.persistentPty.read", OC_OP_JSON, sizeof(oc_experimental_persistentPty_read_out), opdec_experimental_persistentPty_read, openc_experimental_persistentPty_read },
+    { "GET", "/api/experimental/session/{sessionID}/terminal", "experimental.persistentPty.list", OC_OP_JSON, sizeof(oc_experimental_persistentPty_list_out), opdec_experimental_persistentPty_list, openc_experimental_persistentPty_list },
+    { "POST", "/api/experimental/session/{sessionID}/terminal", "experimental.persistentPty.create", OC_OP_JSON, sizeof(oc_experimental_persistentPty_create_out), opdec_experimental_persistentPty_create, openc_experimental_persistentPty_create },
+    { "POST", "/api/experimental/persistent-pty/shutdown", "experimental.persistentPty.shutdown", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/experimental/persistent-pty/handoff", "experimental.persistentPty.handoff", OC_OP_JSON, sizeof(oc_experimental_persistentPty_handoff_out), opdec_experimental_persistentPty_handoff, openc_experimental_persistentPty_handoff },
+    { "GET", "/api/experimental/persistent-pty/{ptyID}", "experimental.persistentPty.get", OC_OP_JSON, sizeof(oc_experimental_persistentPty_get_out), opdec_experimental_persistentPty_get, openc_experimental_persistentPty_get },
+    { "PUT", "/api/experimental/persistent-pty/{ptyID}", "experimental.persistentPty.update", OC_OP_JSON, sizeof(oc_experimental_persistentPty_update_out), opdec_experimental_persistentPty_update, openc_experimental_persistentPty_update },
+    { "DELETE", "/api/experimental/persistent-pty/{ptyID}", "experimental.persistentPty.remove", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/experimental/persistent-pty/{ptyID}/snapshot", "experimental.persistentPty.snapshot", OC_OP_JSON, sizeof(oc_experimental_persistentPty_snapshot_out), opdec_experimental_persistentPty_snapshot, openc_experimental_persistentPty_snapshot },
+    { "POST", "/api/experimental/persistent-pty/{ptyID}/connect-token", "experimental.persistentPty.connectToken", OC_OP_JSON, sizeof(oc_experimental_persistentPty_connectToken_out), opdec_experimental_persistentPty_connectToken, openc_experimental_persistentPty_connectToken },
+    { "GET", "/api/experimental/persistent-pty/{ptyID}/connect", "experimental.persistentPty.connect", OC_OP_JSON, sizeof(int), opdec_experimental_persistentPty_connect, openc_experimental_persistentPty_connect },
+    { "GET", "/api/experimental/media/{hash}", "experimental.media.get", OC_OP_BYTES, 0, NULL, NULL },
+    { "GET", "/api/experimental/blob/{id}", "experimental.blob.get", OC_OP_BYTES, 0, NULL, NULL },
+    { "GET", "/api/experimental/browser/tunnel", "experimental.browser.tunnel", OC_OP_JSON, sizeof(int), opdec_experimental_browser_tunnel, openc_experimental_browser_tunnel },
+    { "POST", "/api/experimental/automation", "experimental.automation.create", OC_OP_JSON, sizeof(oc_experimental_automation_create_out), opdec_experimental_automation_create, openc_experimental_automation_create },
+    { "GET", "/api/experimental/automation", "experimental.automation.list", OC_OP_JSON, sizeof(oc_experimental_automation_list_out), opdec_experimental_automation_list, openc_experimental_automation_list },
+    { "GET", "/api/experimental/automation/{automationID}", "experimental.automation.get", OC_OP_JSON, sizeof(oc_experimental_automation_get_out), opdec_experimental_automation_get, openc_experimental_automation_get },
+    { "DELETE", "/api/experimental/automation/{automationID}", "experimental.automation.delete", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/experimental/automation/{automationID}/pause", "experimental.automation.pause", OC_OP_JSON, sizeof(oc_experimental_automation_pause_out), opdec_experimental_automation_pause, openc_experimental_automation_pause },
+    { "POST", "/api/experimental/automation/{automationID}/resume", "experimental.automation.resume", OC_OP_JSON, sizeof(oc_experimental_automation_resume_out), opdec_experimental_automation_resume, openc_experimental_automation_resume },
+    { "GET", "/api/experimental/artifacts/providers", "experimental.artifacts.providers", OC_OP_JSON, sizeof(oc_experimental_artifacts_providers_out), opdec_experimental_artifacts_providers, openc_experimental_artifacts_providers },
+    { "GET", "/api/experimental/artifacts", "experimental.artifacts.list", OC_OP_JSON, sizeof(oc_experimental_artifacts_list_out), opdec_experimental_artifacts_list, openc_experimental_artifacts_list },
+    { "POST", "/api/experimental/artifacts", "experimental.artifacts.create", OC_OP_JSON, sizeof(oc_experimental_artifacts_create_out), opdec_experimental_artifacts_create, openc_experimental_artifacts_create },
+    { "GET", "/api/experimental/artifacts/{artifactID}", "experimental.artifacts.get", OC_OP_JSON, sizeof(oc_experimental_artifacts_get_out), opdec_experimental_artifacts_get, openc_experimental_artifacts_get },
+    { "PATCH", "/api/experimental/artifacts/{artifactID}", "experimental.artifacts.update", OC_OP_JSON, sizeof(oc_experimental_artifacts_update_out), opdec_experimental_artifacts_update, openc_experimental_artifacts_update },
+    { "DELETE", "/api/experimental/artifacts/{artifactID}", "experimental.artifacts.delete", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/experimental/artifacts/{artifactID}/view/*", "experimental.artifacts.view", OC_OP_BYTES, 0, NULL, NULL },
+    { "GET", "/api/experimental/job", "experimental.job.list", OC_OP_JSON, sizeof(oc_experimental_job_list_out), opdec_experimental_job_list, openc_experimental_job_list },
+    { "POST", "/api/experimental/job/{id}/cancel", "experimental.job.cancel", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/experimental/machine/link", "experimental.machine.link", OC_OP_JSON, sizeof(int), opdec_experimental_machine_link, openc_experimental_machine_link },
+    { "GET", "/api/experimental/machine", "experimental.machine.list", OC_OP_JSON, sizeof(oc_experimental_machine_list_out), opdec_experimental_machine_list, openc_experimental_machine_list },
+    { "POST", "/api/experimental/machine", "experimental.machine.add", OC_OP_JSON, sizeof(oc_experimental_machine_add_out), opdec_experimental_machine_add, openc_experimental_machine_add },
+    { "DELETE", "/api/experimental/machine/{name}", "experimental.machine.remove", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/experimental/push", "experimental.push.get", OC_OP_JSON, sizeof(oc_experimental_push_get_out), opdec_experimental_push_get, openc_experimental_push_get },
+    { "PUT", "/api/experimental/push/device/{deviceID}", "experimental.push.device.register", OC_OP_JSON, sizeof(oc_experimental_push_device_register_out), opdec_experimental_push_device_register, openc_experimental_push_device_register },
+    { "DELETE", "/api/experimental/push/device/{deviceID}", "experimental.push.device.remove", OC_OP_JSON, 0, NULL, NULL },
+    { "PATCH", "/api/experimental/push/device/{deviceID}", "experimental.push.device.update", OC_OP_JSON, sizeof(oc_experimental_push_device_update_out), opdec_experimental_push_device_update, openc_experimental_push_device_update },
+    { "PUT", "/api/experimental/push/device/{deviceID}/session/{sessionID}", "experimental.push.device.session.set", OC_OP_JSON, sizeof(oc_experimental_push_device_session_set_out), opdec_experimental_push_device_session_set, openc_experimental_push_device_session_set },
+    { "DELETE", "/api/experimental/push/device/{deviceID}/session/{sessionID}", "experimental.push.device.session.remove", OC_OP_JSON, 0, NULL, NULL },
+    { "PUT", "/api/experimental/push/session/{sessionID}", "experimental.push.session.set", OC_OP_JSON, sizeof(oc_experimental_push_session_set_out), opdec_experimental_push_session_set, openc_experimental_push_session_set },
+    { "DELETE", "/api/experimental/push/session/{sessionID}", "experimental.push.session.remove", OC_OP_JSON, 0, NULL, NULL },
+    { "PUT", "/api/experimental/push/settings", "experimental.push.settings.set", OC_OP_JSON, sizeof(oc_experimental_push_settings_set_out), opdec_experimental_push_settings_set, openc_experimental_push_settings_set },
+    { "POST", "/api/experimental/space/write", "experimental.space.write", OC_OP_JSON, sizeof(oc_experimental_space_write_out), opdec_experimental_space_write, openc_experimental_space_write },
+    { "POST", "/api/experimental/space/sync", "experimental.space.sync", OC_OP_JSON, sizeof(oc_experimental_space_sync_out), opdec_experimental_space_sync, openc_experimental_space_sync },
+    { "POST", "/api/experimental/space/subscribe", "experimental.space.subscribe", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/experimental/space/unsubscribe", "experimental.space.unsubscribe", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/experimental/space/reset", "experimental.space.reset", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/shell", "shell.list", OC_OP_JSON, sizeof(oc_shell_list_out), opdec_shell_list, openc_shell_list },
+    { "POST", "/api/shell", "shell.create", OC_OP_JSON, sizeof(oc_shell_create_out), opdec_shell_create, openc_shell_create },
+    { "GET", "/api/shell/{id}", "shell.get", OC_OP_JSON, sizeof(oc_shell_get_out), opdec_shell_get, openc_shell_get },
+    { "DELETE", "/api/shell/{id}", "shell.remove", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/shell/{id}/output", "shell.output", OC_OP_JSON, sizeof(oc_shell_output_out), opdec_shell_output, openc_shell_output },
+    { "GET", "/api/reference", "reference.list", OC_OP_JSON, sizeof(oc_reference_list_out), opdec_reference_list, openc_reference_list },
+    { "GET", "/api/worktree", "worktree.list", OC_OP_JSON, sizeof(oc_Worktree_List), opdec_worktree_list, openc_worktree_list },
+    { "POST", "/api/worktree", "worktree.create", OC_OP_JSON, sizeof(oc_Worktree_Info), opdec_worktree_create, openc_worktree_create },
+    { "DELETE", "/api/worktree", "worktree.remove", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/worktree/refresh", "worktree.refresh", OC_OP_JSON, 0, NULL, NULL },
+    { "POST", "/api/vcs/init", "vcs.init", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/vcs", "vcs.get", OC_OP_JSON, sizeof(oc_vcs_get_out), opdec_vcs_get, openc_vcs_get },
+    { "GET", "/api/vcs/base", "vcs.base", OC_OP_JSON, sizeof(oc_vcs_base_out), opdec_vcs_base, openc_vcs_base },
+    { "GET", "/api/vcs/status", "vcs.status", OC_OP_JSON, sizeof(oc_vcs_status_out), opdec_vcs_status, openc_vcs_status },
+    { "GET", "/api/vcs/branch", "vcs.branch.list", OC_OP_JSON, sizeof(oc_vcs_branch_list_out), opdec_vcs_branch_list, openc_vcs_branch_list },
+    { "GET", "/api/vcs/diff", "vcs.diff", OC_OP_JSON, sizeof(oc_vcs_diff_out), opdec_vcs_diff, openc_vcs_diff },
+    { "POST", "/api/debug/heap-dump", "debug.heapDump", OC_OP_JSON, sizeof(oc_debug_heapDump_out), opdec_debug_heapDump, openc_debug_heapDump },
+    { "GET", "/api/debug/location", "debug.location.list", OC_OP_JSON, sizeof(oc_array), opdec_debug_location_list, openc_debug_location_list },
+    { "DELETE", "/api/debug/location", "debug.location.evict", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/experimental/migration/v1", "experimental.migration.v1.status", OC_OP_JSON, 0, NULL, NULL },
+    { "GET", "/api/websearch/provider", "websearch.providers", OC_OP_JSON, sizeof(oc_websearch_providers_out), opdec_websearch_providers, openc_websearch_providers },
+    { "POST", "/api/websearch", "websearch.query", OC_OP_JSON, sizeof(oc_websearch_query_out), opdec_websearch_query, openc_websearch_query },
+    { "GET", "/api/experimental/usage/limits", "experimental.usage.limits", OC_OP_JSON, sizeof(oc_experimental_usage_limits_out), opdec_experimental_usage_limits, openc_experimental_usage_limits },
+    { "GET", "/api/experimental/flag", "experimental.flag.get", OC_OP_JSON, sizeof(oc_experimental_flag_get_out), opdec_experimental_flag_get, openc_experimental_flag_get },
+    { "GET", "/api/config", "config.get", OC_OP_JSON, sizeof(oc_array), opdec_config_get, openc_config_get },
+    { "GET", "/api/config/shell", "config.shells", OC_OP_JSON, sizeof(oc_array), opdec_config_shells, openc_config_shells },
+    { "PATCH", "/api/experimental/config", "experimental.config.update", OC_OP_JSON, 0, NULL, NULL },
+};

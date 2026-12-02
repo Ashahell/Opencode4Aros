@@ -1,0 +1,25 @@
+{
+  "spec_title": "ocgen golden spec",
+  "upstream_tag": "",
+  "spec_sha256": "e3c7bf9d2615758221d84267e9d3fa4ed5c5872ad64541433bb99e1669edd8d9",
+  "schemas": 4,
+  "operations": 5,
+  "streaming_operations": [
+    "event.subscribe"
+  ],
+  "c_types": 7,
+  "kinds": {
+    "struct": 5,
+    "enum": 1,
+    "union": 1,
+    "alias": 0,
+    "opaque": 0,
+    "array": 0
+  },
+  "files": [
+    "oc_api.c",
+    "oc_api.h",
+    "oc_types.c",
+    "oc_types.h"
+  ]
+}

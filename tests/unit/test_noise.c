@@ -1,5 +1,5 @@
-/* noisetest.c - S0.6: oc_noise against upstream's pinned vectors.
- *   noisetest VECTORS.json TRANSCRIPT.json
+/* test_noise.c - oc_noise against upstream's pinned vectors (packages/core/test/fixture).
+ *   test_noise VECTORS.json TRANSCRIPT.json
  * 1. every Noise_XX_25519_AESGCM_SHA256 vector (snow @ 8ac60f5: cacophony + snow),
  *    handshake and transport, both directions, plus the final handshake hash;
  * 2. the pinned opencode-link-v1 transcript, byte for byte (worker AND home side);
@@ -155,7 +155,7 @@ static void run_transcript(json_t *t)
 int main(int argc, char **argv)
 {
     json_error_t e;
-    if (argc < 3) { fprintf(stderr, "usage: noisetest VECTORS TRANSCRIPT\n"); return 2; }
+    if (argc < 3) { fprintf(stderr, "usage: test_noise VECTORS TRANSCRIPT\n"); return 2; }
     json_t *v = json_load_file(argv[1], 0, &e), *t = json_load_file(argv[2], 0, &e);
     if (!v || !t) { printf("FAIL load: %s\n", e.text); return 1; }
     const char *k; json_t *arr;

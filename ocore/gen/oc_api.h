@@ -20,7 +20,7 @@ typedef struct ocapi_server_connect_in {
 int ocapi_server_connect(oc_client *cl, const ocapi_server_connect_in *in, oc_arena *a, json_t **doc, oc_PairingSession *out, oc_err *err);
 /* GET /api/location (location.get) */
 typedef struct ocapi_location_get_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_location_get_in;
 int ocapi_location_get(oc_client *cl, const ocapi_location_get_in *in, oc_arena *a, json_t **doc, oc_Location_PublicInfo *out, oc_err *err);
 /* POST /api/location/reload (location.reload) */
@@ -30,74 +30,78 @@ typedef struct ocapi_location_reload_in {
 int ocapi_location_reload(oc_client *cl, const ocapi_location_reload_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* GET /api/agent (agent.list) */
 typedef struct ocapi_agent_list_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_agent_list_in;
 int ocapi_agent_list(oc_client *cl, const ocapi_agent_list_in *in, oc_arena *a, json_t **doc, oc_agent_list_out *out, oc_err *err);
 /* GET /api/agent/{agentID} (agent.get) */
 typedef struct ocapi_agent_get_in {
     const char *agentID; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_agent_get_in;
 int ocapi_agent_get(oc_client *cl, const ocapi_agent_get_in *in, oc_arena *a, json_t **doc, oc_agent_get_out *out, oc_err *err);
 /* GET /api/plugin (plugin.list) */
 typedef struct ocapi_plugin_list_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_plugin_list_in;
 int ocapi_plugin_list(oc_client *cl, const ocapi_plugin_list_in *in, oc_arena *a, json_t **doc, oc_plugin_list_out *out, oc_err *err);
 /* GET /api/plugin/gui (plugin.gui) */
 typedef struct ocapi_plugin_gui_in {
-    const char *location; /* query */
-    const char *id; /* query */
+    const char *location_directory; /* query location[directory] */
+    const char *id; /* query id */
 } ocapi_plugin_gui_in;
 int ocapi_plugin_gui(oc_client *cl, const ocapi_plugin_gui_in *in, oc_arena *a, json_t **doc, oc_plugin_gui_out *out, oc_err *err);
 /* POST /api/plugin/check (plugin.check) */
 typedef struct ocapi_plugin_check_in {
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query location[directory] */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_plugin_check_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_plugin_check_in;
 int ocapi_plugin_check(oc_client *cl, const ocapi_plugin_check_in *in, oc_arena *a, json_t **doc, oc_plugin_check_out *out, oc_err *err);
 /* POST /api/plugin/update (plugin.update) */
 typedef struct ocapi_plugin_update_in {
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query location[directory] */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_plugin_update_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_plugin_update_in;
 int ocapi_plugin_update(oc_client *cl, const ocapi_plugin_update_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* GET /api/session (session.list) */
 typedef struct ocapi_session_list_in {
-    const char *limit; /* query */
-    const char *order; /* query */
-    const char *search; /* query */
-    const char *parentID; /* query */
-    const char *archived; /* query */
-    const char *directory; /* query */
-    const char *project; /* query */
-    const char *subpath; /* query */
-    const char *cursor; /* query */
+    const char *limit; /* query limit */
+    const char *order; /* query order */
+    const char *search; /* query search */
+    const char *parentID; /* query parentID */
+    const char *archived; /* query archived */
+    const char *directory; /* query directory */
+    const char *project; /* query project */
+    const char *subpath; /* query subpath */
+    const char *cursor; /* query cursor */
 } ocapi_session_list_in;
 int ocapi_session_list(oc_client *cl, const ocapi_session_list_in *in, oc_arena *a, json_t **doc, oc_SessionsResponse *out, oc_err *err);
 /* POST /api/session (session.create) */
 typedef struct ocapi_session_create_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_create_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_create_in;
 int ocapi_session_create(oc_client *cl, const ocapi_session_create_in *in, oc_arena *a, json_t **doc, oc_session_create_out *out, oc_err *err);
 /* GET /api/experimental/session/stats (experimental.session.stats) */
 typedef struct ocapi_experimental_session_stats_in {
-    const char *from; /* query */
-    const char *to; /* query */
-    const char *project; /* query */
-    const char *timezone; /* query */
-    const char *tools; /* query */
+    const char *from; /* query from */
+    const char *to; /* query to */
+    const char *project; /* query project */
+    const char *timezone; /* query timezone */
+    const char *tools; /* query tools */
 } ocapi_experimental_session_stats_in;
 int ocapi_experimental_session_stats(oc_client *cl, const ocapi_experimental_session_stats_in *in, oc_arena *a, json_t **doc, oc_experimental_session_stats_out *out, oc_err *err);
 /* POST /api/experimental/session/import (experimental.session.import) */
 typedef struct ocapi_experimental_session_import_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_experimental_session_import_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_session_import_in;
 int ocapi_experimental_session_import(oc_client *cl, const ocapi_experimental_session_import_in *in, oc_arena *a, json_t **doc, oc_experimental_session_import_out *out, oc_err *err);
 /* GET /api/experimental/session/{sessionID}/export (experimental.session.export) */
 typedef struct ocapi_experimental_session_export_in {
     const char *sessionID; /* path */
-    const char *sanitize; /* query */
+    const char *sanitize; /* query sanitize */
 } ocapi_experimental_session_export_in;
 int ocapi_experimental_session_export(oc_client *cl, const ocapi_experimental_session_export_in *in, oc_arena *a, json_t **doc, oc_experimental_session_export_out *out, oc_err *err);
 /* GET /api/session/active (session.active) */
@@ -118,67 +122,78 @@ int ocapi_session_remove(oc_client *cl, const ocapi_session_remove_in *in, oc_ar
 /* PATCH /api/session/{sessionID} (session.update) */
 typedef struct ocapi_session_update_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_update_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_update_in;
 int ocapi_session_update(oc_client *cl, const ocapi_session_update_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/session/{sessionID}/fork (session.fork) */
 typedef struct ocapi_session_fork_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_fork_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_fork_in;
 int ocapi_session_fork(oc_client *cl, const ocapi_session_fork_in *in, oc_arena *a, json_t **doc, oc_session_fork_out *out, oc_err *err);
 /* POST /api/session/{sessionID}/agent (session.switchAgent) */
 typedef struct ocapi_session_switchAgent_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_switchAgent_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_switchAgent_in;
 int ocapi_session_switchAgent(oc_client *cl, const ocapi_session_switchAgent_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/session/{sessionID}/model (session.switchModel) */
 typedef struct ocapi_session_switchModel_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_switchModel_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_switchModel_in;
 int ocapi_session_switchModel(oc_client *cl, const ocapi_session_switchModel_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/session/{sessionID}/move (session.move) */
 typedef struct ocapi_session_move_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_move_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_move_in;
 int ocapi_session_move(oc_client *cl, const ocapi_session_move_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/session/{sessionID}/prompt (session.prompt) */
 typedef struct ocapi_session_prompt_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_prompt_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_prompt_in;
 int ocapi_session_prompt(oc_client *cl, const ocapi_session_prompt_in *in, oc_arena *a, json_t **doc, oc_session_prompt_out *out, oc_err *err);
 /* POST /api/session/{sessionID}/command (session.command) */
 typedef struct ocapi_session_command_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_command_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_command_in;
 int ocapi_session_command(oc_client *cl, const ocapi_session_command_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/experimental/session/{sessionID}/skill (experimental.session.skill) */
 typedef struct ocapi_experimental_session_skill_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_experimental_session_skill_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_session_skill_in;
 int ocapi_experimental_session_skill(oc_client *cl, const ocapi_experimental_session_skill_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/session/{sessionID}/synthetic (session.synthetic) */
 typedef struct ocapi_session_synthetic_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_synthetic_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_synthetic_in;
 int ocapi_session_synthetic(oc_client *cl, const ocapi_session_synthetic_in *in, oc_arena *a, json_t **doc, oc_session_synthetic_out *out, oc_err *err);
 /* POST /api/session/{sessionID}/shell (session.shell) */
 typedef struct ocapi_session_shell_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_shell_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_shell_in;
 int ocapi_session_shell(oc_client *cl, const ocapi_session_shell_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/session/{sessionID}/compact (session.compact) */
 typedef struct ocapi_session_compact_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_compact_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_compact_in;
 int ocapi_session_compact(oc_client *cl, const ocapi_session_compact_in *in, oc_arena *a, json_t **doc, oc_session_compact_out *out, oc_err *err);
 /* POST /api/experimental/session/{sessionID}/wait (experimental.session.wait) */
@@ -189,7 +204,8 @@ int ocapi_experimental_session_wait(oc_client *cl, const ocapi_experimental_sess
 /* POST /api/session/{sessionID}/revert/stage (session.revert.stage) */
 typedef struct ocapi_session_revert_stage_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_revert_stage_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_revert_stage_in;
 int ocapi_session_revert_stage(oc_client *cl, const ocapi_session_revert_stage_in *in, oc_arena *a, json_t **doc, oc_session_revert_stage_out *out, oc_err *err);
 /* DELETE /api/session/{sessionID}/revert (session.revert.clear) */
@@ -210,9 +226,9 @@ int ocapi_session_context(oc_client *cl, const ocapi_session_context_in *in, oc_
 /* GET /api/session/{sessionID}/diff (session.diff) */
 typedef struct ocapi_session_diff_in {
     const char *sessionID; /* path */
-    const char *from; /* query */
-    const char *to; /* query */
-    const char *context; /* query */
+    const char *from; /* query from */
+    const char *to; /* query to */
+    const char *context; /* query context */
 } ocapi_session_diff_in;
 int ocapi_session_diff(oc_client *cl, const ocapi_session_diff_in *in, oc_arena *a, json_t **doc, oc_session_diff_out *out, oc_err *err);
 /* GET /api/session/{sessionID}/inbox (session.inbox.list) */
@@ -230,7 +246,8 @@ int ocapi_session_inbox_cancel(oc_client *cl, const ocapi_session_inbox_cancel_i
 typedef struct ocapi_session_inbox_update_in {
     const char *sessionID; /* path */
     const char *inboxID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_inbox_update_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_inbox_update_in;
 int ocapi_session_inbox_update(oc_client *cl, const ocapi_session_inbox_update_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* GET /api/experimental/session/{sessionID}/instructions/entries (experimental.session.instructions.entry.list) */
@@ -242,7 +259,8 @@ int ocapi_experimental_session_instructions_entry_list(oc_client *cl, const ocap
 typedef struct ocapi_experimental_session_instructions_entry_put_in {
     const char *sessionID; /* path */
     const char *key; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_experimental_session_instructions_entry_put_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_session_instructions_entry_put_in;
 int ocapi_experimental_session_instructions_entry_put(oc_client *cl, const ocapi_experimental_session_instructions_entry_put_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* DELETE /api/experimental/session/{sessionID}/instructions/entries/{key} (experimental.session.instructions.entry.remove) */
@@ -254,20 +272,21 @@ int ocapi_experimental_session_instructions_entry_remove(oc_client *cl, const oc
 /* POST /api/session/{sessionID}/generate (session.generate) */
 typedef struct ocapi_session_generate_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_generate_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_generate_in;
 int ocapi_session_generate(oc_client *cl, const ocapi_session_generate_in *in, oc_arena *a, json_t **doc, oc_SessionGenerateResponse *out, oc_err *err);
 /* GET /api/experimental/session/{sessionID}/log (experimental.session.log) */
 typedef struct ocapi_experimental_session_log_in {
     const char *sessionID; /* path */
-    const char *after; /* query */
-    const char *follow; /* query */
+    const char *after; /* query after */
+    const char *follow; /* query follow */
 } ocapi_experimental_session_log_in;
 int ocapi_experimental_session_log(oc_client *cl, const ocapi_experimental_session_log_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/session/{sessionID}/interrupt (session.interrupt) */
 typedef struct ocapi_session_interrupt_in {
     const char *sessionID; /* path */
-    const char *resume; /* query */
+    const char *resume; /* query resume */
 } ocapi_session_interrupt_in;
 int ocapi_session_interrupt(oc_client *cl, const ocapi_session_interrupt_in *in, oc_arena *a, json_t **doc, oc_SessionInterruptResponse *out, oc_err *err);
 /* POST /api/session/{sessionID}/background (session.background) */
@@ -289,7 +308,8 @@ int ocapi_session_form_list(oc_client *cl, const ocapi_session_form_list_in *in,
 /* POST /api/session/{sessionID}/form (session.form.create) */
 typedef struct ocapi_session_form_create_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Form_CreatePayload *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_form_create_in;
 int ocapi_session_form_create(oc_client *cl, const ocapi_session_form_create_in *in, oc_arena *a, json_t **doc, oc_session_form_create_out *out, oc_err *err);
 /* GET /api/session/{sessionID}/form/{formID} (session.form.get) */
@@ -302,66 +322,73 @@ int ocapi_session_form_get(oc_client *cl, const ocapi_session_form_get_in *in, o
 typedef struct ocapi_session_form_cancel_in {
     const char *sessionID; /* path */
     const char *formID; /* path */
-    const char *message; /* query */
+    const char *message; /* query message */
 } ocapi_session_form_cancel_in;
 int ocapi_session_form_cancel(oc_client *cl, const ocapi_session_form_cancel_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/session/{sessionID}/form/{formID}/reply (session.form.reply) */
 typedef struct ocapi_session_form_reply_in {
     const char *sessionID; /* path */
     const char *formID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Form_Reply *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_form_reply_in;
 int ocapi_session_form_reply(oc_client *cl, const ocapi_session_form_reply_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* PUT /api/session/{sessionID}/environment (session.environment) */
 typedef struct ocapi_session_environment_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_environment_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_environment_in;
 int ocapi_session_environment(oc_client *cl, const ocapi_session_environment_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/session/{sessionID}/view (session.view) */
 typedef struct ocapi_session_view_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_view_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_view_in;
 int ocapi_session_view(oc_client *cl, const ocapi_session_view_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* GET /api/session/{sessionID}/message (session.message.list) */
 typedef struct ocapi_session_message_list_in {
     const char *sessionID; /* path */
-    const char *limit; /* query */
-    const char *order; /* query */
-    const char *cursor; /* query */
-    const char *type; /* query */
+    const char *limit; /* query limit */
+    const char *order; /* query order */
+    const char *cursor; /* query cursor */
+    const char *type; /* query type */
 } ocapi_session_message_list_in;
 int ocapi_session_message_list(oc_client *cl, const ocapi_session_message_list_in *in, oc_arena *a, json_t **doc, oc_SessionMessagesResponse *out, oc_err *err);
 /* GET /api/model (model.list) */
 typedef struct ocapi_model_list_in {
-    const char *location; /* query */
-    const char *types; /* query */
+    const char *location_directory; /* query location[directory] */
+    const char *types; /* query types */
 } ocapi_model_list_in;
 int ocapi_model_list(oc_client *cl, const ocapi_model_list_in *in, oc_arena *a, json_t **doc, oc_model_list_out *out, oc_err *err);
 /* GET /api/model/default (model.default) */
 typedef struct ocapi_model_default_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_model_default_in;
 int ocapi_model_default(oc_client *cl, const ocapi_model_default_in *in, oc_arena *a, json_t **doc, oc_model_default_out *out, oc_err *err);
 /* POST /api/experimental/generate/text (experimental.generate.text) */
 typedef struct ocapi_experimental_generate_text_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_experimental_generate_text_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_generate_text_in;
 int ocapi_experimental_generate_text(oc_client *cl, const ocapi_experimental_generate_text_in *in, oc_arena *a, json_t **doc, oc_GenerateTextResponse *out, oc_err *err);
 /* POST /api/experimental/generate (experimental.generate.textLegacy) */
 typedef struct ocapi_experimental_generate_textLegacy_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_experimental_generate_textLegacy_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_generate_textLegacy_in;
 int ocapi_experimental_generate_textLegacy(oc_client *cl, const ocapi_experimental_generate_textLegacy_in *in, oc_arena *a, json_t **doc, oc_GenerateTextResponse *out, oc_err *err);
 /* POST /api/experimental/generate/image (experimental.generate.image) */
 typedef struct ocapi_experimental_generate_image_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Generate_ImageRequest *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_generate_image_in;
 int ocapi_experimental_generate_image(oc_client *cl, const ocapi_experimental_generate_image_in *in, oc_arena *a, json_t **doc, oc_GenerateImageResponse *out, oc_err *err);
 /* POST /api/experimental/generate/video (experimental.generate.video.create) */
 typedef struct ocapi_experimental_generate_video_create_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Generate_VideoRequest *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_generate_video_create_in;
 int ocapi_experimental_generate_video_create(oc_client *cl, const ocapi_experimental_generate_video_create_in *in, oc_arena *a, json_t **doc, oc_GenerateVideoCreateResponse *out, oc_err *err);
 /* GET /api/experimental/generate/video/{id} (experimental.generate.video.get) */
@@ -371,7 +398,8 @@ typedef struct ocapi_experimental_generate_video_get_in {
 int ocapi_experimental_generate_video_get(oc_client *cl, const ocapi_experimental_generate_video_get_in *in, oc_arena *a, json_t **doc, oc_GenerateVideoGetResponse *out, oc_err *err);
 /* POST /api/experimental/generate/decisions (experimental.generate.decisions) */
 typedef struct ocapi_experimental_generate_decisions_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Generate_DecisionRequest *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_generate_decisions_in;
 int ocapi_experimental_generate_decisions(oc_client *cl, const ocapi_experimental_generate_decisions_in *in, oc_arena *a, json_t **doc, oc_GenerateDecisionsResponse *out, oc_err *err);
 /* GET /api/experimental/voice/models (experimental.voice.models) */
@@ -381,148 +409,156 @@ typedef struct ocapi_experimental_voice_models_in {
 int ocapi_experimental_voice_models(oc_client *cl, const ocapi_experimental_voice_models_in *in, oc_arena *a, json_t **doc, oc_VoiceModelsResponse *out, oc_err *err);
 /* POST /api/experimental/voice/session (experimental.voice.session) */
 typedef struct ocapi_experimental_voice_session_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_experimental_voice_session_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_voice_session_in;
 int ocapi_experimental_voice_session(oc_client *cl, const ocapi_experimental_voice_session_in *in, oc_arena *a, json_t **doc, oc_VoiceSessionResponse *out, oc_err *err);
 /* GET /api/provider (provider.list) */
 typedef struct ocapi_provider_list_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_provider_list_in;
 int ocapi_provider_list(oc_client *cl, const ocapi_provider_list_in *in, oc_arena *a, json_t **doc, oc_provider_list_out *out, oc_err *err);
 /* GET /api/provider/{providerID} (provider.get) */
 typedef struct ocapi_provider_get_in {
     const char *providerID; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_provider_get_in;
 int ocapi_provider_get(oc_client *cl, const ocapi_provider_get_in *in, oc_arena *a, json_t **doc, oc_provider_get_out *out, oc_err *err);
 /* GET /api/integration (integration.list) */
 typedef struct ocapi_integration_list_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_integration_list_in;
 int ocapi_integration_list(oc_client *cl, const ocapi_integration_list_in *in, oc_arena *a, json_t **doc, oc_integration_list_out *out, oc_err *err);
 /* GET /api/integration/{integrationID} (integration.get) */
 typedef struct ocapi_integration_get_in {
     const char *integrationID; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_integration_get_in;
 int ocapi_integration_get(oc_client *cl, const ocapi_integration_get_in *in, oc_arena *a, json_t **doc, oc_integration_get_out *out, oc_err *err);
 /* POST /api/experimental/integration/wellknown (experimental.integration.wellknown.add) */
 typedef struct ocapi_experimental_integration_wellknown_add_in {
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query location[directory] */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_experimental_integration_wellknown_add_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_integration_wellknown_add_in;
 int ocapi_experimental_integration_wellknown_add(oc_client *cl, const ocapi_experimental_integration_wellknown_add_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/integration/{integrationID}/connect/key (integration.connect.key) */
 typedef struct ocapi_integration_connect_key_in {
     const char *integrationID; /* path */
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query location[directory] */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_integration_connect_key_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_integration_connect_key_in;
 int ocapi_integration_connect_key(oc_client *cl, const ocapi_integration_connect_key_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/integration/{integrationID}/connect/external (integration.connect.external) */
 typedef struct ocapi_integration_connect_external_in {
     const char *integrationID; /* path */
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query location[directory] */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_integration_connect_external_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_integration_connect_external_in;
 int ocapi_integration_connect_external(oc_client *cl, const ocapi_integration_connect_external_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/integration/{integrationID}/connect/oauth (integration.oauth.connect) */
 typedef struct ocapi_integration_oauth_connect_in {
     const char *integrationID; /* path */
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query location[directory] */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_integration_oauth_connect_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_integration_oauth_connect_in;
 int ocapi_integration_oauth_connect(oc_client *cl, const ocapi_integration_oauth_connect_in *in, oc_arena *a, json_t **doc, oc_integration_oauth_connect_out *out, oc_err *err);
 /* GET /api/integration/{integrationID}/connect/oauth/{attemptID} (integration.oauth.status) */
 typedef struct ocapi_integration_oauth_status_in {
     const char *integrationID; /* path */
     const char *attemptID; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_integration_oauth_status_in;
 int ocapi_integration_oauth_status(oc_client *cl, const ocapi_integration_oauth_status_in *in, oc_arena *a, json_t **doc, oc_integration_oauth_status_out *out, oc_err *err);
 /* DELETE /api/integration/{integrationID}/connect/oauth/{attemptID} (integration.oauth.cancel) */
 typedef struct ocapi_integration_oauth_cancel_in {
     const char *integrationID; /* path */
     const char *attemptID; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_integration_oauth_cancel_in;
 int ocapi_integration_oauth_cancel(oc_client *cl, const ocapi_integration_oauth_cancel_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/integration/{integrationID}/connect/oauth/{attemptID}/complete (integration.oauth.complete) */
 typedef struct ocapi_integration_oauth_complete_in {
     const char *integrationID; /* path */
     const char *attemptID; /* path */
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query location[directory] */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_integration_oauth_complete_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_integration_oauth_complete_in;
 int ocapi_integration_oauth_complete(oc_client *cl, const ocapi_integration_oauth_complete_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/integration/{integrationID}/connect/command (integration.command.connect) */
 typedef struct ocapi_integration_command_connect_in {
     const char *integrationID; /* path */
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query location[directory] */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_integration_command_connect_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_integration_command_connect_in;
 int ocapi_integration_command_connect(oc_client *cl, const ocapi_integration_command_connect_in *in, oc_arena *a, json_t **doc, oc_integration_command_connect_out *out, oc_err *err);
 /* GET /api/integration/{integrationID}/connect/command/{attemptID} (integration.command.status) */
 typedef struct ocapi_integration_command_status_in {
     const char *integrationID; /* path */
     const char *attemptID; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_integration_command_status_in;
 int ocapi_integration_command_status(oc_client *cl, const ocapi_integration_command_status_in *in, oc_arena *a, json_t **doc, oc_integration_command_status_out *out, oc_err *err);
 /* DELETE /api/integration/{integrationID}/connect/command/{attemptID} (integration.command.cancel) */
 typedef struct ocapi_integration_command_cancel_in {
     const char *integrationID; /* path */
     const char *attemptID; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_integration_command_cancel_in;
 int ocapi_integration_command_cancel(oc_client *cl, const ocapi_integration_command_cancel_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* GET /api/mcp (mcp.list) */
 typedef struct ocapi_mcp_list_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_mcp_list_in;
 int ocapi_mcp_list(oc_client *cl, const ocapi_mcp_list_in *in, oc_arena *a, json_t **doc, oc_mcp_list_out *out, oc_err *err);
 /* PUT /api/experimental/mcp/{server} (experimental.mcp.add) */
 typedef struct ocapi_experimental_mcp_add_in {
     const char *server; /* path */
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query location[directory] */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_experimental_mcp_add_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_mcp_add_in;
 int ocapi_experimental_mcp_add(oc_client *cl, const ocapi_experimental_mcp_add_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* DELETE /api/experimental/mcp/{server} (experimental.mcp.remove) */
 typedef struct ocapi_experimental_mcp_remove_in {
     const char *server; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_experimental_mcp_remove_in;
 int ocapi_experimental_mcp_remove(oc_client *cl, const ocapi_experimental_mcp_remove_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/experimental/mcp/{server}/connect (experimental.mcp.connect) */
 typedef struct ocapi_experimental_mcp_connect_in {
     const char *server; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_experimental_mcp_connect_in;
 int ocapi_experimental_mcp_connect(oc_client *cl, const ocapi_experimental_mcp_connect_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/experimental/mcp/{server}/disconnect (experimental.mcp.disconnect) */
 typedef struct ocapi_experimental_mcp_disconnect_in {
     const char *server; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_experimental_mcp_disconnect_in;
 int ocapi_experimental_mcp_disconnect(oc_client *cl, const ocapi_experimental_mcp_disconnect_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* GET /api/mcp/resource (mcp.resource.catalog) */
 typedef struct ocapi_mcp_resource_catalog_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_mcp_resource_catalog_in;
 int ocapi_mcp_resource_catalog(oc_client *cl, const ocapi_mcp_resource_catalog_in *in, oc_arena *a, json_t **doc, oc_mcp_resource_catalog_out *out, oc_err *err);
 /* POST /api/experimental/client-mcp/token (experimental.mcp.client.token) */
 typedef struct ocapi_experimental_mcp_client_token_in {
-    const char *x_opencode_ticket; /* header */
-    const char *location; /* query */
-    const char *name; /* query */
+    const char *location_directory; /* query location[directory] */
+    const char *name; /* query name */
+    const char *x_opencode_ticket; /* header x-opencode-ticket */
 } ocapi_experimental_mcp_client_token_in;
 int ocapi_experimental_mcp_client_token(oc_client *cl, const ocapi_experimental_mcp_client_token_in *in, oc_arena *a, json_t **doc, oc_experimental_mcp_client_token_out *out, oc_err *err);
 /* GET /api/experimental/client-mcp (experimental.mcp.client) */
 typedef struct ocapi_experimental_mcp_client_in {
-    const char *location; /* query */
-    const char *name; /* query */
-    const char *ticket; /* query */
+    const char *location_directory; /* query directory */
+    const char *name; /* query name */
+    const char *ticket; /* query ticket */
 } ocapi_experimental_mcp_client_in;
 int ocapi_experimental_mcp_client(oc_client *cl, const ocapi_experimental_mcp_client_in *in, oc_arena *a, json_t **doc, int *out, oc_err *err);
 /* GET /api/credential (credential.list) */
@@ -532,13 +568,15 @@ typedef struct ocapi_credential_list_in {
 int ocapi_credential_list(oc_client *cl, const ocapi_credential_list_in *in, oc_arena *a, json_t **doc, oc_credential_list_out *out, oc_err *err);
 /* POST /api/credential (credential.create) */
 typedef struct ocapi_credential_create_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Credential_CreateInput *body_v; /* typed body, encoded when body is NULL */
 } ocapi_credential_create_in;
 int ocapi_credential_create(oc_client *cl, const ocapi_credential_create_in *in, oc_arena *a, json_t **doc, oc_credential_create_out *out, oc_err *err);
 /* PATCH /api/credential/{credentialID} (credential.update) */
 typedef struct ocapi_credential_update_in {
     const char *credentialID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_credential_update_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_credential_update_in;
 int ocapi_credential_update(oc_client *cl, const ocapi_credential_update_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* DELETE /api/credential/{credentialID} (credential.remove) */
@@ -553,34 +591,36 @@ typedef struct ocapi_credential_activate_in {
 int ocapi_credential_activate(oc_client *cl, const ocapi_credential_activate_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* GET /api/project (project.list) */
 typedef struct ocapi_project_list_in {
-    const char *archived; /* query */
+    const char *archived; /* query archived */
 } ocapi_project_list_in;
 int ocapi_project_list(oc_client *cl, const ocapi_project_list_in *in, oc_arena *a, json_t **doc, oc_array *out, oc_err *err);
 /* PATCH /api/project/{projectID} (project.update) */
 typedef struct ocapi_project_update_in {
     const char *projectID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_project_update_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_project_update_in;
 int ocapi_project_update(oc_client *cl, const ocapi_project_update_in *in, oc_arena *a, json_t **doc, oc_Project *out, oc_err *err);
 /* GET /api/form (form.list) */
 typedef struct ocapi_form_list_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_form_list_in;
 int ocapi_form_list(oc_client *cl, const ocapi_form_list_in *in, oc_arena *a, json_t **doc, oc_form_list_out *out, oc_err *err);
 /* GET /api/permission/request (permission.request.list) */
 typedef struct ocapi_permission_request_list_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_permission_request_list_in;
 int ocapi_permission_request_list(oc_client *cl, const ocapi_permission_request_list_in *in, oc_arena *a, json_t **doc, oc_permission_request_list_out *out, oc_err *err);
 /* GET /api/permission/saved (permission.saved.list) */
 typedef struct ocapi_permission_saved_list_in {
-    const char *projectID; /* query */
+    const char *projectID; /* query projectID */
 } ocapi_permission_saved_list_in;
 int ocapi_permission_saved_list(oc_client *cl, const ocapi_permission_saved_list_in *in, oc_arena *a, json_t **doc, oc_permission_saved_list_out *out, oc_err *err);
 /* PATCH /api/permission/saved/{id} (permission.saved.update) */
 typedef struct ocapi_permission_saved_update_in {
     const char *id; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_permission_saved_update_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_permission_saved_update_in;
 int ocapi_permission_saved_update(oc_client *cl, const ocapi_permission_saved_update_in *in, oc_arena *a, json_t **doc, oc_permission_saved_update_out *out, oc_err *err);
 /* DELETE /api/permission/saved/{id} (permission.saved.remove) */
@@ -591,7 +631,8 @@ int ocapi_permission_saved_remove(oc_client *cl, const ocapi_permission_saved_re
 /* POST /api/session/{sessionID}/permission (session.permission.create) */
 typedef struct ocapi_session_permission_create_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_permission_create_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_permission_create_in;
 int ocapi_session_permission_create(oc_client *cl, const ocapi_session_permission_create_in *in, oc_arena *a, json_t **doc, oc_session_permission_create_out *out, oc_err *err);
 /* GET /api/session/{sessionID}/permission (session.permission.list) */
@@ -609,125 +650,131 @@ int ocapi_session_permission_get(oc_client *cl, const ocapi_session_permission_g
 typedef struct ocapi_session_permission_reply_in {
     const char *sessionID; /* path */
     const char *requestID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_session_permission_reply_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_session_permission_reply_in;
 int ocapi_session_permission_reply(oc_client *cl, const ocapi_session_permission_reply_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* GET /api/fs/read/%2A (fs.read) */
 typedef struct ocapi_fs_read_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_fs_read_in;
-int ocapi_fs_read(oc_client *cl, const ocapi_fs_read_in *in, oc_arena *a, json_t **doc, oc_err *err);
+int ocapi_fs_read(oc_client *cl, const ocapi_fs_read_in *in, oc_arena *a, json_t **doc, oc_bytes *bytes, oc_err *err);
 /* GET /api/fs/list (fs.list) */
 typedef struct ocapi_fs_list_in {
-    const char *location; /* query */
-    const char *path; /* query */
+    const char *location_directory; /* query location[directory] */
+    const char *path; /* query path */
 } ocapi_fs_list_in;
 int ocapi_fs_list(oc_client *cl, const ocapi_fs_list_in *in, oc_arena *a, json_t **doc, oc_fs_list_out *out, oc_err *err);
 /* GET /api/fs/find (fs.find) */
 typedef struct ocapi_fs_find_in {
-    const char *location; /* query */
-    const char *query; /* query */
-    const char *type; /* query */
-    const char *limit; /* query */
+    const char *location_directory; /* query location[directory] */
+    const char *query; /* query query */
+    const char *type; /* query type */
+    const char *limit; /* query limit */
 } ocapi_fs_find_in;
 int ocapi_fs_find(oc_client *cl, const ocapi_fs_find_in *in, oc_arena *a, json_t **doc, oc_fs_find_out *out, oc_err *err);
 /* POST /api/experimental/fs/write (experimental.fs.write) */
 typedef struct ocapi_experimental_fs_write_in {
-    const char *location; /* query */
-    const char *path; /* query */
-    json_t *body;
+    const char *location_directory; /* query location[directory] */
+    const char *path; /* query path */
+    const void *raw; size_t raw_len; /* application/octet-stream body */
 } ocapi_experimental_fs_write_in;
 int ocapi_experimental_fs_write(oc_client *cl, const ocapi_experimental_fs_write_in *in, oc_arena *a, json_t **doc, oc_experimental_fs_write_out *out, oc_err *err);
 /* POST /api/experimental/fs/watch (experimental.fs.watch) */
 typedef struct ocapi_experimental_fs_watch_in {
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query location[directory] */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_experimental_fs_watch_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_fs_watch_in;
 int ocapi_experimental_fs_watch(oc_client *cl, const ocapi_experimental_fs_watch_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* DELETE /api/experimental/fs/watch (experimental.fs.unwatch) */
 typedef struct ocapi_experimental_fs_unwatch_in {
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query location[directory] */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_experimental_fs_unwatch_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_fs_unwatch_in;
 int ocapi_experimental_fs_unwatch(oc_client *cl, const ocapi_experimental_fs_unwatch_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* GET /api/command (command.list) */
 typedef struct ocapi_command_list_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_command_list_in;
 int ocapi_command_list(oc_client *cl, const ocapi_command_list_in *in, oc_arena *a, json_t **doc, oc_command_list_out *out, oc_err *err);
 /* GET /api/skill (skill.list) */
 typedef struct ocapi_skill_list_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_skill_list_in;
 int ocapi_skill_list(oc_client *cl, const ocapi_skill_list_in *in, oc_arena *a, json_t **doc, oc_skill_list_out *out, oc_err *err);
 /* GET /api/experimental/skill/{skillID}/file/%2A (experimental.skill.file) */
 typedef struct ocapi_experimental_skill_file_in {
     const char *skillID; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query directory */
 } ocapi_experimental_skill_file_in;
-int ocapi_experimental_skill_file(oc_client *cl, const ocapi_experimental_skill_file_in *in, oc_arena *a, json_t **doc, oc_err *err);
+int ocapi_experimental_skill_file(oc_client *cl, const ocapi_experimental_skill_file_in *in, oc_arena *a, json_t **doc, oc_bytes *bytes, oc_err *err);
 /* POST /api/rpc/{rpcID}/{method} (rpc.call) */
 typedef struct ocapi_rpc_call_in {
     const char *rpcID; /* path */
     const char *method; /* path */
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query location[directory] */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Rpc_Input *body_v; /* typed body, encoded when body is NULL */
 } ocapi_rpc_call_in;
 int ocapi_rpc_call(oc_client *cl, const ocapi_rpc_call_in *in, oc_arena *a, json_t **doc, oc_Rpc_Output *out, oc_err *err);
 /* GET /api/event (event.subscribe) */
 typedef struct ocapi_event_subscribe_in {
-    const char *types; /* query */
+    const char *types; /* query types */
 } ocapi_event_subscribe_in;
 int ocapi_event_subscribe(oc_client *cl, const ocapi_event_subscribe_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* GET /api/pty (pty.list) */
 typedef struct ocapi_pty_list_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_pty_list_in;
 int ocapi_pty_list(oc_client *cl, const ocapi_pty_list_in *in, oc_arena *a, json_t **doc, oc_pty_list_out *out, oc_err *err);
 /* POST /api/pty (pty.create) */
 typedef struct ocapi_pty_create_in {
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query location[directory] */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_pty_create_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_pty_create_in;
 int ocapi_pty_create(oc_client *cl, const ocapi_pty_create_in *in, oc_arena *a, json_t **doc, oc_pty_create_out *out, oc_err *err);
 /* GET /api/pty/{ptyID} (pty.get) */
 typedef struct ocapi_pty_get_in {
     const char *ptyID; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_pty_get_in;
 int ocapi_pty_get(oc_client *cl, const ocapi_pty_get_in *in, oc_arena *a, json_t **doc, oc_pty_get_out *out, oc_err *err);
 /* PUT /api/pty/{ptyID} (pty.update) */
 typedef struct ocapi_pty_update_in {
     const char *ptyID; /* path */
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query location[directory] */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_pty_update_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_pty_update_in;
 int ocapi_pty_update(oc_client *cl, const ocapi_pty_update_in *in, oc_arena *a, json_t **doc, oc_pty_update_out *out, oc_err *err);
 /* DELETE /api/pty/{ptyID} (pty.remove) */
 typedef struct ocapi_pty_remove_in {
     const char *ptyID; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_pty_remove_in;
 int ocapi_pty_remove(oc_client *cl, const ocapi_pty_remove_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/pty/{ptyID}/connect-token (pty.connect.token) */
 typedef struct ocapi_pty_connect_token_in {
     const char *ptyID; /* path */
-    const char *x_opencode_ticket; /* header */
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
+    const char *x_opencode_ticket; /* header x-opencode-ticket */
 } ocapi_pty_connect_token_in;
 int ocapi_pty_connect_token(oc_client *cl, const ocapi_pty_connect_token_in *in, oc_arena *a, json_t **doc, oc_pty_connect_token_out *out, oc_err *err);
 /* GET /api/pty/{ptyID}/connect (pty.connect) */
 typedef struct ocapi_pty_connect_in {
     const char *ptyID; /* path */
-    const char *location_directory_; /* query */
-    const char *cursor; /* query */
-    const char *ticket; /* query */
+    const char *location_directory_; /* query location[directory] */
+    const char *cursor; /* query cursor */
+    const char *ticket; /* query ticket */
 } ocapi_pty_connect_in;
 int ocapi_pty_connect(oc_client *cl, const ocapi_pty_connect_in *in, oc_arena *a, json_t **doc, int *out, oc_err *err);
 /* GET /api/experimental/session/{sessionID}/terminal/read (experimental.persistentPty.read) */
 typedef struct ocapi_experimental_persistentPty_read_in {
     const char *sessionID; /* path */
-    const char *lines; /* query */
+    const char *lines; /* query lines */
 } ocapi_experimental_persistentPty_read_in;
 int ocapi_experimental_persistentPty_read(oc_client *cl, const ocapi_experimental_persistentPty_read_in *in, oc_arena *a, json_t **doc, oc_experimental_persistentPty_read_out *out, oc_err *err);
 /* GET /api/experimental/session/{sessionID}/terminal (experimental.persistentPty.list) */
@@ -738,7 +785,8 @@ int ocapi_experimental_persistentPty_list(oc_client *cl, const ocapi_experimenta
 /* POST /api/experimental/session/{sessionID}/terminal (experimental.persistentPty.create) */
 typedef struct ocapi_experimental_persistentPty_create_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_PersistentPty_CreateInput *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_persistentPty_create_in;
 int ocapi_experimental_persistentPty_create(oc_client *cl, const ocapi_experimental_persistentPty_create_in *in, oc_arena *a, json_t **doc, oc_experimental_persistentPty_create_out *out, oc_err *err);
 /* POST /api/experimental/persistent-pty/shutdown (experimental.persistentPty.shutdown) */
@@ -759,7 +807,8 @@ int ocapi_experimental_persistentPty_get(oc_client *cl, const ocapi_experimental
 /* PUT /api/experimental/persistent-pty/{ptyID} (experimental.persistentPty.update) */
 typedef struct ocapi_experimental_persistentPty_update_in {
     const char *ptyID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_PersistentPty_UpdateInput *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_persistentPty_update_in;
 int ocapi_experimental_persistentPty_update(oc_client *cl, const ocapi_experimental_persistentPty_update_in *in, oc_arena *a, json_t **doc, oc_experimental_persistentPty_update_out *out, oc_err *err);
 /* DELETE /api/experimental/persistent-pty/{ptyID} (experimental.persistentPty.remove) */
@@ -775,60 +824,30 @@ int ocapi_experimental_persistentPty_snapshot(oc_client *cl, const ocapi_experim
 /* POST /api/experimental/persistent-pty/{ptyID}/connect-token (experimental.persistentPty.connectToken) */
 typedef struct ocapi_experimental_persistentPty_connectToken_in {
     const char *ptyID; /* path */
-    const char *x_opencode_ticket; /* header */
+    const char *x_opencode_ticket; /* header x-opencode-ticket */
 } ocapi_experimental_persistentPty_connectToken_in;
 int ocapi_experimental_persistentPty_connectToken(oc_client *cl, const ocapi_experimental_persistentPty_connectToken_in *in, oc_arena *a, json_t **doc, oc_experimental_persistentPty_connectToken_out *out, oc_err *err);
 /* GET /api/experimental/persistent-pty/{ptyID}/connect (experimental.persistentPty.connect) */
 typedef struct ocapi_experimental_persistentPty_connect_in {
     const char *ptyID; /* path */
-    const char *attachment_id; /* query */
-    const char *cursor; /* query */
-    const char *role; /* query */
-    const char *takeover; /* query */
-    const char *input_protocol; /* query */
-    const char *ticket; /* query */
+    const char *attachment_id; /* query attachment_id */
+    const char *cursor; /* query cursor */
+    const char *role; /* query role */
+    const char *takeover; /* query takeover */
+    const char *input_protocol; /* query input_protocol */
+    const char *ticket; /* query ticket */
 } ocapi_experimental_persistentPty_connect_in;
 int ocapi_experimental_persistentPty_connect(oc_client *cl, const ocapi_experimental_persistentPty_connect_in *in, oc_arena *a, json_t **doc, int *out, oc_err *err);
 /* GET /api/experimental/media/{hash} (experimental.media.get) */
 typedef struct ocapi_experimental_media_get_in {
     const char *hash; /* path */
 } ocapi_experimental_media_get_in;
-int ocapi_experimental_media_get(oc_client *cl, const ocapi_experimental_media_get_in *in, oc_arena *a, json_t **doc, oc_err *err);
-/* GET /api/experimental/blob (experimental.blob.list) */
-typedef struct ocapi_experimental_blob_list_in {
-    const char *sessionID; /* query */
-    const char *limit; /* query */
-    const char *cursor; /* query */
-} ocapi_experimental_blob_list_in;
-int ocapi_experimental_blob_list(oc_client *cl, const ocapi_experimental_blob_list_in *in, oc_arena *a, json_t **doc, oc_Blob_ListResponse *out, oc_err *err);
-/* POST /api/experimental/blob (experimental.blob.create) */
-typedef struct ocapi_experimental_blob_create_in {
-    const char *name; /* query */
-    const char *sessionID; /* query */
-    json_t *body;
-} ocapi_experimental_blob_create_in;
-int ocapi_experimental_blob_create(oc_client *cl, const ocapi_experimental_blob_create_in *in, oc_arena *a, json_t **doc, oc_experimental_blob_create_out *out, oc_err *err);
-/* GET /api/experimental/blob/{blobID} (experimental.blob.get) */
+int ocapi_experimental_media_get(oc_client *cl, const ocapi_experimental_media_get_in *in, oc_arena *a, json_t **doc, oc_bytes *bytes, oc_err *err);
+/* GET /api/experimental/blob/{id} (experimental.blob.get) */
 typedef struct ocapi_experimental_blob_get_in {
-    const char *blobID; /* path */
+    const char *id; /* path */
 } ocapi_experimental_blob_get_in;
-int ocapi_experimental_blob_get(oc_client *cl, const ocapi_experimental_blob_get_in *in, oc_arena *a, json_t **doc, oc_experimental_blob_get_out *out, oc_err *err);
-/* PATCH /api/experimental/blob/{blobID} (experimental.blob.update) */
-typedef struct ocapi_experimental_blob_update_in {
-    const char *blobID; /* path */
-    json_t *body;
-} ocapi_experimental_blob_update_in;
-int ocapi_experimental_blob_update(oc_client *cl, const ocapi_experimental_blob_update_in *in, oc_arena *a, json_t **doc, oc_experimental_blob_update_out *out, oc_err *err);
-/* DELETE /api/experimental/blob/{blobID} (experimental.blob.remove) */
-typedef struct ocapi_experimental_blob_remove_in {
-    const char *blobID; /* path */
-} ocapi_experimental_blob_remove_in;
-int ocapi_experimental_blob_remove(oc_client *cl, const ocapi_experimental_blob_remove_in *in, oc_arena *a, json_t **doc, oc_err *err);
-/* GET /api/experimental/blob/{blobID}/content (experimental.blob.content) */
-typedef struct ocapi_experimental_blob_content_in {
-    const char *blobID; /* path */
-} ocapi_experimental_blob_content_in;
-int ocapi_experimental_blob_content(oc_client *cl, const ocapi_experimental_blob_content_in *in, oc_arena *a, json_t **doc, oc_err *err);
+int ocapi_experimental_blob_get(oc_client *cl, const ocapi_experimental_blob_get_in *in, oc_arena *a, json_t **doc, oc_bytes *bytes, oc_err *err);
 /* GET /api/experimental/browser/tunnel (experimental.browser.tunnel) */
 typedef struct ocapi_experimental_browser_tunnel_in {
     int unused_;
@@ -836,13 +855,14 @@ typedef struct ocapi_experimental_browser_tunnel_in {
 int ocapi_experimental_browser_tunnel(oc_client *cl, const ocapi_experimental_browser_tunnel_in *in, oc_arena *a, json_t **doc, int *out, oc_err *err);
 /* POST /api/experimental/automation (experimental.automation.create) */
 typedef struct ocapi_experimental_automation_create_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Automation_CreatePayload *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_automation_create_in;
 int ocapi_experimental_automation_create(oc_client *cl, const ocapi_experimental_automation_create_in *in, oc_arena *a, json_t **doc, oc_experimental_automation_create_out *out, oc_err *err);
 /* GET /api/experimental/automation (experimental.automation.list) */
 typedef struct ocapi_experimental_automation_list_in {
-    const char *sessionID; /* query */
-    const char *directory; /* query */
+    const char *sessionID; /* query sessionID */
+    const char *directory; /* query directory */
 } ocapi_experimental_automation_list_in;
 int ocapi_experimental_automation_list(oc_client *cl, const ocapi_experimental_automation_list_in *in, oc_arena *a, json_t **doc, oc_experimental_automation_list_out *out, oc_err *err);
 /* GET /api/experimental/automation/{automationID} (experimental.automation.get) */
@@ -867,53 +887,55 @@ typedef struct ocapi_experimental_automation_resume_in {
 int ocapi_experimental_automation_resume(oc_client *cl, const ocapi_experimental_automation_resume_in *in, oc_arena *a, json_t **doc, oc_experimental_automation_resume_out *out, oc_err *err);
 /* GET /api/experimental/artifacts/providers (experimental.artifacts.providers) */
 typedef struct ocapi_experimental_artifacts_providers_in {
-    const char *location; /* query */
+    const char *location_directory; /* query directory */
 } ocapi_experimental_artifacts_providers_in;
 int ocapi_experimental_artifacts_providers(oc_client *cl, const ocapi_experimental_artifacts_providers_in *in, oc_arena *a, json_t **doc, oc_experimental_artifacts_providers_out *out, oc_err *err);
 /* GET /api/experimental/artifacts (experimental.artifacts.list) */
 typedef struct ocapi_experimental_artifacts_list_in {
-    const char *location; /* query */
-    const char *sessionID; /* query */
-    const char *provider; /* query */
+    const char *location_directory; /* query directory */
+    const char *sessionID; /* query sessionID */
+    const char *provider; /* query provider */
 } ocapi_experimental_artifacts_list_in;
 int ocapi_experimental_artifacts_list(oc_client *cl, const ocapi_experimental_artifacts_list_in *in, oc_arena *a, json_t **doc, oc_experimental_artifacts_list_out *out, oc_err *err);
 /* POST /api/experimental/artifacts (experimental.artifacts.create) */
 typedef struct ocapi_experimental_artifacts_create_in {
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query directory */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Artifact_CreateInput *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_artifacts_create_in;
 int ocapi_experimental_artifacts_create(oc_client *cl, const ocapi_experimental_artifacts_create_in *in, oc_arena *a, json_t **doc, oc_experimental_artifacts_create_out *out, oc_err *err);
 /* GET /api/experimental/artifacts/{artifactID} (experimental.artifacts.get) */
 typedef struct ocapi_experimental_artifacts_get_in {
     const char *artifactID; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query directory */
 } ocapi_experimental_artifacts_get_in;
 int ocapi_experimental_artifacts_get(oc_client *cl, const ocapi_experimental_artifacts_get_in *in, oc_arena *a, json_t **doc, oc_experimental_artifacts_get_out *out, oc_err *err);
 /* PATCH /api/experimental/artifacts/{artifactID} (experimental.artifacts.update) */
 typedef struct ocapi_experimental_artifacts_update_in {
     const char *artifactID; /* path */
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query directory */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Artifact_UpdateInput *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_artifacts_update_in;
 int ocapi_experimental_artifacts_update(oc_client *cl, const ocapi_experimental_artifacts_update_in *in, oc_arena *a, json_t **doc, oc_experimental_artifacts_update_out *out, oc_err *err);
 /* DELETE /api/experimental/artifacts/{artifactID} (experimental.artifacts.delete) */
 typedef struct ocapi_experimental_artifacts_delete_in {
     const char *artifactID; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query directory */
 } ocapi_experimental_artifacts_delete_in;
 int ocapi_experimental_artifacts_delete(oc_client *cl, const ocapi_experimental_artifacts_delete_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* GET /api/experimental/artifacts/{artifactID}/view/%2A (experimental.artifacts.view) */
 typedef struct ocapi_experimental_artifacts_view_in {
     const char *artifactID; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query directory */
 } ocapi_experimental_artifacts_view_in;
-int ocapi_experimental_artifacts_view(oc_client *cl, const ocapi_experimental_artifacts_view_in *in, oc_arena *a, json_t **doc, oc_err *err);
+int ocapi_experimental_artifacts_view(oc_client *cl, const ocapi_experimental_artifacts_view_in *in, oc_arena *a, json_t **doc, oc_bytes *bytes, oc_err *err);
 /* GET /api/experimental/job (experimental.job.list) */
 typedef struct ocapi_experimental_job_list_in {
-    const char *sessionID; /* query */
-    const char *kind; /* query */
-    const char *status; /* query */
-    const char *descendants; /* query */
+    const char *sessionID; /* query sessionID */
+    const char *kind; /* query kind */
+    const char *status; /* query status */
+    const char *descendants; /* query descendants */
 } ocapi_experimental_job_list_in;
 int ocapi_experimental_job_list(oc_client *cl, const ocapi_experimental_job_list_in *in, oc_arena *a, json_t **doc, oc_experimental_job_list_out *out, oc_err *err);
 /* POST /api/experimental/job/{id}/cancel (experimental.job.cancel) */
@@ -933,7 +955,8 @@ typedef struct ocapi_experimental_machine_list_in {
 int ocapi_experimental_machine_list(oc_client *cl, const ocapi_experimental_machine_list_in *in, oc_arena *a, json_t **doc, oc_experimental_machine_list_out *out, oc_err *err);
 /* POST /api/experimental/machine (experimental.machine.add) */
 typedef struct ocapi_experimental_machine_add_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Machine_AddPayload *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_machine_add_in;
 int ocapi_experimental_machine_add(oc_client *cl, const ocapi_experimental_machine_add_in *in, oc_arena *a, json_t **doc, oc_experimental_machine_add_out *out, oc_err *err);
 /* DELETE /api/experimental/machine/{name} (experimental.machine.remove) */
@@ -941,12 +964,6 @@ typedef struct ocapi_experimental_machine_remove_in {
     const char *name; /* path */
 } ocapi_experimental_machine_remove_in;
 int ocapi_experimental_machine_remove(oc_client *cl, const ocapi_experimental_machine_remove_in *in, oc_arena *a, json_t **doc, oc_err *err);
-/* POST /api/experimental/machine/{name}/update (experimental.machine.update) */
-typedef struct ocapi_experimental_machine_update_in {
-    const char *name; /* path */
-    json_t *body;
-} ocapi_experimental_machine_update_in;
-int ocapi_experimental_machine_update(oc_client *cl, const ocapi_experimental_machine_update_in *in, oc_arena *a, json_t **doc, oc_experimental_machine_update_out *out, oc_err *err);
 /* GET /api/experimental/push (experimental.push.get) */
 typedef struct ocapi_experimental_push_get_in {
     int unused_;
@@ -955,7 +972,8 @@ int ocapi_experimental_push_get(oc_client *cl, const ocapi_experimental_push_get
 /* PUT /api/experimental/push/device/{deviceID} (experimental.push.device.register) */
 typedef struct ocapi_experimental_push_device_register_in {
     const char *deviceID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Push_Register *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_push_device_register_in;
 int ocapi_experimental_push_device_register(oc_client *cl, const ocapi_experimental_push_device_register_in *in, oc_arena *a, json_t **doc, oc_experimental_push_device_register_out *out, oc_err *err);
 /* DELETE /api/experimental/push/device/{deviceID} (experimental.push.device.remove) */
@@ -966,14 +984,16 @@ int ocapi_experimental_push_device_remove(oc_client *cl, const ocapi_experimenta
 /* PATCH /api/experimental/push/device/{deviceID} (experimental.push.device.update) */
 typedef struct ocapi_experimental_push_device_update_in {
     const char *deviceID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Push_DevicePatch *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_push_device_update_in;
 int ocapi_experimental_push_device_update(oc_client *cl, const ocapi_experimental_push_device_update_in *in, oc_arena *a, json_t **doc, oc_experimental_push_device_update_out *out, oc_err *err);
 /* PUT /api/experimental/push/device/{deviceID}/session/{sessionID} (experimental.push.device.session.set) */
 typedef struct ocapi_experimental_push_device_session_set_in {
     const char *deviceID; /* path */
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Push_Bell *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_push_device_session_set_in;
 int ocapi_experimental_push_device_session_set(oc_client *cl, const ocapi_experimental_push_device_session_set_in *in, oc_arena *a, json_t **doc, oc_experimental_push_device_session_set_out *out, oc_err *err);
 /* DELETE /api/experimental/push/device/{deviceID}/session/{sessionID} (experimental.push.device.session.remove) */
@@ -985,7 +1005,8 @@ int ocapi_experimental_push_device_session_remove(oc_client *cl, const ocapi_exp
 /* PUT /api/experimental/push/session/{sessionID} (experimental.push.session.set) */
 typedef struct ocapi_experimental_push_session_set_in {
     const char *sessionID; /* path */
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Push_Bell *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_push_session_set_in;
 int ocapi_experimental_push_session_set(oc_client *cl, const ocapi_experimental_push_session_set_in *in, oc_arena *a, json_t **doc, oc_experimental_push_session_set_out *out, oc_err *err);
 /* DELETE /api/experimental/push/session/{sessionID} (experimental.push.session.remove) */
@@ -995,27 +1016,32 @@ typedef struct ocapi_experimental_push_session_remove_in {
 int ocapi_experimental_push_session_remove(oc_client *cl, const ocapi_experimental_push_session_remove_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* PUT /api/experimental/push/settings (experimental.push.settings.set) */
 typedef struct ocapi_experimental_push_settings_set_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Push_Settings *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_push_settings_set_in;
 int ocapi_experimental_push_settings_set(oc_client *cl, const ocapi_experimental_push_settings_set_in *in, oc_arena *a, json_t **doc, oc_experimental_push_settings_set_out *out, oc_err *err);
 /* POST /api/experimental/space/write (experimental.space.write) */
 typedef struct ocapi_experimental_space_write_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_experimental_space_write_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_space_write_in;
 int ocapi_experimental_space_write(oc_client *cl, const ocapi_experimental_space_write_in *in, oc_arena *a, json_t **doc, oc_experimental_space_write_out *out, oc_err *err);
 /* POST /api/experimental/space/sync (experimental.space.sync) */
 typedef struct ocapi_experimental_space_sync_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_experimental_space_sync_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_space_sync_in;
 int ocapi_experimental_space_sync(oc_client *cl, const ocapi_experimental_space_sync_in *in, oc_arena *a, json_t **doc, oc_experimental_space_sync_out *out, oc_err *err);
 /* POST /api/experimental/space/subscribe (experimental.space.subscribe) */
 typedef struct ocapi_experimental_space_subscribe_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_experimental_space_subscribe_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_space_subscribe_in;
 int ocapi_experimental_space_subscribe(oc_client *cl, const ocapi_experimental_space_subscribe_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/experimental/space/unsubscribe (experimental.space.unsubscribe) */
 typedef struct ocapi_experimental_space_unsubscribe_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_experimental_space_unsubscribe_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_space_unsubscribe_in;
 int ocapi_experimental_space_unsubscribe(oc_client *cl, const ocapi_experimental_space_unsubscribe_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/experimental/space/reset (experimental.space.reset) */
@@ -1025,100 +1051,104 @@ typedef struct ocapi_experimental_space_reset_in {
 int ocapi_experimental_space_reset(oc_client *cl, const ocapi_experimental_space_reset_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* GET /api/shell (shell.list) */
 typedef struct ocapi_shell_list_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_shell_list_in;
 int ocapi_shell_list(oc_client *cl, const ocapi_shell_list_in *in, oc_arena *a, json_t **doc, oc_shell_list_out *out, oc_err *err);
 /* POST /api/shell (shell.create) */
 typedef struct ocapi_shell_create_in {
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query location[directory] */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_shell_create_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_shell_create_in;
 int ocapi_shell_create(oc_client *cl, const ocapi_shell_create_in *in, oc_arena *a, json_t **doc, oc_shell_create_out *out, oc_err *err);
 /* GET /api/shell/{id} (shell.get) */
 typedef struct ocapi_shell_get_in {
     const char *id; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_shell_get_in;
 int ocapi_shell_get(oc_client *cl, const ocapi_shell_get_in *in, oc_arena *a, json_t **doc, oc_shell_get_out *out, oc_err *err);
 /* DELETE /api/shell/{id} (shell.remove) */
 typedef struct ocapi_shell_remove_in {
     const char *id; /* path */
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_shell_remove_in;
 int ocapi_shell_remove(oc_client *cl, const ocapi_shell_remove_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* GET /api/shell/{id}/output (shell.output) */
 typedef struct ocapi_shell_output_in {
     const char *id; /* path */
-    const char *location; /* query */
-    const char *cursor; /* query */
-    const char *limit; /* query */
+    const char *location_directory; /* query location[directory] */
+    const char *cursor; /* query cursor */
+    const char *limit; /* query limit */
 } ocapi_shell_output_in;
 int ocapi_shell_output(oc_client *cl, const ocapi_shell_output_in *in, oc_arena *a, json_t **doc, oc_shell_output_out *out, oc_err *err);
 /* GET /api/reference (reference.list) */
 typedef struct ocapi_reference_list_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_reference_list_in;
 int ocapi_reference_list(oc_client *cl, const ocapi_reference_list_in *in, oc_arena *a, json_t **doc, oc_reference_list_out *out, oc_err *err);
 /* GET /api/worktree (worktree.list) */
 typedef struct ocapi_worktree_list_in {
-    const char *projectID; /* query */
+    const char *projectID; /* query projectID */
 } ocapi_worktree_list_in;
 int ocapi_worktree_list(oc_client *cl, const ocapi_worktree_list_in *in, oc_arena *a, json_t **doc, oc_Worktree_List *out, oc_err *err);
 /* POST /api/worktree (worktree.create) */
 typedef struct ocapi_worktree_create_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Worktree_CreateInput *body_v; /* typed body, encoded when body is NULL */
 } ocapi_worktree_create_in;
 int ocapi_worktree_create(oc_client *cl, const ocapi_worktree_create_in *in, oc_arena *a, json_t **doc, oc_Worktree_Info *out, oc_err *err);
 /* DELETE /api/worktree (worktree.remove) */
 typedef struct ocapi_worktree_remove_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Worktree_RemoveInput *body_v; /* typed body, encoded when body is NULL */
 } ocapi_worktree_remove_in;
 int ocapi_worktree_remove(oc_client *cl, const ocapi_worktree_remove_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/worktree/refresh (worktree.refresh) */
 typedef struct ocapi_worktree_refresh_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_worktree_refresh_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_worktree_refresh_in;
 int ocapi_worktree_refresh(oc_client *cl, const ocapi_worktree_refresh_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* POST /api/vcs/init (vcs.init) */
 typedef struct ocapi_vcs_init_in {
-    const char *location; /* query */
-    const char *provider; /* query */
+    const char *location_directory; /* query location[directory] */
+    const char *provider; /* query provider */
 } ocapi_vcs_init_in;
 int ocapi_vcs_init(oc_client *cl, const ocapi_vcs_init_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* GET /api/vcs (vcs.get) */
 typedef struct ocapi_vcs_get_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_vcs_get_in;
 int ocapi_vcs_get(oc_client *cl, const ocapi_vcs_get_in *in, oc_arena *a, json_t **doc, oc_vcs_get_out *out, oc_err *err);
 /* GET /api/vcs/base (vcs.base) */
 typedef struct ocapi_vcs_base_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_vcs_base_in;
 int ocapi_vcs_base(oc_client *cl, const ocapi_vcs_base_in *in, oc_arena *a, json_t **doc, oc_vcs_base_out *out, oc_err *err);
 /* GET /api/vcs/status (vcs.status) */
 typedef struct ocapi_vcs_status_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_vcs_status_in;
 int ocapi_vcs_status(oc_client *cl, const ocapi_vcs_status_in *in, oc_arena *a, json_t **doc, oc_vcs_status_out *out, oc_err *err);
 /* GET /api/vcs/branch (vcs.branch.list) */
 typedef struct ocapi_vcs_branch_list_in {
-    const char *location; /* query */
-    const char *search; /* query */
-    const char *limit; /* query */
+    const char *location_directory; /* query location[directory] */
+    const char *search; /* query search */
+    const char *limit; /* query limit */
 } ocapi_vcs_branch_list_in;
 int ocapi_vcs_branch_list(oc_client *cl, const ocapi_vcs_branch_list_in *in, oc_arena *a, json_t **doc, oc_vcs_branch_list_out *out, oc_err *err);
 /* GET /api/vcs/diff (vcs.diff) */
 typedef struct ocapi_vcs_diff_in {
-    const char *location; /* query */
-    const char *mode; /* query */
-    const char *base; /* query */
-    const char *context; /* query */
-    const char *untracked; /* query */
+    const char *location_directory; /* query location[directory] */
+    const char *mode; /* query mode */
+    const char *base; /* query base */
+    const char *context; /* query context */
+    const char *untracked; /* query untracked */
 } ocapi_vcs_diff_in;
 int ocapi_vcs_diff(oc_client *cl, const ocapi_vcs_diff_in *in, oc_arena *a, json_t **doc, oc_vcs_diff_out *out, oc_err *err);
 /* POST /api/debug/heap-dump (debug.heapDump) */
 typedef struct ocapi_debug_heapDump_in {
-    const char *directory; /* query */
+    const char *directory; /* query directory */
 } ocapi_debug_heapDump_in;
 int ocapi_debug_heapDump(oc_client *cl, const ocapi_debug_heapDump_in *in, oc_arena *a, json_t **doc, oc_debug_heapDump_out *out, oc_err *err);
 /* GET /api/debug/location (debug.location.list) */
@@ -1128,7 +1158,7 @@ typedef struct ocapi_debug_location_list_in {
 int ocapi_debug_location_list(oc_client *cl, const ocapi_debug_location_list_in *in, oc_arena *a, json_t **doc, oc_array *out, oc_err *err);
 /* DELETE /api/debug/location (debug.location.evict) */
 typedef struct ocapi_debug_location_evict_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_debug_location_evict_in;
 int ocapi_debug_location_evict(oc_client *cl, const ocapi_debug_location_evict_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* GET /api/experimental/migration/v1 (experimental.migration.v1.status) */
@@ -1138,28 +1168,29 @@ typedef struct ocapi_experimental_migration_v1_status_in {
 int ocapi_experimental_migration_v1_status(oc_client *cl, const ocapi_experimental_migration_v1_status_in *in, oc_arena *a, json_t **doc, oc_err *err);
 /* GET /api/websearch/provider (websearch.providers) */
 typedef struct ocapi_websearch_providers_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_websearch_providers_in;
 int ocapi_websearch_providers(oc_client *cl, const ocapi_websearch_providers_in *in, oc_arena *a, json_t **doc, oc_websearch_providers_out *out, oc_err *err);
 /* POST /api/websearch (websearch.query) */
 typedef struct ocapi_websearch_query_in {
-    const char *location; /* query */
-    json_t *body;
+    const char *location_directory; /* query location[directory] */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_websearch_query_body *body_v; /* typed body, encoded when body is NULL */
 } ocapi_websearch_query_in;
 int ocapi_websearch_query(oc_client *cl, const ocapi_websearch_query_in *in, oc_arena *a, json_t **doc, oc_websearch_query_out *out, oc_err *err);
 /* GET /api/experimental/usage/limits (experimental.usage.limits) */
 typedef struct ocapi_experimental_usage_limits_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_experimental_usage_limits_in;
 int ocapi_experimental_usage_limits(oc_client *cl, const ocapi_experimental_usage_limits_in *in, oc_arena *a, json_t **doc, oc_experimental_usage_limits_out *out, oc_err *err);
 /* GET /api/experimental/flag (experimental.flag.get) */
 typedef struct ocapi_experimental_flag_get_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_experimental_flag_get_in;
 int ocapi_experimental_flag_get(oc_client *cl, const ocapi_experimental_flag_get_in *in, oc_arena *a, json_t **doc, oc_experimental_flag_get_out *out, oc_err *err);
 /* GET /api/config (config.get) */
 typedef struct ocapi_config_get_in {
-    const char *location; /* query */
+    const char *location_directory; /* query location[directory] */
 } ocapi_config_get_in;
 int ocapi_config_get(oc_client *cl, const ocapi_config_get_in *in, oc_arena *a, json_t **doc, oc_array *out, oc_err *err);
 /* GET /api/config/shell (config.shells) */
@@ -1169,8 +1200,22 @@ typedef struct ocapi_config_shells_in {
 int ocapi_config_shells(oc_client *cl, const ocapi_config_shells_in *in, oc_arena *a, json_t **doc, oc_array *out, oc_err *err);
 /* PATCH /api/experimental/config (experimental.config.update) */
 typedef struct ocapi_experimental_config_update_in {
-    json_t *body;
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Config_Patch *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_config_update_in;
 int ocapi_experimental_config_update(oc_client *cl, const ocapi_experimental_config_update_in *in, oc_arena *a, json_t **doc, oc_err *err);
+
+/* Every operation, for routing recorded traffic and generic tools. decode/encode are
+ * NULL when the 2xx body is not a typed JSON value. */
+enum { OC_OP_JSON, OC_OP_BYTES, OC_OP_STREAM };
+typedef struct oc_op_info {
+    const char *method, *path, *id;
+    int kind;
+    size_t out_size;
+    int (*decode)(oc_arena *a, json_t *j, void *out);
+    json_t *(*encode)(const void *v);
+} oc_op_info;
+extern const oc_op_info oc_ops[195];
+#define OC_OPS_COUNT 195
 
 #endif

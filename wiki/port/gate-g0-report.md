@@ -34,6 +34,8 @@ The probe client links curl, OpenSSL, jansson and the generated code. Its text s
 
 ## Conditions carried into Phase 1
 
+> **Status: Outdated** (2026-12-02): Phase 1 resolved conditions 2–4 and found the cause of condition 1 (the Dell's dos/shell starts `Run` processes without a CLI, so the C startup takes the Workbench path). See [Phase 1 Foundations](phase1-foundations.md). The S0.5 counts below (575 schemas, 201 operations) came from a dev snapshot; v2.4.3 has 561 schemas and 195 operations.
+
 1. **Run startup crash (Dell).** When started with `Run`, programs built with our toolchain crash in exec `Remove()` before `main`. Run directly, they work. This must be understood before any detached task or Workbench launch.
 2. **HTTPS.** Run S0.2 over TLS against a host with a real certificate (OpenSSL 4 CA bundle in `ENVARC:SSL`).
 3. **QEMU lane.** Switch to e1000 as the plan says, then rerun the 10-minute SSE run and the live link on QEMU.
@@ -43,5 +45,6 @@ The probe client links curl, OpenSSL, jansson and the generated code. Its text s
 ## See Also
 
 - [Phase 0 Results](phase0-results.md)
+- [Phase 1 Foundations](phase1-foundations.md)
 - [Risks and open questions](risks-and-open-questions.md)
 - [All-C client design](c-client-design.md)

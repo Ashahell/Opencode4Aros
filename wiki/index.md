@@ -28,6 +28,7 @@ Decisions, process and risks for the AROS port.
 
 | Article | Summary | Updated |
 |---------|---------|---------|
+| [Phase 1 Foundations](port/phase1-foundations.md) | Upstream pin v2.4.3, ocgen v1, replay/fuzz tests, apidiff, container, G0 conditions incl. Run root cause | 2026-12-02 |
 | [Gate G0 Report](port/gate-g0-report.md) | G0 passed with conditions; spike evidence, size, carry-over items | 2026-12-02 |
 | [Phase 0 Results](port/phase0-results.md) | Spike outcomes on QEMU and the Dell; pthread, curl and SDK fixes | 2026-12-02 |
 | [Porting Strategy](port/porting-strategy.md) | Host engine + all-C AROS stack: Zune desktop, ocore-c, machine worker | 2026-12-02 |

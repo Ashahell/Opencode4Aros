@@ -59,3 +59,10 @@
 - Disposition: New; Update
 - Raw: raw/port/2026-12-02-phase0-spike-log.md
 - Updated: Phase 0 Results
+
+## [2026-12-02] ingest | Phase 1 Foundations
+- Disposition: New; Update
+- Raw: raw/port/2026-12-02-phase1-log.md
+- Updated: Gate G0 Report
+- Updated: All-C Client Design
+- Updated: Risks and Open Questions

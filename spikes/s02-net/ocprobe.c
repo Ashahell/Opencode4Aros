@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 #include <stdarg.h>
 #include <curl/curl.h>
@@ -81,9 +82,12 @@ static size_t buf_write(char *d, size_t sz, size_t nm, void *u)
 }
 
 /* ---- oc_transport_fn on curl easy (blocking) ---- */
-static int curl_transport(void *ctx, const char *method, const char *path,
-                          json_t *body, long *status, json_t **out)
+static int curl_transport(void *ctx, const oc_req *rq, oc_resp *resp)
 {
+    const char *method = rq->method, *path = rq->path;
+    json_t *body = rq->json;
+    long *status = &resp->status;
+    json_t **out = &resp->json;
     (void)ctx;
     char url[1024];
     snprintf(url, sizeof url, "%s%s", g_base, path);
@@ -103,6 +107,11 @@ static int curl_transport(void *ctx, const char *method, const char *path,
     curl_easy_setopt(c, CURLOPT_WRITEDATA, &b);
     curl_easy_setopt(c, CURLOPT_TIMEOUT, 20L);
     h = curl_slist_append(h, "x-opencode-ticket: 1");
+    for (const char *const *hp = rq->headers; hp && hp[0]; hp += 2)
+        if (hp[1] && strcasecmp(hp[0], "x-opencode-ticket")) {
+            char line[512]; snprintf(line, sizeof line, "%s: %s", hp[0], hp[1]);
+            h = curl_slist_append(h, line);
+        }
     if (body) {
         payload = json_dumps(body, JSON_COMPACT);
         h = curl_slist_append(h, "content-type: application/json");
@@ -222,7 +231,7 @@ static int cmd_ws(void)
     oc_arena a; oc_arena_init(&a, 0);
     json_t *doc = NULL; oc_err err;
     json_t *body = json_pack("{s:s, s:[s, s]}", "command", "/bin/sh", "args", "-c", "cat");
-    ocapi_pty_create_in pin = { NULL, body };
+    ocapi_pty_create_in pin = { .body = body };
     oc_pty_create_out pout;
     if (ocapi_pty_create(&g_client, &pin, &a, &doc, &pout, &err)) {
         printf("FAIL ws: pty.create kind=%d status=%ld\n", err.kind, err.http_status); return 1;
@@ -232,7 +241,7 @@ static int cmd_ws(void)
     json_decref(doc);
     printf("ws: pty %s\n", ptyid);
 
-    ocapi_pty_connect_token_in tin = { ptyid, "1", NULL };
+    ocapi_pty_connect_token_in tin = { .ptyID = ptyid, .x_opencode_ticket = "1" };
     oc_pty_connect_token_out tout;
     if (ocapi_pty_connect_token(&g_client, &tin, &a, &doc, &tout, &err)) {
         printf("FAIL ws: connect-token kind=%d status=%ld\n", err.kind, err.http_status); return 1;
@@ -268,16 +277,52 @@ static int cmd_ws(void)
     printf("%s ws: echo %s (%zu bytes received)\n", found ? "PASS" : "FAIL", found ? "seen" : "missing", got.n);
     curl_easy_cleanup(c);
 
-    ocapi_pty_remove_in rin = { ptyid, NULL };
+    ocapi_pty_remove_in rin = { .ptyID = ptyid };
     ocapi_pty_remove(&g_client, &rin, &a, &doc, &err);
     json_decref(doc);
     free(got.p); free(ptyid); oc_arena_free(&a);
     return found ? 0 : 1;
 }
 
+/* tls: HTTPS GET with peer verification against CAFILE. EXPECT "ok" (verified 2xx with a JSON
+ * body) or "fail" (verification must be refused, e.g. with a CA file that does not sign it). */
+static int cmd_tls(const char *url, const char *cafile, const char *expect)
+{
+    CURL *c = curl_easy_init();
+    buf b = {0};
+    long status = 0, ver = 0;
+    curl_easy_setopt(c, CURLOPT_URL, url);
+    dbg_opts(c);
+    curl_easy_setopt(c, CURLOPT_CAINFO, cafile);
+    curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(c, CURLOPT_SSL_VERIFYHOST, 2L);
+    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, buf_write);
+    curl_easy_setopt(c, CURLOPT_WRITEDATA, &b);
+    curl_easy_setopt(c, CURLOPT_TIMEOUT, 30L);
+    CURLcode rc = curl_easy_perform(c);
+    curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
+    curl_easy_getinfo(c, CURLINFO_HTTP_VERSION, &ver);
+    curl_easy_cleanup(c);
+    int ok = 0;
+    if (!strcmp(expect, "fail")) {
+        ok = rc == CURLE_PEER_FAILED_VERIFICATION || rc == CURLE_SSL_CACERT_BADFILE;
+        printf("%s tls: untrusted peer refused (curl=%d %s)\n", ok ? "PASS" : "FAIL", rc, curl_easy_strerror(rc));
+    } else {
+        json_t *j = rc == CURLE_OK && b.n ? json_loadb(b.p, b.n, 0, NULL) : NULL;
+        json_t *v = json_object_get(json_array_get(json_object_get(j, "artifacts"), 0), "version");
+        ok = rc == CURLE_OK && status == 200 && json_is_string(v);
+        printf("%s tls: curl=%d status=%ld bytes=%zu latest=%s (%s)\n", ok ? "PASS" : "FAIL", rc, status, b.n,
+               json_is_string(v) ? json_string_value(v) : "-", rc ? (g_errbuf[0] ? g_errbuf : curl_easy_strerror(rc)) : "verified");
+        json_decref(j);
+    }
+    free(b.p);
+    return ok ? 0 : 1;
+}
+
 int main(int argc, char **argv)
 {
-    if (argc < 5) { fprintf(stderr, "usage: ocprobe info|sse|ws BASE USER PASS [SECONDS]\n"); return 2; }
+    if (argc < 5) { fprintf(stderr, "usage: ocprobe info|sse|ws BASE USER PASS [SECONDS]\n"
+                                    "       ocprobe tls URL CAFILE ok|fail\n"); return 2; }
     g_base = argv[2]; g_user = argv[3]; g_pass = argv[4];
     T("start %s", argv[1]);
     CURLcode gi = curl_global_init(CURL_GLOBAL_DEFAULT);
@@ -289,6 +334,7 @@ int main(int argc, char **argv)
     if (!strcmp(argv[1], "info")) rc = cmd_info();
     else if (!strcmp(argv[1], "sse")) rc = cmd_sse(argc > 5 ? atol(argv[5]) : 10);
     else if (!strcmp(argv[1], "ws")) rc = cmd_ws();
+    else if (!strcmp(argv[1], "tls")) rc = cmd_tls(argv[2], argv[3], argv[4]);
     curl_global_cleanup();
 #ifdef __AROS__
     { extern void oc_aros_tls_task_exit(void); oc_aros_tls_task_exit(); }  /* closes curl's bsdsocket base */

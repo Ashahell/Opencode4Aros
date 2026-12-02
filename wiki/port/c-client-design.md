@@ -11,6 +11,8 @@ Every AROS component is C. The protocol layer is **generated** from upstream `op
 ## Size of the generated surface
 
 - `components.schemas`: 575; `V2Event` variants: 105; paths: 162.
+
+> **Status: Outdated** (2026-12-02): these counts came from dev commit 47fd6e9. The pinned v2.4.3 spec has 561 schemas, 195 operations, 159 paths and 105 V2Event variants; see [Phase 1 Foundations](phase1-foundations.md).
 - Event wire: SSE frames `{id?, event, data}` where `data` is a JSON string whose content schema is `V2Event` (`x-effect-stream` encoding `sse`).
 
 ## Generator (`tools/ocgen`, Python 3, runs on the Linux CI host)
