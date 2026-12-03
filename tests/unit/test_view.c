@@ -384,6 +384,26 @@ static void misc(void)
     json_decref(t);
 }
 
+static void last_reply(void)
+{
+    json_t *m = J("[{\"type\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"old\"}]},"
+                  "{\"type\":\"user\",\"text\":\"q\"},"
+                  "{\"type\":\"assistant\",\"content\":[{\"type\":\"reasoning\",\"text\":\"hmm\"},{\"type\":\"text\",\"text\":\"one\"}]},"
+                  "{\"type\":\"assistant\",\"content\":[{\"type\":\"tool\"},{\"type\":\"text\",\"text\":\"two\"}]}]");
+    oc_buf b = { 0 };
+    oc_view_last_reply(m, &b);
+    CHECK(b.p && !strcmp(b.p, "one\ntwo"), "last reply: %s", b.p ? b.p : "(null)");
+    oc_buf_free(&b);
+    json_t *u = J("[{\"type\":\"user\",\"text\":\"q\"}]");
+    oc_buf c = { 0 };
+    oc_view_last_reply(u, &c);
+    CHECK(!c.p || !*c.p, "no reply yet");
+    oc_buf_free(&c);
+    oc_view_last_reply(NULL, &c);
+    CHECK(!c.p || !*c.p, "no messages");
+    json_decref(m); json_decref(u);
+}
+
 static void status_panel(void)
 {
     oc_view_item it[8];
@@ -465,5 +485,6 @@ int main(void)
     transcript();
     misc();
     status_panel();
+    last_reply();
     return t_done("view");
 }

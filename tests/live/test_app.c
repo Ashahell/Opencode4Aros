@@ -6,6 +6,7 @@
  * session is made first). */
 #include "oc_app.h"
 #include "oc_view.h"
+#include "oc_rexx.h"
 #include "oc_form.h"
 #include <sys/stat.h>
 #include "t.h"
@@ -190,6 +191,21 @@ int main(int argc, char **argv)
     CHECK(until(noticed, 10000), "unknown permission -> notice");
     CHECK(strstr(oc_app_notice(A), "permission failed: HTTP 4") != NULL, "notice text: %s", oc_app_notice(A));
     CHECK(oc_app_permit(A, "per_x", "maybe") == -1, "bad decision refused");
+
+    /* ARexx commands */
+    {
+        char r[512];
+        CHECK(oc_rexx_run(A, "getstatus", NULL, r, sizeof r) == OC_REXX_OK && !strncmp(r, "connected ", 10) && strstr(r, first),
+              "GETSTATUS: %s", r);
+        CHECK(oc_rexx_run(A, "OPEN", "ses_nothere", r, sizeof r) == OC_REXX_ERROR, "OPEN unknown session fails");
+        CHECK(oc_rexx_run(A, "FROB", NULL, r, sizeof r) == OC_REXX_UNKNOWN, "unknown command");
+        CHECK(oc_rexx_run(A, "PROMPT", "", r, sizeof r) == OC_REXX_ERROR, "PROMPT needs text");
+        CHECK(oc_rexx_run(A, "LASTREPLY", NULL, r, sizeof r) == OC_REXX_OK, "LASTREPLY answers (%zu bytes)", strlen(r));
+        oc_app_select(A, NULL);
+        CHECK(oc_rexx_run(A, "ABORT", NULL, r, sizeof r) == OC_REXX_WARN, "ABORT with no session warns");
+        CHECK(oc_rexx_run(A, "GETSTATUS", NULL, r, sizeof r) == OC_REXX_OK && !strcmp(r, "connected idle none"), "GETSTATUS none: %s", r);
+        CHECK(oc_rexx_run(A, "OPEN", first, r, sizeof r) == OC_REXX_OK && !strcmp(oc_app_selected(A), first), "OPEN selects");
+    }
 
     /* the session list from the server holds the new session */
     seen = 0;

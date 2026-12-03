@@ -78,7 +78,7 @@ $(B)/test_core: tests/net/test_core.c $(CORE_SRC) | $(B)
 
 WS_SRC   := ocore/src/oc_ws.c ocore/src/oc_sys.c
 
-APP_SRC  := app/oc_app.c app/oc_view.c app/oc_form.c app/oc_diff.c
+APP_SRC  := app/oc_app.c app/oc_view.c app/oc_form.c app/oc_diff.c app/oc_rexx.c
 
 $(B)/test_app: tests/live/test_app.c $(APP_SRC) $(CORE_SRC) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Iapp -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
@@ -182,9 +182,10 @@ aros:
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Itests/unit -I$$AROS_DEPS/include tests/unit/test_store.c -L$(A) -locore $(ALIBS) -o $(A)/tests/test_store; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Itests/unit -I$$AROS_DEPS/include tests/unit/test_sse.c -L$(A) -locore $(ALIBS) -o $(A)/tests/test_sse; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -I$$AROS_DEPS/include tests/live/oclive.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/oclive; \
+	$$AROS_CC $$AROS_CFLAGS -Wno-pointer-sign tests/aros/ocrexx.c -lrexxsyslib -o $(A)/tests/ocrexx; \
 	mkdir -p $(A)/app; \
 	$$AROS_CC $$AROS_CFLAGS -Wno-pointer-sign $(ACFLAGS) -Iapp -Iapp/aros -I$$AROS_DEPS/include app/aros/opencode.c app/aros/transcript.c \
-	  app/aros/diffview.c app/aros/cs.c $(APP_SRC) -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/app/OpenCode; \
+	  app/aros/diffview.c app/aros/cs.c $(APP_SRC) -L$(A) -locore -lcurl -lssl $(ALIBS) -liffparse -o $(A)/app/OpenCode; \
 	ci/aros-gates.sh $(A)/libocore.a $(A)/tests/* $(A)/app/OpenCode
 	@ls -l $(A)/libocore.a $(A)/tests
 

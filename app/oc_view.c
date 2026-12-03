@@ -495,6 +495,24 @@ const char *oc_view_anchor_at(const json_t *anchors, long line)
     return NULL;
 }
 
+void oc_view_last_reply(const json_t *messages, oc_buf *out)
+{
+    size_t i, from = 0;
+    json_t *m;
+    json_array_foreach(messages, i, m) if (!strcmp(jstr(m, "type"), "user")) from = i + 1;
+    for (i = from; i < json_array_size(messages); i++) {
+        m = json_array_get(messages, i);
+        if (strcmp(jstr(m, "type"), "assistant")) continue;
+        size_t k;
+        json_t *c;
+        json_array_foreach(json_object_get(m, "content"), k, c) {
+            if (strcmp(jstr(c, "type"), "text") || !*jstr(c, "text")) continue;
+            if (out->p && out->len) oc_buf_put(out, "\n");
+            oc_buf_put(out, jstr(c, "text"));
+        }
+    }
+}
+
 void oc_view_transcript(const json_t *messages, unsigned flags, oc_buf *out)
 {
     size_t i;

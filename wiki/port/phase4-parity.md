@@ -6,7 +6,7 @@
 
 ## Summary
 
-Phase 4 brings the AROS desktop closer to the upstream desktop app. The first slice adds a changes (diff) viewer with revert, a file browser and session search. The second adds a status window: MCP servers (connect and disconnect), providers, plugins, usage limits and git state. All pass on QEMU and the Dell; on the Dell a model's edit was shown as a diff and reverted on disk from the AROS desktop.
+Phase 4 brings the AROS desktop closer to the upstream desktop app. The first slice adds a changes (diff) viewer with revert, a file browser and session search. The second adds a status window: MCP servers (connect and disconnect), providers, plugins, usage limits and git state. The third adds an ARexx port, menus with Amiga-key shortcuts and clipboard copy. All pass on QEMU and the Dell; on the Dell a model's edit was shown as a diff and reverted on disk from the AROS desktop.
 
 ## Changes and revert
 
@@ -26,19 +26,27 @@ The Files window lists the work directory (`/api/fs/list`, folders first), opens
 
 Provider answers carry settings such as an `apiKey`; the panel shows only name, id and activation. A fresh server listed 103 built-in plugins, so built-ins are one summary row unless one failed. Right after a server starts, `/api/vcs` and `/api/mcp` can be empty until the location has loaded; Refresh fetches again.
 
+## ARexx, menus and clipboard
+
+The ARexx port (`OPENCODE.1` on QEMU and the Dell) takes PROMPT, NEWSESSION, ABORT, OPEN, GETSTATUS, LASTREPLY, COPY [REPLY] and QUIT. The commands live in `app/oc_rexx.c`; the Zune hooks only convert the codeset and pass RESULT back. Zune matches a command by the length of the first word and replies to a word it does not know without an error, so the app checks the whole word itself; an unknown word still returns 0. The QEMU image has no Rexx interpreter (`rx` cannot start RexxMast), so tests use `tests/aros/ocrexx.c`, which sends one RexxMsg.
+
+Copy writes FTXT to clipboard unit 0 through iffparse and reads it back. Menus cover the main actions; Amiga-C/V/X stay with the string gadgets.
+
 ## Results
 
 | Lane | Result |
 |---|---|
-| Host | `PASS diff: 24 checks`; `PASS view: 121 checks`; `PASS app: 86 checks` |
+| Host | `PASS diff: 24 checks`; `PASS view: 124 checks`; `PASS app: 94 checks` |
 | QEMU | working-copy diff of this repository: `changes 10 files 284 rows, file 4069 bytes 132 lines, folder 10 entries, search 6 listed 6 titled` |
 | QEMU, status | `status 7 parts mcp 2 providers 1 plugins 1 files 2`; `mcp echo: connected -> disabled`, then `disabled -> connected` |
 | Dell, status | `status 7 parts ...`, `mcp echo: connected -> disabled` |
+| QEMU, ARexx | PROMPT then LASTREPLY `PONG`; COPY `161 bytes, read back 161`; `P` -> 20, unknown session -> 10; QUIT ended the app |
+| Dell, ARexx | LASTREPLY `PONG`; COPY `161 bytes, read back 161`; `P` -> 20; QUIT ended the app |
 | Dell | model edit in a scratch project, then `changes 1 files 4 rows, revert staged`; the file was back to "hello world" on disk |
 
 ## Still to do in Phase 4
 
-Worktrees, provider credentials, plugin updates; several windows or tabs, notifications, file drop, clipboard; an ARexx port; locale catalogs, keyboard shortcuts, theming; parity deviation notes.
+Worktrees, provider credentials, plugin updates; several windows or tabs, notifications, file drop; locale catalogs, keyboard shortcuts, theming; parity deviation notes.
 
 ## See Also
 

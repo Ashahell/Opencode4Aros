@@ -19,6 +19,10 @@
 #include <proto/muimaster.h>
 #include <proto/utility.h>
 #include <clib/alib_protos.h>
+#include <libraries/iffparse.h>
+#include <proto/iffparse.h>
+#include <rexx/storage.h>
+#include <aros/asmcall.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,8 +34,9 @@
 #include "transcript.h"
 #include "diffview.h"
 #include "oc_diff.h"
+#include "oc_rexx.h"
 
-#define VERSION "0.5.0"
+#define VERSION "0.6.0"
 static const char vers[] __attribute__((used)) = "$VER: OpenCode " VERSION " (03.12.2026)";
 
 enum { ID_CONNECT = 1, ID_SELECT, ID_NEW, ID_SEND, ID_ABORT, ID_ONCE, ID_ALWAYS, ID_REJECT, ID_TOOLS,
@@ -39,7 +44,8 @@ enum { ID_CONNECT = 1, ID_SELECT, ID_NEW, ID_SEND, ID_ABORT, ID_ONCE, ID_ALWAYS,
        ID_FORMCHANGE, ID_FORMOK, ID_FORMCANCEL, ID_TCLICK,
        ID_LOC, ID_LOCTYPE, ID_SEARCH, ID_DIFF, ID_DSRC, ID_DSIDES, ID_DFILE, ID_DREVERT, ID_DUNDO, ID_DKEEP,
        ID_DCLOSE, ID_FILES, ID_FPICK, ID_FUP, ID_FFIND, ID_FCLOSE,
-       ID_STATUS, ID_SREFRESH, ID_SCONNECT, ID_SDISCONNECT, ID_SFILE, ID_SCLOSE };
+       ID_STATUS, ID_SREFRESH, ID_SCONNECT, ID_SDISCONNECT, ID_SFILE, ID_SCLOSE,
+       ID_COPYT, ID_COPYR };
 
 #define MAX_ROWS 200
 #define MAX_ITEMS 96
@@ -75,6 +81,7 @@ static struct {
     int s_mcp, s_prov, s_plug, s_files;
     char mcp_before[40], mcp_after[40], mcp_name[100];
     int mcp_mark;
+    int rexx_calls, copies;
     pick ploc;
     oc_app *oc;
     char *ids[MAX_ROWS];
@@ -1085,12 +1092,191 @@ static Object *make_connect_window(const char *url)
     End;
 }
 
+/* ---------------------------------------------------------------- clipboard */
+
+#define ID_FTXT MAKE_ID('F','T','X','T')
+#define ID_CHRS MAKE_ID('C','H','R','S')
+
+/* Text in the system codeset to clipboard unit 0 as FTXT. 0, or -1. */
+static int clip_write(const char *text, long len)
+{
+    struct IFFHandle *iff = AllocIFF();
+    int rc = -1;
+    if (!iff) return -1;
+    if ((iff->iff_Stream = (IPTR)OpenClipboard(0))) {
+        InitIFFasClip(iff);
+        if (!OpenIFF(iff, IFFF_WRITE)) {
+            if (!PushChunk(iff, ID_FTXT, ID_FORM, IFFSIZE_UNKNOWN) && !PushChunk(iff, 0, ID_CHRS, IFFSIZE_UNKNOWN)
+                && WriteChunkBytes(iff, (APTR)text, len) == len && !PopChunk(iff) && !PopChunk(iff)) rc = 0;
+            CloseIFF(iff);
+        }
+        CloseClipboard((struct ClipboardHandle *)iff->iff_Stream);
+    }
+    FreeIFF(iff);
+    return rc;
+}
+
+/* The first CHRS chunk on clipboard unit 0 (AllocVec'd copy in *out), its length, or -1. */
+static long clip_read(char **out)
+{
+    struct IFFHandle *iff = AllocIFF();
+    long got = -1;
+    *out = NULL;
+    if (!iff) return -1;
+    if ((iff->iff_Stream = (IPTR)OpenClipboard(0))) {
+        InitIFFasClip(iff);
+        if (!OpenIFF(iff, IFFF_READ)) {
+            if (!StopChunk(iff, ID_FTXT, ID_CHRS) && !ParseIFF(iff, IFFPARSE_SCAN)) {
+                struct ContextNode *cn = CurrentChunk(iff);
+                long size = cn ? cn->cn_Size : 0;
+                *out = AllocVec(size + 1, MEMF_ANY);
+                if (*out) {
+                    got = ReadChunkBytes(iff, *out, size);
+                    (*out)[got > 0 ? got : 0] = 0;
+                }
+            }
+            CloseIFF(iff);
+        }
+        CloseClipboard((struct ClipboardHandle *)iff->iff_Stream);
+    }
+    FreeIFF(iff);
+    return got;
+}
+
+/* The transcript (Markdown) or the last reply of the selected session to the clipboard;
+ * "N bytes, read back M" in res. 0, or -1. */
+static int copy_text(int reply, char *res, size_t n)
+{
+    const char *sel = oc_app_selected(G.oc);
+    json_t *m = *sel ? oc_store_messages(store(), sel) : NULL;
+    oc_buf b = { 0 };
+    if (reply) oc_view_last_reply(m, &b);
+    else oc_view_transcript(m, G.flags, &b);
+    if (!b.p || !b.len) { oc_buf_free(&b); snprintf(res, n, "nothing to copy"); return -1; }
+    char *l = cs_to_local(b.p, (long)b.len);
+    oc_buf_free(&b);
+    if (!l) return -1;
+    long len = (long)strlen(l);
+    int rc = clip_write(l, len);
+    char *back = NULL;
+    long got = rc ? -1 : clip_read(&back);
+    snprintf(res, n, "%ld bytes, read back %ld%s", len, got, got == len && back && !memcmp(back, l, len) ? "" : ", differs");
+    if (back) FreeVec(back);
+    free(l);
+    if (!rc) G.copies++;
+    set_text_utf8(G.notice, rc ? "Copy failed." : reply ? "Last reply copied." : "Transcript copied.");
+    return rc;
+}
+
+/* ---------------------------------------------------------------- ARexx port */
+
+static void pump(void);
+
+/* Our commands plus two of the window's own: COPY [REPLY/S] and QUIT. */
+#define N_REXX 9
+static struct Hook rexx_hooks[N_REXX];
+static struct MUI_Command rexx_cmds[N_REXX + 1];
+
+static IPTR rexx_call(int k, Object *app, IPTR *args)
+{
+    const char *name = rexx_cmds[k].mc_Name;
+    /* Zune picks a command by the first word's length, so "P" reaches PROMPT: insist on the
+     * whole name */
+    struct RexxMsg *rm = (struct RexxMsg *)XGET(app, MUIA_Application_RexxMsg);
+    const char *line = rm ? (const char *)rm->rm_Args[0] : "";
+    size_t len = strlen(name);
+    set(app, MUIA_Application_RexxString, (IPTR)NULL);
+    G.rexx_calls++;
+    if (Strnicmp((CONST_STRPTR)line, (CONST_STRPTR)name, len) || (line[len] && line[len] != ' ')) return OC_REXX_UNKNOWN;
+    char res[4096] = "";
+    int rc;
+    if (!G.oc && strcmp(name, "QUIT")) return OC_REXX_ERROR;    /* still in the connect window */
+    if (!strcmp(name, "QUIT")) {
+        DoMethod(app, MUIM_Application_ReturnID, MUIV_Application_ReturnID_Quit);
+        return OC_REXX_OK;
+    } else if (!strcmp(name, "COPY")) {
+        rc = copy_text(args && args[0], res, sizeof res) ? OC_REXX_ERROR : OC_REXX_OK;
+    } else {
+        char *arg = args && args[0] ? cs_to_utf8((const char *)args[0]) : NULL;
+        rc = oc_rexx_run(G.oc, name, arg, res, sizeof res);
+        free(arg);
+        pump();
+    }
+    if (rc == OC_REXX_OK) {
+        char *l = cs_to_local(res, -1);
+        set(app, MUIA_Application_RexxString, (IPTR)(l ? l : ""));
+        free(l);
+    }
+    return rc;
+}
+
+AROS_UFH3(IPTR, rexx_entry,
+          AROS_UFHA(struct Hook *, h, A0),
+          AROS_UFHA(Object *, app, A2),
+          AROS_UFHA(IPTR *, args, A1))
+{
+    AROS_USERFUNC_INIT
+    return rexx_call((int)(IPTR)h->h_Data, app, args);
+    AROS_USERFUNC_EXIT
+}
+
+static struct MUI_Command *rexx_commands(void)
+{
+    int k = 0;
+    for (; oc_rexx_cmds[k].name && k < N_REXX - 2; k++) {
+        rexx_cmds[k].mc_Name = (char *)oc_rexx_cmds[k].name;
+        rexx_cmds[k].mc_Template = *oc_rexx_cmds[k].template_ ? (char *)oc_rexx_cmds[k].template_ : NULL;
+    }
+    rexx_cmds[k].mc_Name = "COPY";
+    rexx_cmds[k++].mc_Template = "REPLY/S";
+    rexx_cmds[k].mc_Name = "QUIT";
+    rexx_cmds[k++].mc_Template = NULL;
+    for (int i = 0; i < k; i++) {
+        rexx_cmds[i].mc_Parameters = rexx_cmds[i].mc_Template ? 1 : 0;
+        rexx_hooks[i].h_Entry = (HOOKFUNC)rexx_entry;
+        rexx_hooks[i].h_Data = (APTR)(IPTR)i;
+        rexx_cmds[i].mc_Hook = &rexx_hooks[i];
+    }
+    rexx_cmds[k].mc_Name = NULL;
+    return rexx_cmds;
+}
+
+/* ---------------------------------------------------------------- menus */
+
+static Object *menu_item(const char *title, const char *key, ULONG id)
+{
+    return MenuitemObject, MUIA_Menuitem_Title, (IPTR)title, MUIA_Menuitem_Shortcut, (IPTR)key, MUIA_UserData, id, End;
+}
+
+static Object *make_menus(void)
+{
+    return MenustripObject,
+        MUIA_Family_Child, (IPTR)(MenuObject, MUIA_Menu_Title, (IPTR)"Project",
+            MUIA_Family_Child, (IPTR)menu_item("New session", "N", ID_NEW),
+            MUIA_Family_Child, (IPTR)menu_item("Changes...", "D", ID_DIFF),
+            MUIA_Family_Child, (IPTR)menu_item("Files...", "F", ID_FILES),
+            MUIA_Family_Child, (IPTR)menu_item("Status...", "T", ID_STATUS),
+            MUIA_Family_Child, (IPTR)(MenuitemObject, MUIA_Menuitem_Title, (IPTR)NM_BARLABEL, End),
+            MUIA_Family_Child, (IPTR)menu_item("Quit", "Q", MUIV_Application_ReturnID_Quit),
+        End),
+        MUIA_Family_Child, (IPTR)(MenuObject, MUIA_Menu_Title, (IPTR)"Edit",
+            MUIA_Family_Child, (IPTR)menu_item("Copy transcript", "Y", ID_COPYT),
+            MUIA_Family_Child, (IPTR)menu_item("Copy last reply", "L", ID_COPYR),
+        End),
+        MUIA_Family_Child, (IPTR)(MenuObject, MUIA_Menu_Title, (IPTR)"Session",
+            MUIA_Family_Child, (IPTR)menu_item("Abort run", "B", ID_ABORT),
+            MUIA_Family_Child, (IPTR)menu_item("Find file (@)...", "@", ID_FIND),
+        End),
+    End;
+}
+
 static Object *make_main_window(void)
 {
     Object *bnew, *bsend, *babort, *bonce, *balways, *breject, *bdiff, *bfiles, *bstat;
     Object *w = WindowObject,
         MUIA_Window_Title, (IPTR)"OpenCode",
         MUIA_Window_ID, MAKE_ID('O','C','M','N'),
+        MUIA_Window_Menustrip, (IPTR)make_menus(),
         WindowContents, (IPTR)(HGroup,
             Child, (IPTR)(VGroup, MUIA_HorizWeight, 30,
                 Child, (IPTR)(HGroup,
@@ -1368,6 +1554,7 @@ static void act(ULONG id)
         request_diff();
         break;
     case ID_SCLOSE: set(G.swin, MUIA_Window_Open, FALSE); break;
+    case ID_COPYT: case ID_COPYR: { char r[96]; copy_text(id == ID_COPYR, r, sizeof r); break; }
     case ID_TCLICK: toggle_line((long)XGET(G.tr, MUIA_Transcript_Clicked)); break;
     case ID_TOOLS:
         G.flags = XGET(G.tools, MUIA_Selected) ? OC_VIEW_TOOLS_FULL | OC_VIEW_REASONING : 0;
@@ -1416,6 +1603,7 @@ int main(void)
         MUIA_Application_Copyright, (IPTR)"MIT",
         MUIA_Application_Description, (IPTR)"OpenCode client for AROS",
         MUIA_Application_Base, (IPTR)"OPENCODE",
+        MUIA_Application_Commands, (IPTR)rexx_commands(),
     End;
     if (!G.app) { printf("OpenCode: no application object\n"); goto out; }
     G.win = make_main_window();
@@ -1613,12 +1801,12 @@ int main(void)
         }
         printf("%s desktop: %s, %d sessions, %d projects, %d agents, %d models, %d commands, prompt %s, reply %s, "
                "forms %d/%d, files %d, transcript %ld bytes %ld px %ld draws %ld lines, laid %ld in %ld layouts%s, "
-               "%d notices%s%s\n",
+               "%d notices%s%s, rexx %d, copies %d\n",
                ok ? "PASS" : "FAIL", connected ? oc_app_connection(G.oc) : "not connected", G.rows_max,
                G.projects_max, G.agents_max, G.models_max, G.commands_max,
                !prompt ? "not asked" : G.prompt_seen ? "shown" : "missing", G.reply_seen ? "shown" : "none",
                G.forms_answered, G.forms_shown, G.files_found, (long)len, (long)height, (long)draws, (long)lines,
-               (long)laid, (long)measures, tog, G.notices, G.notices ? ": " : "", G.notices ? oc_app_notice(G.oc) : "");
+               (long)laid, (long)measures, tog, G.notices, G.notices ? ": " : "", G.notices ? oc_app_notice(G.oc) : "", G.rexx_calls, G.copies);
         rc = ok ? 0 : 5;
     }
 out:

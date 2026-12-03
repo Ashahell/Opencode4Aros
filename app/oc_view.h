@@ -80,6 +80,9 @@ enum {
 /* Appends the Markdown for a transcript (array of Session.Message.Info, oldest first). */
 void oc_view_transcript(const json_t *messages, unsigned flags, oc_buf *out);
 
+/* The text parts of the assistant messages after the newest user message, one per line. */
+void oc_view_last_reply(const json_t *messages, oc_buf *out);
+
 /* Per-tool cards: a tool whose id is a key of `toggled` shows the other way round from
  * OC_VIEW_TOOLS_FULL (whole output when short, first lines when full). When `anchors` is an
  * array, it gets one [first, end, "tool id"] per tool card: the 0-based lines of the card

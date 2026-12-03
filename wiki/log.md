@@ -129,3 +129,7 @@
 ## [2026-12-03] ingest | Phase 4 Desktop Parity (slice 2: status window)
 - Disposition: Update
 - Raw: raw/port/2026-12-03-phase4-log.md
+
+## [2026-12-03] ingest | Phase 4 Desktop Parity (slice 3: ARexx, menus, clipboard)
+- Disposition: Update
+- Raw: raw/port/2026-12-03-phase4-log.md
