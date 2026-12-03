@@ -120,3 +120,8 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-03-phase3-log.md
 - Updated: AROS core, Zune and libraries
+
+## [2026-12-03] ingest | Phase 4 Desktop Parity (slice 1)
+- Disposition: New
+- Raw: raw/port/2026-12-03-phase4-log.md
+- Updated: Phase 3 Desktop

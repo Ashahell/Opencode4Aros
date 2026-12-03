@@ -27,7 +27,7 @@ OCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c
 GEN_SRC  := ocore/gen/oc_types.c ocore/gen/oc_api.c
 GOLDEN   := tests/ocgen/golden
 
-TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_net $(B)/test_ws $(B)/test_view
+TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_net $(B)/test_ws $(B)/test_view $(B)/test_diff
 FOLDS    := $(UPSTREAM)/packages/cli-rs/parity/fixtures/F.7/folds.json
 NET_SRC  := ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_sse.c ocore/src/oc_ws.c
 CORE_SRC := ocore/src/ocore.c ocore/src/oc_local.c ocore/src/oc_store.c $(NET_SRC) $(GEN_SRC) ocore/src/oc_rt.c
@@ -78,13 +78,16 @@ $(B)/test_core: tests/net/test_core.c $(CORE_SRC) | $(B)
 
 WS_SRC   := ocore/src/oc_ws.c ocore/src/oc_sys.c
 
-APP_SRC  := app/oc_app.c app/oc_view.c app/oc_form.c
+APP_SRC  := app/oc_app.c app/oc_view.c app/oc_form.c app/oc_diff.c
 
 $(B)/test_app: tests/live/test_app.c $(APP_SRC) $(CORE_SRC) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Iapp -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
 
 $(B)/test_view: tests/unit/test_view.c app/oc_view.c app/oc_form.c ocore/src/oc_store.c ocore/src/oc_rt.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iapp -Itests/unit $^ $(HOSTLIBS) -lm -o $@
+
+$(B)/test_diff: tests/unit/test_diff.c app/oc_diff.c | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iapp -Itests/unit $^ $(HOSTLIBS) -o $@
 
 $(B)/test_ws: tests/net/test_ws.c $(WS_SRC) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -lcurl -lpthread -o $@
@@ -107,6 +110,7 @@ test: $(TESTS) $(B)/test_net_tsan $(B)/test_ws_tsan
 	ASAN_OPTIONS=detect_leaks=1 tests/net/run.sh $(B)/test_ws
 	tests/net/run.sh $(B)/test_ws_tsan
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_view
+	ASAN_OPTIONS=detect_leaks=1 $(B)/test_diff
 	$(PY) -m unittest discover -s tests/tools -q
 
 $(B)/oclive: tests/live/oclive.c $(CORE_SRC) | $(B)
@@ -180,7 +184,7 @@ aros:
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -I$$AROS_DEPS/include tests/live/oclive.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/oclive; \
 	mkdir -p $(A)/app; \
 	$$AROS_CC $$AROS_CFLAGS -Wno-pointer-sign $(ACFLAGS) -Iapp -Iapp/aros -I$$AROS_DEPS/include app/aros/opencode.c app/aros/transcript.c \
-	  app/aros/cs.c $(APP_SRC) -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/app/OpenCode; \
+	  app/aros/diffview.c app/aros/cs.c $(APP_SRC) -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/app/OpenCode; \
 	ci/aros-gates.sh $(A)/libocore.a $(A)/tests/* $(A)/app/OpenCode
 	@ls -l $(A)/libocore.a $(A)/tests
 

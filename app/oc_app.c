@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { RQ_CREATE, RQ_PROMPT, RQ_ABORT, RQ_PERMIT, RQ_LIST, RQ_AGENT, RQ_MODEL, RQ_COMMAND, RQ_FORM, RQ_FIND };
+enum { RQ_CREATE, RQ_PROMPT, RQ_ABORT, RQ_PERMIT, RQ_LIST, RQ_AGENT, RQ_MODEL, RQ_COMMAND, RQ_FORM, RQ_FIND, RQ_DIFF, RQ_REVERT, RQ_DIR, RQ_READ };
 
 typedef struct pending {
     oc_app *a;
@@ -32,6 +32,16 @@ struct oc_app {
     uint64_t find_gen;
     json_t *picked;           /* path -> true, for @mentions */
     char location[512];       /* "" : the server's default; else an absolute directory */
+    char search[128];         /* session title filter */
+    json_t *diffs;            /* FileDiff.Info array of the last diff asked for */
+    uint64_t diff_gen;
+    char dir_path[512];       /* last directory listed, and its entries */
+    json_t *entries;
+    uint64_t dir_gen;
+    char file_path[512];      /* last file read */
+    char *file_buf;
+    size_t file_len;
+    uint64_t file_gen;
 };
 
 static void note(oc_app *a, const char *fmt, const char *arg)
@@ -50,6 +60,8 @@ oc_app *oc_app_new(const oc_core_cfg *cfg)
     a->listed = json_object();
     a->found = json_array();
     a->picked = json_object();
+    a->diffs = json_array();
+    a->entries = json_array();
     return a;
 }
 
@@ -60,6 +72,9 @@ void oc_app_free(oc_app *a)
     json_decref(a->listed);
     json_decref(a->found);
     json_decref(a->picked);
+    json_decref(a->diffs);
+    json_decref(a->entries);
+    free(a->file_buf);
     free(a);
 }
 
@@ -169,11 +184,32 @@ static void done(void *ctx, const oc_net_reply *r)
     int ok = r->err == OC_NET_OK && r->status >= 200 && r->status < 300;
     char why[200];
     static const char *const what[] = { "new session", "prompt", "abort", "permission", "session list",
-                                        "agent", "model", "command", "form", "file search" };
+                                        "agent", "model", "command", "form", "file search", "diff", "revert", "folder", "file" };
     if (!ok) {
         char m[240];
         snprintf(m, sizeof m, "%s failed: %s", what[p->kind], reply_error(r, why, sizeof why));
         note(a, "%s", m);
+    } else if (p->kind == RQ_DIFF || p->kind == RQ_DIR) {
+        int diff = p->kind == RQ_DIFF;
+        if (p->gen == (diff ? a->diff_gen : a->dir_gen)) {
+            json_t *j = json_loadb(r->body, r->len, 0, NULL);
+            json_t *d = json_object_get(j, "data");
+            json_t **slot = diff ? &a->diffs : &a->entries;
+            json_decref(*slot);
+            *slot = json_is_array(d) ? json_incref(d) : json_array();
+            json_decref(j);
+            a->extra |= diff ? OC_APP_DIFF : OC_APP_DIR;
+        }
+    } else if (p->kind == RQ_READ) {
+        if (p->gen == a->file_gen) {
+            free(a->file_buf);
+            a->file_buf = malloc(r->len + 1);
+            a->file_len = a->file_buf ? r->len : 0;
+            if (a->file_buf) { memcpy(a->file_buf, r->body, r->len); a->file_buf[r->len] = 0; }
+            a->extra |= OC_APP_FILE;
+        }
+    } else if (p->kind == RQ_REVERT) {
+        a->extra |= OC_APP_ROWS | OC_APP_TRANSCRIPT;
     } else if (p->kind == RQ_FIND) {
         if (p->gen == a->find_gen) {
             json_t *j = json_loadb(r->body, r->len, 0, NULL);
@@ -229,6 +265,9 @@ static int enqueue(oc_app *a, int kind, const char *method, const char *path, js
     if (text && !(p->text = strdup(text))) { free(p); return -1; }
     if (kind == RQ_LIST) p->gen = a->list_gen;
     if (kind == RQ_FIND) p->gen = a->find_gen;
+    if (kind == RQ_DIFF) p->gen = a->diff_gen;
+    if (kind == RQ_DIR) p->gen = a->dir_gen;
+    if (kind == RQ_READ) p->gen = a->file_gen;
     if (!oc_send(a->core, method, path, body, done, p)) { free(p->text); free(p); return -1; }
     a->busy++;
     a->extra |= OC_APP_STATUS;
@@ -373,6 +412,7 @@ void oc_app_relist(oc_app *a)
     /* an exact directory is enough; outside git a sub-directory may be its own project */
     if (*a->location) oc_buf_query(&q, &first, "directory", a->location);
     else if (*a->project) oc_buf_query(&q, &first, "project", a->project);
+    if (*a->search) oc_buf_query(&q, &first, "search", a->search);
     a->list_gen++;
     enqueue(a, RQ_LIST, "GET", q.p, NULL, NULL, NULL);
     oc_buf_free(&q);
@@ -409,6 +449,147 @@ const char *oc_app_work_directory(oc_app *a)
     if (d && *d) return d;
     if (*a->location) return a->location;
     return oc_core_directory(a->core);
+}
+
+void oc_app_set_search(oc_app *a, const char *text)
+{
+    const char *t = text ? text : "";
+    if (!strcmp(t, a->search)) return;
+    snprintf(a->search, sizeof a->search, "%s", t);
+    json_object_clear(a->listed);
+    a->extra |= OC_APP_ROWS;
+    oc_app_relist(a);
+}
+const char *oc_app_search(oc_app *a) { return a->search; }
+
+/* ---------------------------------------------------------------- diffs and revert */
+
+const char *oc_app_last_turn(oc_app *a)
+{
+    json_t *m = *a->selected ? oc_store_messages(oc_core_store(a->core), a->selected) : NULL;
+    for (size_t i = json_array_size(m); i-- > 0;) {
+        json_t *x = json_array_get(m, i);
+        const char *t = json_string_value(json_object_get(x, "type"));
+        if (t && !strcmp(t, "user")) return json_string_value(json_object_get(x, "id"));
+    }
+    return NULL;
+}
+
+int oc_app_diff_turn(oc_app *a, const char *from)
+{
+    if (!*a->selected) return -1;
+    char path[256];
+    session_path(path, sizeof path, a->selected, "/diff");
+    oc_buf q = { 0 };
+    int first = 1;
+    oc_buf_put(&q, path);
+    if (from && *from) oc_buf_query(&q, &first, "from", from);
+    oc_buf_query(&q, &first, "context", "3");
+    a->diff_gen++;
+    int rc = enqueue(a, RQ_DIFF, "GET", q.p, NULL, a->selected, NULL);
+    oc_buf_free(&q);
+    return rc;
+}
+
+int oc_app_diff_working(oc_app *a)
+{
+    const char *dir = oc_app_work_directory(a);
+    if (!dir) return -1;
+    oc_buf q = { 0 };
+    int first = 1;
+    oc_buf_put(&q, "/api/vcs/diff");
+    oc_buf_query(&q, &first, "location[directory]", dir);
+    oc_buf_query(&q, &first, "mode", "working");
+    oc_buf_query(&q, &first, "context", "3");
+    a->diff_gen++;
+    int rc = enqueue(a, RQ_DIFF, "GET", q.p, NULL, NULL, NULL);
+    oc_buf_free(&q);
+    return rc;
+}
+
+const json_t *oc_app_diffs(oc_app *a) { return a->diffs; }
+
+const char *oc_app_reverted(oc_app *a)
+{
+    json_t *s = *a->selected ? oc_store_session(oc_core_store(a->core), a->selected) : NULL;
+    const char *m = json_string_value(json_object_get(json_object_get(s, "revert"), "messageID"));
+    return m ? m : "";
+}
+
+int oc_app_revert(oc_app *a, const char *message)
+{
+    if (!*a->selected || !message || !*message) return -1;
+    char path[256];
+    session_path(path, sizeof path, a->selected, "/revert/stage");
+    json_t *b = json_pack("{s:s,s:b}", "messageID", message, "files", 1);
+    int rc = enqueue(a, RQ_REVERT, "POST", path, b, a->selected, NULL);
+    json_decref(b);
+    return rc;
+}
+
+int oc_app_unrevert(oc_app *a)
+{
+    if (!*a->selected) return -1;
+    char path[256];
+    session_path(path, sizeof path, a->selected, "/revert");
+    return enqueue(a, RQ_REVERT, "DELETE", path, NULL, a->selected, NULL);
+}
+
+int oc_app_revert_commit(oc_app *a)
+{
+    if (!*a->selected) return -1;
+    char path[256];
+    session_path(path, sizeof path, a->selected, "/revert/commit");
+    return enqueue(a, RQ_REVERT, "POST", path, NULL, a->selected, NULL);
+}
+
+/* ---------------------------------------------------------------- files */
+
+int oc_app_list_dir(oc_app *a, const char *path)
+{
+    const char *dir = oc_app_work_directory(a);
+    if (!dir) return -1;
+    snprintf(a->dir_path, sizeof a->dir_path, "%s", path ? path : "");
+    oc_buf q = { 0 };
+    int first = 1;
+    oc_buf_put(&q, "/api/fs/list");
+    oc_buf_query(&q, &first, "location[directory]", dir);
+    if (*a->dir_path) oc_buf_query(&q, &first, "path", a->dir_path);
+    a->dir_gen++;
+    int rc = enqueue(a, RQ_DIR, "GET", q.p, NULL, NULL, NULL);
+    oc_buf_free(&q);
+    return rc;
+}
+
+const char   *oc_app_dir_path(oc_app *a) { return a->dir_path; }
+const json_t *oc_app_entries(oc_app *a) { return a->entries; }
+
+int oc_app_read_file(oc_app *a, const char *path)
+{
+    const char *dir = oc_app_work_directory(a);
+    if (!dir || !path || !*path) return -1;
+    snprintf(a->file_path, sizeof a->file_path, "%s", path);
+    oc_buf q = { 0 };
+    int first = 1;
+    oc_buf_put(&q, "/api/fs/read/");
+    oc_buf u = { 0 };
+    file_url(&u, "", path);                 /* "file:///path": reuse its escaping */
+    const char *rel = u.p + strlen("file://");
+    while (*rel == '/') rel++;
+    oc_buf_put(&q, rel);
+    oc_buf_free(&u);
+    oc_buf_query(&q, &first, "location[directory]", dir);
+    a->file_gen++;
+    int rc = enqueue(a, RQ_READ, "GET", q.p, NULL, NULL, NULL);
+    oc_buf_free(&q);
+    return rc;
+}
+
+const char *oc_app_file(oc_app *a, const char **path, size_t *len)
+{
+    if (path) *path = a->file_path;
+    if (len) *len = a->file_len;
+    return a->file_buf;
 }
 
 int oc_app_set_agent(oc_app *a, const char *agent)

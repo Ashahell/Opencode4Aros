@@ -113,6 +113,21 @@ static int user_has_file(void)
     return ok;
 }
 
+static int dir_in(void) { return (seen & OC_APP_DIR) != 0; }
+static int file_in(void) { return (seen & OC_APP_FILE) != 0; }
+static int diff_in(void) { return (seen & OC_APP_DIFF) != 0; }
+static int reverted(void) { return *oc_app_reverted(A) != 0; }
+static int not_reverted(void) { return *oc_app_reverted(A) == 0; }
+static int all_listed_match(const char *word)
+{
+    const char *id;
+    json_t *v;
+    json_object_foreach((json_t *)oc_app_listed(A), id, v) {
+        const char *t = json_string_value(json_object_get(v, "title"));
+        if (!t || !strstr(t, word)) return 0;
+    }
+    return 1;
+}
 static int sub_known(void)
 {
     json_t *si = oc_store_session(oc_core_store(oc_app_core(A)), oc_app_selected(A));
@@ -262,6 +277,47 @@ int main(int argc, char **argv)
     CHECK(until(has_prompt_text, 15000) && user_has_file(), "the user message carries the file");
 
     oc_app_abort(A);
+    until(idle, 10000);
+
+    /* files: the folder lists notes.txt, reading it gives its bytes */
+    seen = 0;
+    CHECK(oc_app_list_dir(A, NULL) == 0 && until(dir_in, 10000), "folder listed");
+    int has_notes = 0;
+    size_t ei;
+    json_t *en;
+    json_array_foreach(oc_app_entries(A), ei, en)
+        if (!strcmp(json_string_value(json_object_get(en, "path")) ?: "", "notes.txt") &&
+            !strcmp(json_string_value(json_object_get(en, "type")) ?: "", "file")) has_notes = 1;
+    CHECK(has_notes, "notes.txt among %zu entries", json_array_size(oc_app_entries(A)));
+    seen = 0;
+    CHECK(oc_app_read_file(A, "notes.txt") == 0 && until(file_in, 10000), "file read");
+    const char *rpath = NULL;
+    size_t flen = 0;
+    const char *rbytes = oc_app_file(A, &rpath, &flen);
+    CHECK(rbytes && flen == 18 && !strcmp(rbytes, "remember the milk\n") && !strcmp(rpath, "notes.txt"), "file bytes (%zu)", flen);
+    seen = 0;
+    CHECK(oc_app_read_file(A, "no such.txt") == 0 && until(noticed, 10000), "missing file gives a notice");
+
+    /* diff of the last turn: nothing changed, so no files; a revert stages and clears */
+    const char *turn = oc_app_last_turn(A);
+    CHECK(turn != NULL, "last turn found");
+    seen = 0;
+    CHECK(oc_app_diff_turn(A, NULL) == 0 && until(diff_in, 10000) && json_is_array(oc_app_diffs(A)), "turn diff answered (%zu files)",
+          json_array_size(oc_app_diffs(A)));
+    if (turn) {
+        char tid[96];
+        snprintf(tid, sizeof tid, "%s", turn);
+        CHECK(oc_app_revert(A, tid) == 0 && until(reverted, 10000) && !strcmp(oc_app_reverted(A), tid), "revert staged at %s", tid);
+        CHECK(oc_app_unrevert(A) == 0 && until(not_reverted, 10000), "revert cleared");
+    }
+
+    /* search: only titles that match */
+    oc_app_set_search(A, "desk");
+    CHECK(until(idle, 10000) && json_object_get(oc_app_listed(A), first) && all_listed_match("desk"), "search keeps \"desk test\" (%zu)",
+          json_object_size(oc_app_listed(A)));
+    oc_app_set_search(A, "zzz-no-such-title");
+    CHECK(until(idle, 10000) && json_object_size(oc_app_listed(A)) == 0, "search with no match lists nothing");
+    oc_app_set_search(A, NULL);
     until(idle, 10000);
 
     /* project filter: the session's project keeps it, a made-up one drops it */

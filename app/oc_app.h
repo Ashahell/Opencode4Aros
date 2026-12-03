@@ -25,6 +25,9 @@ enum oc_app_what {
     OC_APP_CATALOG    = 1 << 6,   /* agents, models, commands or projects */
     OC_APP_FORMS      = 1 << 7,   /* the selected session's forms */
     OC_APP_FOUND      = 1 << 8,   /* new file search results */
+    OC_APP_DIFF       = 1 << 9,   /* a new diff */
+    OC_APP_DIR        = 1 << 10,  /* a new directory listing */
+    OC_APP_FILE       = 1 << 11,  /* a file's content arrived */
 };
 
 oc_app     *oc_app_new(const oc_core_cfg *cfg);
@@ -51,6 +54,35 @@ const char *oc_app_location(oc_app *a);                       /* "" for none */
 /* Where files are searched and attached: the selected session's directory, else the chosen
  * location, else the server's default. NULL before connecting. */
 const char *oc_app_work_directory(oc_app *a);
+
+/* Only sessions whose title contains the text (NULL or "": all). */
+void        oc_app_set_search(oc_app *a, const char *text);
+const char *oc_app_search(oc_app *a);
+
+/* Diffs arrive with OC_APP_DIFF as an array of FileDiff.Info {file, patch, additions,
+ * deletions, status}; a newer request replaces an older one.
+ *   turn:    the selected session's turn starting at user message `from` (NULL: the last)
+ *   working: the git working copy of the work directory against HEAD */
+int           oc_app_diff_turn(oc_app *a, const char *from);
+int           oc_app_diff_working(oc_app *a);
+const json_t *oc_app_diffs(oc_app *a);
+/* The selected session's newest user message id, NULL when none. */
+const char   *oc_app_last_turn(oc_app *a);
+/* Revert: stage the session back to before user message `message`, files included; undo
+ * the staged revert; or make it final. oc_app_reverted() names the staged message ("": none). */
+int           oc_app_revert(oc_app *a, const char *message);
+int           oc_app_unrevert(oc_app *a);
+int           oc_app_revert_commit(oc_app *a);
+const char   *oc_app_reverted(oc_app *a);
+
+/* Files of the work directory. A listing ([FileSystem.Entry]) arrives with OC_APP_DIR, a
+ * file's bytes with OC_APP_FILE. Paths are relative to the work directory (or absolute). */
+int           oc_app_list_dir(oc_app *a, const char *path);   /* NULL or "": the top */
+const char   *oc_app_dir_path(oc_app *a);
+const json_t *oc_app_entries(oc_app *a);
+int           oc_app_read_file(oc_app *a, const char *path);
+/* The last file read: its bytes (NUL-terminated copy, may hold NULs), path and length. */
+const char   *oc_app_file(oc_app *a, const char **path, size_t *len);
 
 /* Agent and model ("providerID/modelID") for the selected session, or for the next new
  * session when none is selected. */

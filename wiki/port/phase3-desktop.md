@@ -93,5 +93,6 @@ Nothing from the feature list. Phase 4 starts with the diff viewer and file brow
 ## See Also
 
 - [Phase 2 Core](phase2-core.md)
+- [Phase 4 Desktop Parity](phase4-parity.md)
 - [Gate G2 Report](gate-g2-report.md)
 - [All-C Client Design](c-client-design.md)

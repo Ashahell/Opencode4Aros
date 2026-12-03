@@ -128,6 +128,7 @@ Build rules for every C object (revised after Phase 0): clang 20 via `ci/x86_64-
 - ARexx port: `PROMPT`, `NEWSESSION`, `ABORT`, `GETSTATUS`, `OPEN`.
 - Locale catalogs (`.cd/.ct`), keyboard shortcuts, Zune prefs theming.
 - `parity/deviations/*.md` in upstream cli-rs format.
+- Progress (2026-12-03): slice 1 (changes viewer unified/side by side with revert, file browser, session title search) passes on QEMU and the Dell; on the Dell a model edit was diffed and reverted on disk. The protocol has no text-search route yet. See `wiki/port/phase4-parity.md`.
 
 ### Phase 5 — Machine worker (≈6 weeks, parallel with 3–4)
 - Identity: Ed25519 key in `ENVARC:OpenCode/machine.key`; join secret from host UI; name `^[a-z][a-z0-9-]{1,62}$`.
