@@ -53,6 +53,16 @@ enum {
 
 /* Appends the Markdown for a transcript (array of Session.Message.Info, oldest first). */
 void oc_view_transcript(const json_t *messages, unsigned flags, oc_buf *out);
+
+/* Per-tool cards: a tool whose id is a key of `toggled` shows the other way round from
+ * OC_VIEW_TOOLS_FULL (whole output when short, first lines when full). When `anchors` is an
+ * array, it gets one [first, end, "tool id"] per tool card: the 0-based lines of the card
+ * (bullet up to, not including, end), counted in what this call appends, for click-to-toggle.
+ * Either may be NULL. */
+void oc_view_transcript_tools(const json_t *messages, unsigned flags, const json_t *toggled,
+                              json_t *anchors, oc_buf *out);
+/* The tool id whose card is on `line`, or its output block; NULL when none. */
+const char *oc_view_anchor_at(const json_t *anchors, long line);
 /* Prompts waiting in the session inbox (array of Session.Inbox entries): a "Queued" block. */
 void oc_view_pending(const json_t *pending, oc_buf *out);
 /* One assistant tool call as a bullet plus an output block. */

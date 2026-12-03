@@ -32,13 +32,47 @@ struct Data {
     BOOL follow;                             /* keep the tail in view */
     LONG draws;
     struct MUI_EventHandlerNode ehn;
+    /* line cache: per source line its byte offset, top y (from 0) and whether it is inside
+     * a ``` block. Lines before `keep` are still right after a Set; layout restarts there. */
+    LONG *lo, *ly; UBYTE *lc; LONG nl, cap, keep;
+    BOOL dirty;
+    LONG laid, measures;                     /* lines laid out by measure(), measure() runs */
+    LONG clicked;                            /* line of the last click */
 };
 
 struct ctx {
     struct RastPort *rp; struct Data *d; Object *obj;
     LONG x0, w, y, top, bottom, x, lineh;
-    BOOL paint;
+    BOOL paint, record;
 };
+
+static BOOL grow(struct Data *d, LONG n)
+{
+    if (n <= d->cap) return TRUE;
+    LONG cap = d->cap ? d->cap * 2 : 256;
+    while (cap < n) cap *= 2;
+    LONG *lo = realloc(d->lo, cap * sizeof *lo);
+    if (lo) d->lo = lo;
+    LONG *ly = realloc(d->ly, cap * sizeof *ly);
+    if (ly) d->ly = ly;
+    UBYTE *lc = realloc(d->lc, cap);
+    if (lc) d->lc = lc;
+    if (!lo || !ly || !lc) return FALSE;
+    d->cap = cap;
+    return TRUE;
+}
+
+/* The last cached line whose top is at or above y (content coordinates). */
+static LONG line_at(struct Data *d, LONG y)
+{
+    LONG lo = 0, hi = d->nl - 1;
+    if (hi < 0) return 0;
+    while (lo < hi) {
+        LONG mid = (lo + hi + 1) / 2;
+        if (d->ly[mid] <= y) lo = mid; else hi = mid - 1;
+    }
+    return lo;
+}
 
 static struct TextFont *font_for(struct Data *d, int style, int block)
 {
@@ -93,12 +127,21 @@ static void flow(struct ctx *c, const char *s, LONG n, int block)
     }
 }
 
-static LONG layout(struct ctx *c)
+/* Lays out from cached line `start` (0: the top). With c->record, fills the cache on the way. */
+static LONG layout(struct ctx *c, LONG start)
 {
     struct Data *d = c->d;
-    BOOL incode = FALSE;
-    LONG p = 0;
+    LONG base = c->y;
+    if (start >= d->nl) start = 0;
+    BOOL incode = start ? d->lc[start] : FALSE;
+    LONG p = start ? d->lo[start] : 0, idx = start;
+    if (start) c->y += d->ly[start];
     while (p < d->len) {
+        if (c->record) {
+            if (grow(d, idx + 1)) { d->lo[idx] = p; d->ly[idx] = c->y - base; d->lc[idx] = incode; }
+            else c->record = FALSE;
+        }
+        idx++;
         LONG e = p;
         while (e < d->len && d->buf[e] != '\n') e++;
         const char *ln = d->buf + p; LONG n = e - p;
@@ -146,6 +189,8 @@ static LONG layout(struct ctx *c)
         c->y += c->lineh; c->x0 = saved_x0; c->w = saved_w; c->x = c->x0;
         if (block == B_H1 || block == B_H2) c->y += 3;
     }
+    if (c->record) { d->laid += idx - start; d->nl = idx; }
+    else if (!c->paint) d->nl = 0;               /* cache could not grow: do not trust it */
     return c->y;
 }
 
@@ -157,10 +202,14 @@ static struct TextFont *open_font(const char *name, UWORD size)
 
 static void measure(struct Data *d, Object *obj)
 {
-    struct ctx c = { _rp(obj), d, obj, 0, _mwidth(obj) - 8, 0, 0, 0, 0, 0, FALSE };
+    struct ctx c = { _rp(obj), d, obj, 0, _mwidth(obj) - 8, 0, 0, 0, 0, 0, FALSE, TRUE };
     struct TextFont *old = _rp(obj)->Font;
-    d->total = layout(&c) + 4;
+    LONG start = d->width == _mwidth(obj) ? d->keep : 0;
+    d->total = layout(&c, start) + 4;
     d->width = _mwidth(obj);
+    d->keep = d->nl;
+    d->dirty = FALSE;
+    d->measures++;
     SetFont(_rp(obj), old);
 }
 
@@ -187,19 +236,30 @@ static IPTR mDraw(struct IClass *cl, Object *obj, struct MUIP_Draw *msg)
     DoSuperMethodA(cl, obj, (Msg)msg);
     if (!(msg->flags & (MADF_DRAWOBJECT | MADF_DRAWUPDATE))) return 0;
     struct RastPort *rp = _rp(obj);
-    if (d->width != _mwidth(obj)) measure(d, obj);
+    if (d->dirty || d->width != _mwidth(obj)) measure(d, obj);
     clamp(d, obj);
     APTR clip = MUI_AddClipping(muiRenderInfo(obj), _mleft(obj), _mtop(obj), _mwidth(obj), _mheight(obj));
     SetAPen(rp, _pens(obj)[MPEN_SHINE]);
     RectFill(rp, _mleft(obj), _mtop(obj), _mright(obj), _mbottom(obj));
     struct ctx p = { rp, d, obj, _mleft(obj) + 4, _mwidth(obj) - 8, _mtop(obj) + 2 - d->first,
-                     _mtop(obj), _mbottom(obj) + 1, 0, 0, TRUE };
+                     _mtop(obj), _mbottom(obj) + 1, 0, 0, TRUE, FALSE };
     p.x = p.x0;
-    layout(&p);
+    layout(&p, line_at(d, d->first));
     MUI_RemoveClipping(muiRenderInfo(obj), clip);
     update_prop(d, obj);
     d->draws++;
     return 0;
+}
+
+/* The last cached line starting at or before byte `off`. */
+static LONG line_at_offset(struct Data *d, LONG off)
+{
+    LONG lo = 0, hi = d->nl - 1;
+    while (lo < hi) {
+        LONG mid = (lo + hi + 1) / 2;
+        if (d->lo[mid] <= off) lo = mid; else hi = mid - 1;
+    }
+    return lo;
 }
 
 static IPTR mSet(struct IClass *cl, Object *obj, struct MUIP_Transcript_Set *msg)
@@ -207,9 +267,15 @@ static IPTR mSet(struct IClass *cl, Object *obj, struct MUIP_Transcript_Set *msg
     struct Data *d = INST_DATA(cl, obj);
     char *t = cs_to_local(msg->text ? (const char *)msg->text : "", msg->text ? msg->len : 0);
     if (!t) return FALSE;
+    LONG len = (LONG)strlen(t), same = 0;
+    while (d->buf && same < d->len && same < len && d->buf[same] == t[same]) same++;
+    if (d->buf && same == len && len == d->len) { free(t); return TRUE; }   /* nothing new */
     free(d->buf);
-    d->buf = t; d->len = (LONG)strlen(t);
-    d->width = -1;                       /* measure again on the next draw */
+    d->buf = t; d->len = len;
+    /* lines that start at or before the first change are laid out again from there */
+    LONG k = d->nl ? line_at_offset(d, same) : 0;
+    if (k < d->keep) d->keep = k;
+    d->dirty = TRUE;
     MUI_Redraw(obj, MADF_DRAWOBJECT);
     return TRUE;
 }
@@ -227,11 +293,18 @@ static IPTR mScrollTo(struct IClass *cl, Object *obj, struct MUIP_Transcript_Scr
 static IPTR mHandleEvent(struct IClass *cl, Object *obj, struct MUIP_HandleEvent *msg)
 {
     struct Data *d = INST_DATA(cl, obj);
-    if (!msg->imsg || msg->imsg->Class != IDCMP_RAWKEY) return 0;
-    UWORD code = msg->imsg->Code;
-    if (code != NM_WHEEL_UP && code != NM_WHEEL_DOWN) return 0;
+    if (!msg->imsg) return 0;
     WORD mx = msg->imsg->MouseX, my = msg->imsg->MouseY;
     if (mx < _mleft(obj) || mx > _mright(obj) || my < _mtop(obj) || my > _mbottom(obj)) return 0;
+    UWORD code = msg->imsg->Code;
+    if (msg->imsg->Class == IDCMP_MOUSEBUTTONS) {
+        if (code != SELECTDOWN || !d->nl) return 0;
+        d->clicked = line_at(d, my - _mtop(obj) - 2 + d->first);
+        SetAttrs(obj, MUIA_Transcript_Clicked, d->clicked, TAG_DONE);
+        return MUI_EventHandlerRC_Eat;
+    }
+    if (msg->imsg->Class != IDCMP_RAWKEY) return 0;
+    if (code != NM_WHEEL_UP && code != NM_WHEEL_DOWN) return 0;
     LONG step = d->body ? d->body->tf_YSize * 3 : 40;
     DoMethod(obj, MUIM_Transcript_ScrollTo, d->first + (code == NM_WHEEL_UP ? -step : step));
     return MUI_EventHandlerRC_Eat;
@@ -248,12 +321,22 @@ BOOPSI_DISPATCHER(IPTR, Transcript_Dispatcher, cl, obj, msg)
         memset(d, 0, sizeof *d);
         d->follow = TRUE;
         d->width = -1;
+        d->clicked = -1;
         return (IPTR)o;
     }
     case OM_DISPOSE:
         d = INST_DATA(cl, obj);
         free(d->buf);
+        free(d->lo); free(d->ly); free(d->lc);
         break;
+    case OM_GET: {
+        struct opGet *g = (struct opGet *)msg;
+        if (g->opg_AttrID == MUIA_Transcript_Clicked) {
+            *g->opg_Storage = (IPTR)((struct Data *)INST_DATA(cl, obj))->clicked;
+            return TRUE;
+        }
+        break;
+    }
     case MUIM_Setup:
         if (!DoSuperMethodA(cl, obj, msg)) return FALSE;
         d = INST_DATA(cl, obj);
@@ -264,7 +347,7 @@ BOOPSI_DISPATCHER(IPTR, Transcript_Dispatcher, cl, obj, msg)
         if (!d->body) d->body = _font(obj);
         if (!d->bold) d->bold = d->body;
         if (!d->mono) d->mono = d->body;
-        d->ehn.ehn_Object = obj; d->ehn.ehn_Class = cl; d->ehn.ehn_Events = IDCMP_RAWKEY;
+        d->ehn.ehn_Object = obj; d->ehn.ehn_Class = cl; d->ehn.ehn_Events = IDCMP_RAWKEY | IDCMP_MOUSEBUTTONS;
         d->ehn.ehn_Priority = 0; d->ehn.ehn_Flags = 0;
         DoMethod(_win(obj), MUIM_Window_AddEventHandler, (IPTR)&d->ehn);
         d->width = -1;
@@ -299,8 +382,19 @@ BOOPSI_DISPATCHER(IPTR, Transcript_Dispatcher, cl, obj, msg)
         if (m->draws) *m->draws = d->draws;
         if (m->len) *m->len = d->len;
         if (m->height) *m->height = d->total;
+        if (m->laid) *m->laid = d->laid;
+        if (m->measures) *m->measures = d->measures;
+        if (m->lines) *m->lines = d->nl;
         return 0;
     }
+    case MUIM_Transcript_LineY: {
+        LONG line = ((struct MUIP_Transcript_Line *)msg)->value;
+        d = INST_DATA(cl, obj);
+        return line >= 0 && line < d->nl ? (IPTR)d->ly[line] : (IPTR)-1;
+    }
+    case MUIM_Transcript_LineAt:
+        d = INST_DATA(cl, obj);
+        return (IPTR)line_at(d, ((struct MUIP_Transcript_Line *)msg)->value);
     }
     return DoSuperMethodA(cl, obj, msg);
 }

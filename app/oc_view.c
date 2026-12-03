@@ -294,6 +294,28 @@ void oc_view_tool(const json_t *tool, unsigned flags, oc_buf *out)
     oc_buf_free(&text);
 }
 
+/* Click-to-toggle state for one transcript build; lines are counted as out grows. */
+static const json_t *g_toggled;
+static json_t *g_anchors;
+static size_t g_seen;
+static long g_lines;
+
+static long lines_in(const oc_buf *b)
+{
+    for (; g_seen < b->len; g_seen++) g_lines += b->p[g_seen] == '\n';
+    return g_lines;
+}
+
+static void tool_card(const json_t *tool, unsigned flags, oc_buf *out)
+{
+    const char *id = jstr(tool, "id");
+    if (*id && g_toggled && json_object_get(g_toggled, id)) flags ^= OC_VIEW_TOOLS_FULL;
+    long first = json_is_array(g_anchors) ? lines_in(out) : 0;
+    oc_view_tool(tool, flags, out);
+    if (*id && json_is_array(g_anchors))
+        json_array_append_new(g_anchors, json_pack("[I,I,s]", (json_int_t)first, (json_int_t)lines_in(out), id));
+}
+
 static void assistant(const json_t *m, unsigned flags, oc_buf *out)
 {
     size_t i;
@@ -301,7 +323,7 @@ static void assistant(const json_t *m, unsigned flags, oc_buf *out)
     json_array_foreach(json_object_get(m, "content"), i, c) {
         const char *type = jstr(c, "type");
         if (!strcmp(type, "text")) put_text(out, jstr(c, "text"));
-        else if (!strcmp(type, "tool")) oc_view_tool(c, flags, out);
+        else if (!strcmp(type, "tool")) tool_card(c, flags, out);
         else if (!strcmp(type, "reasoning")) {
             const char *t = jstr(c, "text");
             if (!*t) continue;
@@ -336,6 +358,30 @@ static void shell(const json_t *m, oc_buf *out)
     oc_buf_put(out, "## Shell\n\n");
     put_block(out, b.p, OC_VIEW_TOOL_LINES * 2);
     oc_buf_free(&b);
+}
+
+void oc_view_transcript_tools(const json_t *messages, unsigned flags, const json_t *toggled,
+                              json_t *anchors, oc_buf *out)
+{
+    g_toggled = toggled;
+    g_anchors = anchors;
+    g_seen = 0;
+    g_lines = 0;
+    lines_in(out);
+    g_lines = 0;
+    oc_view_transcript(messages, flags, out);
+    g_toggled = NULL;
+    g_anchors = NULL;
+}
+
+const char *oc_view_anchor_at(const json_t *anchors, long line)
+{
+    size_t i;
+    json_t *a;
+    json_array_foreach(anchors, i, a)
+        if (json_integer_value(json_array_get(a, 0)) <= line && line < json_integer_value(json_array_get(a, 1)))
+            return json_string_value(json_array_get(a, 2));
+    return NULL;
 }
 
 void oc_view_transcript(const json_t *messages, unsigned flags, oc_buf *out)

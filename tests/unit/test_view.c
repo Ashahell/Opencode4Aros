@@ -256,6 +256,37 @@ static void transcript(void)
     CHECK(f.p && strstr(f.p, "- **thinking**\n\nlook at make\nthen fix\n\n"), "reasoning expanded");
     oc_buf_free(&f);
 
+    /* per-tool toggles and the line anchors used for clicks */
+    json_t *tog = J("{\"t1\":true}"), *anc = json_array();
+    oc_buf g = { 0 };
+    oc_buf_put(&g, "pre\n");                       /* lines are counted from what the call adds */
+    oc_view_transcript_tools(m, 0, tog, anc, &g);
+    CHECK(g.p && strstr(g.p, "9\n10\n```\n") && !strstr(g.p, "(2 more lines)"), "toggled card shows whole output");
+    CHECK(json_array_size(anc) == 4, "one anchor per tool card (%zu)", json_array_size(anc));
+    long first = (long)json_integer_value(json_array_get(json_array_get(anc, 0), 0));
+    long end = (long)json_integer_value(json_array_get(json_array_get(anc, 0), 1));
+    const char *body = g.p + 4;
+    long ln = 0;
+    const char *at = body;
+    while (ln < first && (at = strchr(at, '\n'))) { at++; ln++; }
+    CHECK(at && !strncmp(at, "- **completed** `read Makefile`", 31), "anchor line is the card bullet");
+    CHECK(end - first == 15, "card spans bullet, blank, fence, 10 lines, fence, blank (%ld)", end - first);
+    CHECK(oc_view_anchor_at(anc, first) && !strcmp(oc_view_anchor_at(anc, first), "t1"), "hit on the bullet");
+    CHECK(oc_view_anchor_at(anc, end - 1) && !strcmp(oc_view_anchor_at(anc, end - 1), "t1"), "hit in the output");
+    CHECK(!oc_view_anchor_at(anc, first - 1), "no hit above the card");
+    CHECK(oc_view_anchor_at(anc, end) && !strcmp(oc_view_anchor_at(anc, end), "t2"), "next card follows");
+    CHECK(!oc_view_anchor_at(anc, 10000), "no hit past the end");
+    oc_buf h = { 0 };
+    oc_view_transcript_tools(m, OC_VIEW_TOOLS_FULL, tog, NULL, &h);
+    CHECK(h.p && strstr(h.p, "8\n```\n(2 more lines)\n"), "toggled card is short under Full output");
+    oc_buf u = { 0 };
+    oc_view_transcript(m, 0, &u);
+    oc_buf v = { 0 };
+    oc_view_transcript_tools(m, 0, NULL, NULL, &v);
+    CHECK(u.p && v.p && !strcmp(u.p, v.p), "no toggles, no anchors: same as oc_view_transcript");
+    oc_buf_free(&g); oc_buf_free(&h); oc_buf_free(&u); oc_buf_free(&v);
+    json_decref(tog); json_decref(anc);
+
     json_t *pend = J("[{\"id\":\"m\",\"type\":\"user\",\"payload\":{\"text\":\"next one\\nmore\",\"files\":[{},{}]}},"
                      " {\"id\":\"n\",\"type\":\"user\",\"payload\":{\"text\":\"\"}}]");
     oc_buf q = { 0 };

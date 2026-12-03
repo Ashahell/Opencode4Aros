@@ -29,12 +29,12 @@
 #include "cs.h"
 #include "transcript.h"
 
-#define VERSION "0.3.2"
+#define VERSION "0.3.3"
 static const char vers[] __attribute__((used)) = "$VER: OpenCode " VERSION " (03.12.2026)";
 
 enum { ID_CONNECT = 1, ID_SELECT, ID_NEW, ID_SEND, ID_ABORT, ID_ONCE, ID_ALWAYS, ID_REJECT, ID_TOOLS,
        ID_PROJECT, ID_AGENT, ID_MODEL, ID_CMD, ID_HIST, ID_SRV, ID_FIND, ID_FILE,
-       ID_FORMCHANGE, ID_FORMOK, ID_FORMCANCEL };
+       ID_FORMCHANGE, ID_FORMOK, ID_FORMCANCEL, ID_TCLICK };
 
 #define MAX_ROWS 200
 #define MAX_ITEMS 96
@@ -61,6 +61,10 @@ static struct {
     int forms_shown, forms_answered, files_found, autoform, autofind;
     json_t *local;
     unsigned flags;
+    json_t *toggled;             /* tool id -> true: shown the other way from Full output */
+    json_t *anchors;             /* [first, end, tool id] per card of the shown transcript */
+    int toggles, autotoggle;     /* cards toggled; TOGGLE asked */
+    long toggle_before, toggle_after;
     BYTE sigbit;
     /* summary for SECS runs */
     int rows_max, transcript_sets, prompt_sent, prompt_seen, reply_seen, notices, agents_max, models_max, commands_max, projects_max;
@@ -218,8 +222,10 @@ static void refresh_transcript(void)
     oc_buf b = { 0 };
     const char *sel = oc_app_selected(G.oc);
     json_t *m = *sel ? oc_store_messages(store(), sel) : NULL;
+    json_decref(G.anchors);
+    G.anchors = json_array();
     if (m) {
-        oc_view_transcript(m, G.flags, &b);
+        oc_view_transcript_tools(m, G.flags, G.toggled, G.anchors, &b);
         oc_view_pending(oc_store_pending(store(), sel), &b);
     }
     else if (*sel) oc_buf_put(&b, "Loading...\n");
@@ -238,6 +244,41 @@ static void refresh_transcript(void)
                 *(json_string_value(json_object_get(c, "text")) ?: "")) G.reply_seen = 1;
     }
     oc_buf_free(&b);
+}
+
+/* A click on transcript line `line`: flips the tool card there. 1 when there was one. */
+static int toggle_line(long line)
+{
+    const char *id = oc_view_anchor_at(G.anchors, line);
+    if (!id) return 0;
+    if (json_object_get(G.toggled, id)) json_object_del(G.toggled, id);
+    else json_object_set_new(G.toggled, id, json_true());
+    G.toggles++;
+    refresh_transcript();
+    return 1;
+}
+
+/* TOGGLE: the first finished tool card is "clicked" through the transcript's own layout
+ * (line -> y -> line), since injected mouse input does not reach app windows on the lane. */
+static void auto_toggle(void)
+{
+    size_t i;
+    json_t *a;
+    json_array_foreach(G.anchors, i, a) {
+        long first = (long)json_integer_value(json_array_get(a, 0));
+        LONG y = (LONG)DoMethod(G.tr, MUIM_Transcript_LineY, first);
+        if (y < 0) return;                                  /* not laid out yet */
+        if (json_integer_value(json_array_get(a, 1)) - first < 4) continue;   /* no output yet */
+        LONG line = (LONG)DoMethod(G.tr, MUIM_Transcript_LineAt, y + 1);
+        LONG len = 0;
+        DoMethod(G.tr, MUIM_Transcript_Stats, 0, (IPTR)&len, 0, 0, 0, 0);
+        G.toggle_before = len;
+        if (!toggle_line(line)) return;
+        DoMethod(G.tr, MUIM_Transcript_Stats, 0, (IPTR)&len, 0, 0, 0, 0);
+        G.toggle_after = len;
+        G.autotoggle = 2;
+        return;
+    }
 }
 
 static void refresh_status(void)
@@ -676,6 +717,7 @@ static Object *make_main_window(void)
     DoMethod(balways, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_ALWAYS);
     DoMethod(breject, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_REJECT);
     DoMethod(G.tools, MUIM_Notify, MUIA_Selected, MUIV_EveryTime, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_TOOLS);
+    DoMethod(G.tr, MUIM_Notify, MUIA_Transcript_Clicked, MUIV_EveryTime, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_TCLICK);
     DoMethod(w, MUIM_Notify, MUIA_Window_CloseRequest, TRUE, (IPTR)G.app, 2,
              MUIM_Application_ReturnID, MUIV_Application_ReturnID_Quit);
     set(w, MUIA_Window_ActiveObject, (IPTR)G.input);
@@ -790,6 +832,7 @@ static void act(ULONG id)
     case ID_ONCE: case ID_ALWAYS: case ID_REJECT:
         if (*G.perm_id) oc_app_permit(G.oc, G.perm_id, id == ID_ONCE ? "once" : id == ID_ALWAYS ? "always" : "reject");
         break;
+    case ID_TCLICK: toggle_line((long)XGET(G.tr, MUIA_Transcript_Clicked)); break;
     case ID_TOOLS:
         G.flags = XGET(G.tools, MUIA_Selected) ? OC_VIEW_TOOLS_FULL | OC_VIEW_REASONING : 0;
         refresh_transcript();
@@ -806,13 +849,15 @@ static ULONG now_s(void)
 
 int main(void)
 {
-    IPTR args[7] = { 0 };   /* URL, PASSWORD, SECS, PROMPT, SAVE, AUTOFORM, FIND */
-    struct RDArgs *rda = ReadArgs("URL,PASSWORD/K,SECS/K/N,PROMPT/K,SAVE/S,AUTOFORM/S,FIND/K", (IPTR *)args, NULL);
+    IPTR args[8] = { 0 };   /* URL, PASSWORD, SECS, PROMPT, SAVE, AUTOFORM, FIND, TOGGLE */
+    struct RDArgs *rda = ReadArgs("URL,PASSWORD/K,SECS/K/N,PROMPT/K,SAVE/S,AUTOFORM/S,FIND/K,TOGGLE/S", (IPTR *)args, NULL);
     if (!rda) { PrintFault(IoErr(), "OpenCode"); return 10; }
     const char *url = (const char *)args[0], *pw = (const char *)args[1], *prompt = (const char *)args[3];
     LONG secs = args[2] ? *(LONG *)args[2] : 0;
     const char *find = (const char *)args[6];
     G.autoform = args[5] != 0;
+    G.autotoggle = args[7] != 0;
+    G.toggled = json_object();
     int rc = 20;
     G.local = oc_local_load();
     json_t *saved = json_array_get(json_object_get(G.local, "servers"), 0);
@@ -896,6 +941,7 @@ int main(void)
             free(u);
             prompted = 1;
         }
+        if (connected && G.autotoggle == 1 && G.reply_seen) auto_toggle();
         if (connected && find && !G.autofind && !G.files_found && !strcmp(oc_app_connection(G.oc), "connected")
             && (!prompt || *oc_app_selected(G.oc))) {
             char line[200];
@@ -915,20 +961,27 @@ int main(void)
     }
     rc = 0;
     if (secs) {
-        LONG draws = 0, len = 0, height = 0;
-        DoMethod(G.tr, MUIM_Transcript_Stats, (IPTR)&draws, (IPTR)&len, (IPTR)&height);
-        int ok = connected && G.rows_max > 0 && (!prompt || G.prompt_seen) && G.agents_max > 0 && G.models_max > 0;
+        LONG draws = 0, len = 0, height = 0, laid = 0, measures = 0, lines = 0;
+        DoMethod(G.tr, MUIM_Transcript_Stats, (IPTR)&draws, (IPTR)&len, (IPTR)&height, (IPTR)&laid,
+                 (IPTR)&measures, (IPTR)&lines);
+        int ok = connected && G.rows_max > 0 && (!prompt || G.prompt_seen) && G.agents_max > 0 && G.models_max > 0
+                 && (!args[7] || G.autotoggle == 2);
+        char tog[96] = "";
+        if (args[7]) snprintf(tog, sizeof tog, ", toggles %d (%ld -> %ld bytes)", G.toggles, G.toggle_before, G.toggle_after);
         printf("%s desktop: %s, %d sessions, %d projects, %d agents, %d models, %d commands, prompt %s, reply %s, "
-               "forms %d/%d, files %d, transcript %ld bytes %ld px %ld draws, %d notices%s%s\n",
+               "forms %d/%d, files %d, transcript %ld bytes %ld px %ld draws %ld lines, laid %ld in %ld layouts%s, "
+               "%d notices%s%s\n",
                ok ? "PASS" : "FAIL", connected ? oc_app_connection(G.oc) : "not connected", G.rows_max,
                G.projects_max, G.agents_max, G.models_max, G.commands_max,
                !prompt ? "not asked" : G.prompt_seen ? "shown" : "missing", G.reply_seen ? "shown" : "none",
-               G.forms_answered, G.forms_shown, G.files_found, (long)len, (long)height, (long)draws,
-               G.notices, G.notices ? ": " : "", G.notices ? oc_app_notice(G.oc) : "");
+               G.forms_answered, G.forms_shown, G.files_found, (long)len, (long)height, (long)draws, (long)lines,
+               (long)laid, (long)measures, tog, G.notices, G.notices ? ": " : "", G.notices ? oc_app_notice(G.oc) : "");
         rc = ok ? 0 : 5;
     }
 out:
     json_decref(F.form);
+    json_decref(G.toggled);
+    json_decref(G.anchors);
     if (G.app) MUI_DisposeObject(G.app);
     if (G.oc) oc_app_free(G.oc);
     for (int i = 0; i < G.nids; i++) free(G.ids[i]);

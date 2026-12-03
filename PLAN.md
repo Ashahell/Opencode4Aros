@@ -119,7 +119,7 @@ Build rules for every C object (revised after Phase 0): clang 20 via `ci/x86_64-
 | Permission + form requests | modal Window |
 | Status: connection, tokens, cost | Text + Busy |
 - **Exit**: full coding session from AROS against a host server on QEMU and real hardware.
-- Progress (2026-12-03): slice 1 (connect, session list, transcript with tool cards, prompt, abort, permissions) and slice 2 (server session list, project filter, agent/model pickers, slash commands, history, saved servers) pass on QEMU and the Dell; slice 3 (forms, @files, pairing, queued prompts) too. **Exit run passed on the Dell** (a free model wrote, built, ran and committed a C program from the AROS desktop); QEMU still needs a lane server with internet. See `wiki/port/phase3-desktop.md`.
+- Progress (2026-12-03): slice 1 (connect, session list, transcript with tool cards, prompt, abort, permissions) and slice 2 (server session list, project filter, agent/model pickers, slash commands, history, saved servers) pass on QEMU and the Dell; slice 3 (forms, @files, pairing, queued prompts) too. **Exit run passed on the Dell and on QEMU** (a free model wrote, built, ran and committed a C program from the AROS desktop; on QEMU through a socket bridge to a host server); slice 4 adds click-to-toggle tool cards and incremental transcript layout. Left: QR pairing, locations. See `wiki/port/phase3-desktop.md`.
 
 ### Phase 4 — Desktop parity (≈8 weeks)
 - Diff viewer (`OCDiff.mcc`, unified/side-by-side, accept/revert), file browser, search.
