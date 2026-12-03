@@ -269,6 +269,19 @@ void oc_view_session_choice(const json_t *session, char *agent, size_t an, char 
     else if (mn) *model = 0;
 }
 
+void oc_view_used_choice(const json_t *session, const json_t *messages, char *agent, size_t an, char *model, size_t mn)
+{
+    oc_view_session_choice(session, agent, an, model, mn);
+    size_t i = json_array_size(messages);
+    while (i-- > 0 && ((an && !*agent) || (mn && !*model))) {
+        const json_t *m = json_array_get(messages, i);
+        if (strcmp(jstr(m, "type"), "assistant")) continue;
+        if (an && !*agent) snprintf(agent, an, "%s", jstr(m, "agent"));
+        json_t *mo = json_object_get(m, "model");
+        if (mn && !*model && *jstr(mo, "id")) snprintf(model, mn, "%s/%s", jstr(mo, "providerID"), jstr(mo, "id"));
+    }
+}
+
 int oc_view_parse_command(oc_store *s, const char *text, char *name, size_t n, const char **args)
 {
     if (!text || text[0] != '/' || !n) return 0;

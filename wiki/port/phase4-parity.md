@@ -32,16 +32,21 @@ The ARexx port (`OPENCODE.1` on QEMU and the Dell) takes PROMPT, NEWSESSION, ABO
 
 Copy writes FTXT to clipboard unit 0 through iffparse and reads it back. Menus cover the main actions; Amiga-C/V/X stay with the string gadgets.
 
+## Model shown and prompt box
+
+The model picker shows what a session really ran with: the session's own choice, else the model on its newest reply, else "default: <name>" from `/api/model/default` (asked again every 3 s while a fresh server has none). The prompt field sits in a frame titled "Ask OpenCode" with a bold "Prompt" label and has keyboard focus when the window opens.
+
 ## Results
 
 | Lane | Result |
 |---|---|
-| Host | `PASS diff: 24 checks`; `PASS view: 124 checks`; `PASS app: 94 checks` |
+| Host | `PASS diff: 24 checks`; `PASS view: 127 checks`; `PASS app: 95 checks` |
 | QEMU | working-copy diff of this repository: `changes 10 files 284 rows, file 4069 bytes 132 lines, folder 10 entries, search 6 listed 6 titled` |
 | QEMU, status | `status 7 parts mcp 2 providers 1 plugins 1 files 2`; `mcp echo: connected -> disabled`, then `disabled -> connected` |
 | Dell, status | `status 7 parts ...`, `mcp echo: connected -> disabled` |
 | QEMU, ARexx | PROMPT then LASTREPLY `PONG`; COPY `161 bytes, read back 161`; `P` -> 20, unknown session -> 10; QUIT ended the app |
 | Dell, ARexx | LASTREPLY `PONG`; COPY `161 bytes, read back 161`; `P` -> 20; QUIT ended the app |
+| QEMU and Dell, 0.7.0 | the PONG session shows Agent Build and Model Big Pickle (opencode) |
 | Dell | model edit in a scratch project, then `changes 1 files 4 rows, revert staged`; the file was back to "hello world" on disk |
 
 ## Still to do in Phase 4
@@ -52,3 +57,4 @@ Worktrees, provider credentials, plugin updates; several windows or tabs, notifi
 
 - [Phase 3 Desktop](phase3-desktop.md)
 - [C Client Design](c-client-design.md)
+- [Harness² on AROS](harness2-aros.md)

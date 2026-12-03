@@ -128,7 +128,16 @@ Build rules for every C object (revised after Phase 0): clang 20 via `ci/x86_64-
 - ARexx port: `PROMPT`, `NEWSESSION`, `ABORT`, `GETSTATUS`, `OPEN`.
 - Locale catalogs (`.cd/.ct`), keyboard shortcuts, Zune prefs theming.
 - `parity/deviations/*.md` in upstream cli-rs format.
-- Progress (2026-12-03): slice 1 (changes viewer unified/side by side with revert, file browser, session title search) passes on QEMU and the Dell; on the Dell a model edit was diffed and reverted on disk. The protocol has no text-search route yet. Slice 2 (status window: MCP connect/disconnect, providers, plugins, usage, git branch and changed files) passes on QEMU and the Dell; worktrees, provider credentials and plugin updates remain. Slice 3 (ARexx port PROMPT/NEWSESSION/ABORT/OPEN/GETSTATUS/LASTREPLY/COPY/QUIT, menus with shortcuts, clipboard copy) passes on QEMU and the Dell. See `wiki/port/phase4-parity.md`.
+- Progress (2026-12-03): slice 1 (changes viewer unified/side by side with revert, file browser, session title search) passes on QEMU and the Dell; on the Dell a model edit was diffed and reverted on disk. The protocol has no text-search route yet. Slice 2 (status window: MCP connect/disconnect, providers, plugins, usage, git branch and changed files) passes on QEMU and the Dell; worktrees, provider credentials and plugin updates remain. Slice 3 (ARexx port PROMPT/NEWSESSION/ABORT/OPEN/GETSTATUS/LASTREPLY/COPY/QUIT, menus with shortcuts, clipboard copy) passes on QEMU and the Dell. Slice 4: the model picker shows the model a session ran with (or the server default), and the prompt box is framed and labelled. See `wiki/port/phase4-parity.md`.
+
+### Phase 4H — Harness² on AROS
+- Port google-research/harness2 (recursive harness improvement) to C on top of ocore; every proposer, composer and executor session is an OpenCode session on a server.
+- H1 harness tree (c1..c8: read, write, validate, autotrigger, diff) — done, 56 golden checks against the Python original on host, QEMU and Dell.
+- H2 OpenCode substrate: stage a tree into a server workspace (`/api/experimental/fs/write`), run a task as a session, render its messages as the trajectory — done (`h2/h2_oc.c`, `h2run`), 42 golden checks; live runs from host, QEMU and Dell.
+- H3 proposer, context tree and prompts (verbatim), ledger.
+- H4 one recursion mode (sequential), selection and judge, end to end on AROS with a small local benchmark (tasks with a check command).
+- H5 parallel mode, improvement-harness library, reports. JobBench, LAB and WorkBuddy-Bench stay on a host (containers); the Codex substrate is not ported.
+- See `wiki/port/harness2-aros.md`.
 
 ### Phase 5 — Machine worker (≈6 weeks, parallel with 3–4)
 - Identity: Ed25519 key in `ENVARC:OpenCode/machine.key`; join secret from host UI; name `^[a-z][a-z0-9-]{1,62}$`.

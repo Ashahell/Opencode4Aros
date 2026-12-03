@@ -133,3 +133,16 @@
 ## [2026-12-03] ingest | Phase 4 Desktop Parity (slice 3: ARexx, menus, clipboard)
 - Disposition: Update
 - Raw: raw/port/2026-12-03-phase4-log.md
+
+## [2026-12-03] ingest | Harness² on AROS
+- Disposition: New
+- Raw: raw/harness2/2026-12-03-harness2-source-survey.md
+
+## [2026-12-03] ingest | Phase 4 Desktop Parity (slice 4: model shown, composer, Harness² tree)
+- Disposition: Update
+- Raw: raw/port/2026-12-03-phase4-log.md
+- Updated: Harness² on AROS
+
+## [2026-12-03] ingest | Harness² on AROS (H2: OpenCode substrate)
+- Disposition: Update
+- Raw: raw/harness2/2026-12-03-h2-substrate-log.md

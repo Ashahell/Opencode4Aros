@@ -64,6 +64,10 @@ void oc_view_usage(const json_t *usage, char *buf, size_t n);
 /* The session's agent id and model id ("providerID/modelID"), "" when not set. */
 void oc_view_session_choice(const json_t *session, char *agent, size_t an, char *model, size_t mn);
 
+/* As oc_view_session_choice, falling back to the newest assistant message's agent and model
+ * (what the session really ran with) when the session names none. */
+void oc_view_used_choice(const json_t *session, const json_t *messages, char *agent, size_t an, char *model, size_t mn);
+
 /* "/name args" where name is a known command: 1, with name and a pointer to the args. */
 int  oc_view_parse_command(oc_store *s, const char *text, char *name, size_t n, const char **args);
 

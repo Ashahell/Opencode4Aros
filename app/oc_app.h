@@ -96,6 +96,10 @@ const json_t *oc_app_info(oc_app *a);
  * again when it is done. */
 int           oc_app_mcp(oc_app *a, const char *server, int connect);
 
+/* The server's default model ("providerID/modelID", "" until known) and its display name;
+ * fetched on every connect, OC_APP_CATALOG when it arrives. */
+const char   *oc_app_default_model(oc_app *a, const char **name);
+
 /* Agent and model ("providerID/modelID") for the selected session, or for the next new
  * session when none is selected. */
 int oc_app_set_agent(oc_app *a, const char *agent);

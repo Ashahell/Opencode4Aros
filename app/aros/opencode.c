@@ -36,7 +36,7 @@
 #include "oc_diff.h"
 #include "oc_rexx.h"
 
-#define VERSION "0.6.0"
+#define VERSION "0.7.0"
 static const char vers[] __attribute__((used)) = "$VER: OpenCode " VERSION " (03.12.2026)";
 
 enum { ID_CONNECT = 1, ID_SELECT, ID_NEW, ID_SEND, ID_ABORT, ID_ONCE, ID_ALWAYS, ID_REJECT, ID_TOOLS,
@@ -82,6 +82,7 @@ static struct {
     char mcp_before[40], mcp_after[40], mcp_name[100];
     int mcp_mark;
     int rexx_calls, copies;
+    char model_shown[200];
     pick ploc;
     oc_app *oc;
     char *ids[MAX_ROWS];
@@ -179,9 +180,14 @@ static void refresh_choice(void)
     char agent[64] = "", model[160] = "";
     const char *sel = oc_app_selected(G.oc);
     json_t *s = *sel ? oc_store_session(store(), sel) : NULL;
-    if (s) oc_view_session_choice(s, agent, sizeof agent, model, sizeof model);
+    /* what the session really ran with, else what the server will use */
+    if (*sel) oc_view_used_choice(s, oc_store_messages(store(), sel), agent, sizeof agent, model, sizeof model);
+    const char *dname = NULL, *dmodel = oc_app_default_model(G.oc, &dname);
+    char dlabel[200] = "default model";
+    if (*dmodel) snprintf(dlabel, sizeof dlabel, "default: %s", *dname ? dname : dmodel);
     pick_show(&G.pagent, agent, "default agent");
-    pick_show(&G.pmodel, model, "default model");
+    pick_show(&G.pmodel, model, dlabel);
+    snprintf(G.model_shown, sizeof G.model_shown, "%s", *model ? model : dlabel);
 }
 
 static void refresh_catalog(void)
@@ -1059,7 +1065,7 @@ static void pump(void)
     if (w & OC_APP_INFO) show_status();
     if (w & (OC_APP_ROWS | OC_APP_TRANSCRIPT | OC_APP_STATUS)) diff_status();
     if (w & OC_APP_CATALOG) refresh_catalog();
-    else if (w & (OC_APP_SELECTED | OC_APP_STATUS)) refresh_choice();
+    else if (w & (OC_APP_SELECTED | OC_APP_STATUS | OC_APP_TRANSCRIPT)) refresh_choice();
     if (w & OC_APP_NOTICE) { set_text_utf8(G.notice, oc_app_notice(G.oc)); G.notices++; }
 }
 
@@ -1314,26 +1320,30 @@ static Object *make_main_window(void)
                     Child, (IPTR)(balways = SimpleButton("Al_ways")),
                     Child, (IPTR)(breject = SimpleButton("_Reject")),
                 End),
-                Child, (IPTR)(HGroup,
-                    Child, (IPTR)Label1("Agent"),
-                    Child, (IPTR)make_pick(&G.pagent, ID_AGENT, "default agent"),
-                    Child, (IPTR)Label1("Model"),
-                    Child, (IPTR)make_pick(&G.pmodel, ID_MODEL, "default model"),
-                End),
-                Child, (IPTR)(HGroup,
-                    Child, (IPTR)(G.input = StringObject, StringFrame, MUIA_String_MaxLen, 4096,
-                        MUIA_CycleChain, 1, End),
-                    Child, (IPTR)(HGroup, MUIA_HorizWeight, 0,
-                        Child, (IPTR)make_pick(&G.pcmd, ID_CMD, "/"),
+                /* the composer: framed and titled so it is plain where a prompt goes */
+                Child, (IPTR)(VGroup, GroupFrameT("Ask OpenCode"),
+                    Child, (IPTR)(HGroup,
+                        Child, (IPTR)(TextObject, MUIA_Text_Contents, (IPTR)"\33bPrompt", MUIA_HorizWeight, 0, End),
+                        Child, (IPTR)(G.input = StringObject, StringFrame, MUIA_String_MaxLen, 4096,
+                            MUIA_CycleChain, 1, MUIA_HorizWeight, 500, End),
+                        Child, (IPTR)(bsend = SimpleButton("_Send")),
+                        Child, (IPTR)(babort = SimpleButton("_Abort")),
                     End),
-                    Child, (IPTR)(HGroup, MUIA_HorizWeight, 0,
-                        Child, (IPTR)make_pick(&G.pfile, ID_FILE, "@"),
+                    Child, (IPTR)(HGroup,
+                        Child, (IPTR)Label1("Agent"),
+                        Child, (IPTR)make_pick(&G.pagent, ID_AGENT, "default agent"),
+                        Child, (IPTR)Label1("Model"),
+                        Child, (IPTR)make_pick(&G.pmodel, ID_MODEL, "default model"),
+                        Child, (IPTR)(HGroup, MUIA_HorizWeight, 0,
+                            Child, (IPTR)make_pick(&G.pcmd, ID_CMD, "/"),
+                        End),
+                        Child, (IPTR)(HGroup, MUIA_HorizWeight, 0,
+                            Child, (IPTR)make_pick(&G.pfile, ID_FILE, "@"),
+                        End),
+                        Child, (IPTR)(HGroup, MUIA_HorizWeight, 0,
+                            Child, (IPTR)make_pick(&G.phist, ID_HIST, "History"),
+                        End),
                     End),
-                    Child, (IPTR)(HGroup, MUIA_HorizWeight, 0,
-                        Child, (IPTR)make_pick(&G.phist, ID_HIST, "History"),
-                    End),
-                    Child, (IPTR)(bsend = SimpleButton("_Send")),
-                    Child, (IPTR)(babort = SimpleButton("_Abort")),
                 End),
                 Child, (IPTR)(HGroup,
                     Child, (IPTR)(G.status = TextObject, MUIA_Text_Contents, (IPTR)"", End),
@@ -1345,6 +1355,7 @@ static Object *make_main_window(void)
         End),
     End;
     if (!w) return NULL;
+    set(w, MUIA_Window_ActiveObject, (IPTR)G.input);
     DoMethod(G.tr, MUIM_Transcript_SetProp, (IPTR)G.prop);
     wire_pick(&G.pproj, ID_PROJECT);
     wire_pick(&G.ploc, ID_LOC);
@@ -1801,12 +1812,12 @@ int main(void)
         }
         printf("%s desktop: %s, %d sessions, %d projects, %d agents, %d models, %d commands, prompt %s, reply %s, "
                "forms %d/%d, files %d, transcript %ld bytes %ld px %ld draws %ld lines, laid %ld in %ld layouts%s, "
-               "%d notices%s%s, rexx %d, copies %d\n",
+               "%d notices%s%s, rexx %d, copies %d, model %s\n",
                ok ? "PASS" : "FAIL", connected ? oc_app_connection(G.oc) : "not connected", G.rows_max,
                G.projects_max, G.agents_max, G.models_max, G.commands_max,
                !prompt ? "not asked" : G.prompt_seen ? "shown" : "missing", G.reply_seen ? "shown" : "none",
                G.forms_answered, G.forms_shown, G.files_found, (long)len, (long)height, (long)draws, (long)lines,
-               (long)laid, (long)measures, tog, G.notices, G.notices ? ": " : "", G.notices ? oc_app_notice(G.oc) : "", G.rexx_calls, G.copies);
+               (long)laid, (long)measures, tog, G.notices, G.notices ? ": " : "", G.notices ? oc_app_notice(G.oc) : "", G.rexx_calls, G.copies, G.model_shown);
         rc = ok ? 0 : 5;
     }
 out:

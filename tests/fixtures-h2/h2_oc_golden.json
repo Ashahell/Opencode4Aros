@@ -1,0 +1,166 @@
+{
+ "slots": {
+  "domain_focus": "Finance",
+  "date": "2026-12-03",
+  "n": 3,
+  "none": null
+ },
+ "trees": {
+  "full": {
+   "systemprompt.md": "<!-- c1 -->\nYou work on {{ domain_focus }} on {{date}}; {{ missing }} {{ n }} {{none}} {single} {{ a b }}.\n<!-- open",
+   "guardrails.md": "  - Use the `fix` skill when tests fail.\n<!-- note -->",
+   "tool_descriptions/tool_guidance.md": "<!-- only a comment -->",
+   "LongTermMEMORY.md": "Remember this.\n",
+   "skills/fix/SKILL.md": "---\nname: fix\ndescription:   Fix failing tests.  \n---\nbody\n",
+   "skills/fix/scripts/x.sh": "echo x\n",
+   "skills/nodesc/SKILL.md": "---\nname: nodesc\n---\n",
+   "sub_agents/rev/AGENT.md": "---\ndescription: Reviews.\n---\nReview it.\n",
+   "sub_agents/ok/AGENT.md": "---\nmode:   subagent\ndescription: fine\n---\n",
+   "sub_agents/bare/AGENT.md": "Just text.\n",
+   "sub_agents/indent/AGENT.md": "  ---\ndescription: odd\n---\n",
+   "scripts/run_it.py": "\n  \"\"\"Run it all — the long way round. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\"\"\"\n",
+   "scripts/b.py": "'''Second.'''\n",
+   "scripts/c.py": "\"\"\"\nno first line\n\"\"\"\n",
+   "scripts/_private.py": "\"\"\"hidden\"\"\"\n",
+   "plugin/gate.ts": "export default {}\n",
+   "plugin/_off.ts": "x\n"
+  },
+  "empty": {},
+  "comments_only": {
+   "systemprompt.md": "<!-- a -->\n\n<!-- b -->",
+   "guardrails.md": "   \n"
+  },
+  "memory_only": {
+   "LongTermMEMORY.md": "Fact one."
+  },
+  "braces": {
+   "systemprompt.md": "Use {% raw %} here.",
+   "skills/s/SKILL.md": "---\nname: s\ndescription: Plain.\n---\nbody\n"
+  },
+  "placeholder_twice": {
+   "systemprompt.md": "Do {{ instruction }} now."
+  },
+  "hash": {
+   "guardrails.md": "Never {# this"
+  }
+ },
+ "body": {
+  "full": "You work on Finance on 2026-12-03;  3 None {single} {{ a b }}.\n<!-- open\n\n# Operating Guardrails\n\n- Use the `fix` skill when tests fail.\n\n# Long-Term Memory\n\nRemember this.\n\n# Helper scripts (run via Bash)\n\nDeterministic helpers are available in `./scripts`. Prefer them over hand-rolling the same logic:\n\n- `python scripts/b.py` — Second.'''\n- `python scripts/c.py` — helper script\n- `python scripts/run_it.py` — Run it all — the long way round. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+  "empty": "\n",
+  "comments_only": "\n",
+  "memory_only": "# Long-Term Memory\n\nFact one.\n",
+  "braces": "Use {% raw %} here.\n",
+  "placeholder_twice": "Do  now.\n",
+  "hash": "# Operating Guardrails\n\nNever {# this\n"
+ },
+ "workspace": {
+  "full": {
+   ".opencode/agent/bare.md": "---\nmode: subagent\ndescription: delegated subagent\n---\n\nJust text.\n",
+   ".opencode/agent/indent.md": "  ---\ndescription: odd\n---\n",
+   ".opencode/agent/ok.md": "---\nmode:   subagent\ndescription: fine\n---\n",
+   ".opencode/agent/rev.md": "---\nmode: subagent\ndescription: Reviews.\n---\nReview it.\n",
+   ".opencode/plugin/gate.ts": "export default {}\n",
+   ".opencode/skills/fix/SKILL.md": "---\nname: fix\ndescription:   Fix failing tests.  \n---\nbody\n",
+   ".opencode/skills/fix/scripts/x.sh": "echo x\n",
+   ".opencode/skills/nodesc/SKILL.md": "---\nname: nodesc\n---\n",
+   "AGENTS.md": "You work on Finance on 2026-12-03;  3 None {single} {{ a b }}.\n<!-- open\n\n# Operating Guardrails\n\n- Use the `fix` skill when tests fail.\n\n# Long-Term Memory\n\nRemember this.\n\n# Helper scripts (run via Bash)\n\nDeterministic helpers are available in `./scripts`. Prefer them over hand-rolling the same logic:\n\n- `python scripts/b.py` — Second.'''\n- `python scripts/c.py` — helper script\n- `python scripts/run_it.py` — Run it all — the long way round. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n",
+   "scripts/b.py": "'''Second.'''\n",
+   "scripts/c.py": "\"\"\"\nno first line\n\"\"\"\n",
+   "scripts/run_it.py": "\n  \"\"\"Run it all — the long way round. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n\"\"\"\n"
+  },
+  "empty": {},
+  "comments_only": {},
+  "memory_only": {
+   "AGENTS.md": "# Long-Term Memory\n\nFact one.\n"
+  },
+  "braces": {
+   ".opencode/skills/s/SKILL.md": "---\nname: s\ndescription: Plain.\n---\nbody\n",
+   "AGENTS.md": "Use {% raw %} here.\n"
+  },
+  "placeholder_twice": {
+   "AGENTS.md": "Do  now.\n"
+  },
+  "hash": {
+   "AGENTS.md": "# Operating Guardrails\n\nNever {# this\n"
+  }
+ },
+ "prompt": {
+  "full": "<!-- c1 -->\nYou work on {{ domain_focus }} on {{date}}; {{ missing }} {{ n }} {{none}} {single} {{ a b }}.\n<!-- open\n\n---\n\n- Use the `fix` skill when tests fail.\n<!-- note -->\n\n---\n\nRemember this.\n\n---\n\n<!-- only a comment -->\n\n---\n\n# AVAILABLE SKILLS\nLoad with the `skill` tool when the situation matches:\n- `fix`: Fix failing tests.\n- `nodesc`: (no description)\n\n---\n\n# AVAILABLE SUBAGENTS\nDelegate with the `task` tool when the situation matches:\n- `bare`: (no description)\n- `indent`: odd\n- `ok`: fine\n- `rev`: Reviews.\n\n---\n\n# HELPER SCRIPTS\nAvailable at `~/harness_scripts/`: _private.py, b.py, c.py, run_it.py\nRun with `python ~/harness_scripts/<name>.py`.\n\n---\n\n{{ instruction }}",
+  "empty": "{{ instruction }}",
+  "comments_only": "<!-- a -->\n\n<!-- b -->\n\n---\n\n{{ instruction }}",
+  "memory_only": "Fact one.\n\n---\n\n{{ instruction }}",
+  "braces": "Use {% raw %} here.\n\n---\n\n# AVAILABLE SKILLS\nLoad with the `skill` tool when the situation matches:\n- `s`: Plain.\n\n---\n\n{{ instruction }}",
+  "placeholder_twice": "Do {{ instruction }} now.\n\n---\n\n{{ instruction }}",
+  "hash": "Never {# this\n\n---\n\n{{ instruction }}"
+ },
+ "jinja": {
+  "full": "always-on text or a skill/subagent description contains a Jinja brace pair ('{{'); the composed prompt template renders with StrictUndefined, so any braces other than the one '{{ instruction }}' placeholder kill the job pre-trial (and '{#' comments delete text silently). Use a single brace, or words.",
+  "empty": null,
+  "comments_only": null,
+  "memory_only": null,
+  "braces": "always-on text or a skill/subagent description contains a Jinja brace pair ('{%'); the composed prompt template renders with StrictUndefined, so any braces other than the one '{{ instruction }}' placeholder kill the job pre-trial (and '{#' comments delete text silently). Use a single brace, or words.",
+  "placeholder_twice": "composed template must contain the '{{ instruction }}' placeholder exactly once (found 2); Harbor renders it with StrictUndefined and substitutes the task instruction there, so a literal placeholder in always-on text would inject the task twice",
+  "hash": "always-on text or a skill/subagent description contains a Jinja brace pair ('{#'); the composed prompt template renders with StrictUndefined, so any braces other than the one '{{ instruction }}' placeholder kill the job pre-trial (and '{#' comments delete text silently). Use a single brace, or words.",
+  "extra:x {{ instruction }} y": "composed template must END with the instruction placeholder (StrictUndefined render contract)",
+  "extra:{{ instruction }}\n\n  ": null,
+  "extra:": "composed template must contain the '{{ instruction }}' placeholder exactly once (found 0); Harbor renders it with StrictUndefined and substitutes the task instruction there, so a literal placeholder in always-on text would inject the task twice"
+ },
+ "events": "not json\n\n  {\"type\": \"step_start\", \"part\": {\"type\": \"step-start\"}}\n{\"type\": \"text\", \"part\": {\"type\": \"text\", \"text\": \"Hello é world yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\"}}\n{\"type\": \"text\", \"part\": {\"type\": \"text\", \"text\": \"   \"}}\n{\"type\": \"reasoning\", \"part\": {\"type\": \"reasoning\", \"text\": \"think\\u0000ing\"}}\n{\"type\": \"tool_use\", \"part\": {\"type\": \"tool\", \"tool\": \"bash\", \"state\": {\"status\": \"completed\", \"input\": {\"command\": \"ls -la\", \"n\": 1.5, \"big\": 1e+20, \"small\": 1e-07, \"f\": false, \"z\": null, \"u\": \"☃\"}, \"output\": \"a\\nb\"}}}\n{\"type\": \"tool_use\", \"part\": {\"type\": \"tool\", \"tool\": \"read\", \"state\": {\"status\": \"error\", \"input\": {}, \"error\": \"no such file\"}}}\n{\"type\": \"tool_use\", \"part\": {\"type\": \"tool\", \"state\": {\"status\": \"error\", \"input\": {\"p\": 1}, \"error\": {\"code\": 2, \"ok\": true, \"it's\": \"x\"}}}}\n{\"type\": \"tool_use\", \"part\": {\"type\": \"tool\", \"name\": \"edit\", \"state\": {\"status\": \"running\"}, \"output\": \"\"}}\n{\"type\": \"tool_use\", \"part\": {\"type\": \"tool\", \"state\": {\"status\": \"completed\", \"input\": [1, 2.0, \"x\"], \"output\": {\"k\": [1, null]}}}}\n{\"type\": \"tool_call\", \"tool\": \"evtool\", \"input\": \"raw args\", \"output\": 0}\n{\"type\": \"tool-invocation\", \"toolInvocation\": {\"toolName\": \"inv\"}, \"args\": {\"a\": \"b\"}}\n{\"type\": \"error\", \"error\": {\"name\": \"APIError\", \"data\": {\"message\": \"rate limited\"}}}\n{\"type\": \"error\", \"error\": {\"message\": \"plain é\"}}\n{\"type\": \"error\", \"error\": {\"name\": \"Unknown\", \"data\": {}, \"x\": \"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\"}}\n{\"part\": \"notadict\", \"type\": \"text\", \"text\": \"top-level text\"}\n{\"part\": {\"type\": null}, \"type\": \"text\", \"text\": \"none type\"}\n[1,2]\n{broken\r\n{\"type\": \"text\", \"part\": {\"type\": \"text\", \"text\": \"after crlf\"}} {\"type\": \"text\", \"part\": {\"type\": \"text\", \"text\": \"x\"}}",
+ "render": {
+  "default": {
+   "obs": 2000,
+   "max": 100000,
+   "args": 400,
+   "out": "[ASSISTANT] Hello é world yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n[THINKING] thinking\n[ACTION] bash({\"command\": \"ls -la\", \"n\": 1.5, \"big\": 1e+20, \"small\": 1e-07, \"f\": false, \"z\": null, \"u\": \"☃\"})\n[OBSERVATION] a\nb\n[ACTION] read()\n[OBSERVATION ERROR] no such file\n[ACTION] tool({\"p\": 1})\n[OBSERVATION ERROR] {'code': 2, 'ok': True, \"it's\": 'x'}\n[ACTION] edit()\n[OBSERVATION] \n[ACTION] tool([1, 2.0, \"x\"])\n[OBSERVATION] {'k': [1, None]}\n[ACTION] evtool(\"raw args\")\n[OBSERVATION] 0\n[ACTION] inv({\"a\": \"b\"})\n[ERROR] rate limited\n[ERROR] plain é\n[ERROR] {\"name\": \"Unknown\", \"data\": {}, \"x\": \"\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00\n[ASSISTANT] top-level text\n[ASSISTANT] after crlf\n[ASSISTANT] x"
+  },
+  "tight": {
+   "obs": 10,
+   "max": 300,
+   "args": 12,
+   "out": "[ASSISTANT] Hello é wo…(+54 chars — render truncation)\n[THINKING] thinking\n[ACTION] bash({\"command\": …(+82 chars — render truncation))\n[OBSERVATION] a\nb\n[ACTION] read()\n[OBSERVATION ERROR] no such fi…(+2 chars — render truncation)\n[ACTION] tool({\"p\": 1})\n[OBSERVATION ERROR] {'code': 2…(+26 chars — r\n…(+669 chars — render truncation)"
+  },
+  "noclip": {
+   "obs": 0,
+   "max": 50,
+   "args": 0,
+   "out": "[ASSISTANT] Hello é world yyyyyyyyyyyyyyyyyyyyyyyy\n…(+874 chars — render truncation)"
+  },
+  "zero": {
+   "obs": 5,
+   "max": 0,
+   "args": 5,
+   "out": "\n…(+1065 chars — render truncation)"
+  }
+ },
+ "render_empty": "(no parseable events in trajectory)",
+ "dumps": [
+  [
+   {
+    "a": 1,
+    "b": [
+     true,
+     null,
+     0.1,
+     100.0,
+     1e+16,
+     12345.678,
+     -0.0,
+     3e-05
+    ]
+   },
+   "{\"a\": 1, \"b\": [true, null, 0.1, 100.0, 1e+16, 12345.678, -0.0, 3e-05]}"
+  ],
+  [
+   "q\"\\\n\t\u0001é",
+   "\"q\\\"\\\\\\n\\t\\u0001é\""
+  ],
+  [
+   [],
+   "[]"
+  ],
+  [
+   {},
+   "{}"
+  ]
+ ]
+}

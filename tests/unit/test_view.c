@@ -384,6 +384,22 @@ static void misc(void)
     json_decref(t);
 }
 
+static void used_choice(void)
+{
+    char ag[64], mo[160];
+    json_t *s = J("{\"id\":\"s\"}");
+    json_t *m = J("[{\"type\":\"user\",\"text\":\"q\"},{\"type\":\"assistant\",\"agent\":\"build\","
+                  "\"model\":{\"id\":\"big-pickle\",\"providerID\":\"opencode\"},\"content\":[]}]");
+    oc_view_used_choice(s, m, ag, sizeof ag, mo, sizeof mo);
+    CHECK(!strcmp(ag, "build") && !strcmp(mo, "opencode/big-pickle"), "used choice: %s %s", ag, mo);
+    json_t *s2 = J("{\"id\":\"s\",\"agent\":\"plan\",\"model\":{\"id\":\"x\",\"providerID\":\"p\"}}");
+    oc_view_used_choice(s2, m, ag, sizeof ag, mo, sizeof mo);
+    CHECK(!strcmp(ag, "plan") && !strcmp(mo, "p/x"), "session choice wins: %s %s", ag, mo);
+    oc_view_used_choice(s, NULL, ag, sizeof ag, mo, sizeof mo);
+    CHECK(!*ag && !*mo, "nothing known");
+    json_decref(s); json_decref(s2); json_decref(m);
+}
+
 static void last_reply(void)
 {
     json_t *m = J("[{\"type\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"old\"}]},"
@@ -486,5 +502,6 @@ int main(void)
     misc();
     status_panel();
     last_reply();
+    used_choice();
     return t_done("view");
 }

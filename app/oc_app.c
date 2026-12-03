@@ -1,11 +1,12 @@
 /* oc_app.c - see oc_app.h. */
 #include "oc_app.h"
 #include "oc_view.h"
+#include "oc_sys.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-enum { RQ_CREATE, RQ_PROMPT, RQ_ABORT, RQ_PERMIT, RQ_LIST, RQ_AGENT, RQ_MODEL, RQ_COMMAND, RQ_FORM, RQ_FIND, RQ_DIFF, RQ_REVERT, RQ_DIR, RQ_READ, RQ_INFO, RQ_MCP };
+enum { RQ_CREATE, RQ_PROMPT, RQ_ABORT, RQ_PERMIT, RQ_LIST, RQ_AGENT, RQ_MODEL, RQ_COMMAND, RQ_FORM, RQ_FIND, RQ_DIFF, RQ_REVERT, RQ_DIR, RQ_READ, RQ_INFO, RQ_MCP, RQ_DEFMODEL };
 
 typedef struct pending {
     oc_app *a;
@@ -42,6 +43,9 @@ struct oc_app {
     char *file_buf;
     size_t file_len;
     uint64_t file_gen;
+    char def_model[160], def_model_name[120];   /* the server's default model */
+    int def_pending;
+    int64_t def_next;         /* oc_now_ms() of the next ask while the server has none yet */
     json_t *info;             /* "mcp", "provider", ... -> data, or a string when it failed */
     uint64_t info_gen;
 };
@@ -114,6 +118,9 @@ static void on_change(void *ctx, const oc_store_change *c)
     if (mine && (c->what & OC_TOUCH_FORMS)) s->bits |= OC_APP_FORMS;
 }
 
+static int enqueue(oc_app *a, int kind, const char *method, const char *path, json_t *body,
+                const char *session, const char *text);
+
 unsigned oc_app_pump(oc_app *a)
 {
     oc_pump(a->core);
@@ -140,7 +147,19 @@ unsigned oc_app_pump(oc_app *a)
             oc_store_sync_catalog(st, OC_CAT_COMMAND);
         }
         oc_app_relist(a);
+        a->def_next = 0;
     } else if (ns.stream != OC_CONN_CONNECTED) a->was_connected = 0;
+    /* a fresh server answers null until its model list has loaded: ask again every 3 s */
+    if (ns.stream == OC_CONN_CONNECTED && !*a->def_model && !a->def_pending && oc_now_ms() >= a->def_next) {
+        const char *dir = oc_core_directory(a->core);
+        oc_buf q = { 0 };
+        int first = 1;
+        oc_buf_put(&q, "/api/model/default");
+        if (dir) oc_buf_query(&q, &first, "location[directory]", dir);
+        if (enqueue(a, RQ_DEFMODEL, "GET", q.p, NULL, NULL, NULL) == 0) a->def_pending = 1;
+        oc_buf_free(&q);
+        a->def_next = oc_now_ms() + 3000;
+    }
     unsigned bits = s.bits | a->extra;
     a->extra = 0;
     return bits;
@@ -190,8 +209,11 @@ static void done(void *ctx, const oc_net_reply *r)
     int ok = r->err == OC_NET_OK && r->status >= 200 && r->status < 300;
     char why[200];
     static const char *const what[] = { "new session", "prompt", "abort", "permission", "session list",
-                                        "agent", "model", "command", "form", "file search", "diff", "revert", "folder", "file", "status", "MCP" };
-    if (p->kind == RQ_INFO) {
+                                        "agent", "model", "command", "form", "file search", "diff", "revert", "folder", "file", "status", "MCP", "default model" };
+    if (p->kind == RQ_DEFMODEL && !ok) a->def_pending = 0;
+    if (p->kind == RQ_DEFMODEL && !ok) {
+        /* quietly: the picker keeps saying "default model" */
+    } else if (p->kind == RQ_INFO) {
         /* each part stands alone: one that fails shows its error in place, without a notice */
         if (p->gen == a->info_gen) {
             json_t *j = ok ? json_loadb(r->body, r->len, 0, NULL) : NULL;
@@ -226,6 +248,20 @@ static void done(void *ctx, const oc_net_reply *r)
         }
     } else if (p->kind == RQ_REVERT) {
         a->extra |= OC_APP_ROWS | OC_APP_TRANSCRIPT;
+    } else if (p->kind == RQ_DEFMODEL) {
+        a->def_pending = 0;
+        json_t *j = json_loadb(r->body, r->len, 0, NULL);
+        json_t *d = json_object_get(j, "data");
+        const char *pid = json_string_value(json_object_get(d, "providerID"));
+        const char *mid = json_string_value(json_object_get(d, "modelID"));
+        if (!mid) mid = json_string_value(json_object_get(d, "id"));
+        const char *name = json_string_value(json_object_get(d, "name"));
+        if (pid && mid) {
+            snprintf(a->def_model, sizeof a->def_model, "%s/%s", pid, mid);
+            snprintf(a->def_model_name, sizeof a->def_model_name, "%s", name ? name : mid);
+            a->extra |= OC_APP_CATALOG;
+        }
+        json_decref(j);
     } else if (p->kind == RQ_MCP) {
         info_get(a, "mcp", "/api/mcp");
     } else if (p->kind == RQ_FIND) {
@@ -594,6 +630,12 @@ int oc_app_info_refresh(oc_app *a)
 }
 
 const json_t *oc_app_info(oc_app *a) { return a->info; }
+
+const char *oc_app_default_model(oc_app *a, const char **name)
+{
+    if (name) *name = a->def_model_name;
+    return a->def_model;
+}
 
 int oc_app_mcp(oc_app *a, const char *server, int connect)
 {

@@ -144,6 +144,7 @@ static void on_pair(void *ctx, const oc_net_reply *r)
     json_decref(j);
     created = c ? 1 : -1;
 }
+static int has_default(void) { return *oc_app_default_model(A, NULL) != 0; }
 static int agent_is_plan(void)
 {
     json_t *s = oc_store_session(oc_core_store(oc_app_core(A)), oc_app_selected(A));
@@ -214,6 +215,11 @@ int main(int argc, char **argv)
 
     /* pickers: catalogs arrive after connect */
     CHECK(until(catalogs, 15000), "agents and models read");
+    {
+        const char *dn = NULL;
+        CHECK(until(has_default, 30000) && strchr(oc_app_default_model(A, &dn), '/') && dn && *dn, "default model %s (%s)",
+              oc_app_default_model(A, &dn), dn ? dn : "");
+    }
     oc_view_item it[64];
     int na = oc_view_agents(oc_core_store(oc_app_core(A)), it, 64);
     int plan = -1;
