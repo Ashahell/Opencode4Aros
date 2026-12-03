@@ -44,6 +44,7 @@ uint64_t  oc_send(oc_core *c, const char *method, const char *path, json_t *json
 
 oc_client *oc_api(oc_core *c);             /* for the generated ocapi_* calls */
 oc_store  *oc_core_store(oc_core *c);
+const char *oc_core_directory(oc_core *c);   /* the location's directory, NULL before oc_connect() */
 oc_net    *oc_core_net(oc_core *c);
 void       oc_free(oc_core *c);
 

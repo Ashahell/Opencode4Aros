@@ -6,6 +6,7 @@
  * session is made first). */
 #include "oc_app.h"
 #include "oc_view.h"
+#include "oc_form.h"
 #include "t.h"
 #include <stdlib.h>
 #include <string.h>
@@ -59,6 +60,56 @@ static int catalogs(void)
 {
     oc_store *st = oc_core_store(oc_app_core(A));
     return oc_store_catalog(st, OC_CAT_AGENT) && oc_store_catalog(st, OC_CAT_MODEL);
+}
+
+static int created;
+static void on_created(void *ctx, const oc_net_reply *r) { (void)ctx; created = r->err == OC_NET_OK && r->status == 200 ? 1 : -1; }
+static int form_done(void) { return created != 0; }
+
+/* the first pending form of the selected session, or NULL */
+static json_t *pending_form(void)
+{
+    json_t *fs = oc_store_forms(oc_core_store(oc_app_core(A)), oc_app_selected(A));
+    size_t i;
+    json_t *f;
+    json_array_foreach(fs, i, f) {
+        const char *st = json_string_value(json_object_get(json_object_get(f, "state"), "status"));
+        if (!st || !strcmp(st, "pending")) return f;
+    }
+    return NULL;
+}
+static int has_form(void) { return pending_form() != NULL; }
+static int no_form(void) { return pending_form() == NULL; }
+static int has_prompt_text(void)
+{
+    char *t = transcript();
+    int ok = strstr(t, "what does @notes.txt say?") != NULL;
+    free(t);
+    return ok;
+}
+static int found_any(void) { return json_array_size(oc_app_found(A)) > 0; }
+
+/* the server's copy of the prompt carries the file (the store's copy comes from events,
+ * which leave the attachment out) */
+static int user_has_file(void)
+{
+    char path[200];
+    snprintf(path, sizeof path, "/api/session/%s/message?limit=20", oc_app_selected(A));
+    oc_net_reply *r = oc_net_call(oc_core_net(oc_app_core(A)), "GET", path, NULL, NULL, NULL, 0);
+    json_t *j = r && r->err == OC_NET_OK ? json_loadb(r->body, r->len, 0, NULL) : NULL;
+    int ok = 0;
+    size_t i;
+    json_t *x;
+    json_array_foreach(json_object_get(j, "data"), i, x) {
+        const char *t = json_string_value(json_object_get(x, "text"));
+        json_t *f = json_array_get(json_object_get(x, "files"), 0);
+        const char *uri = json_string_value(json_object_get(json_object_get(f, "source"), "uri"));   /* stored as {data, mime, source:{uri}, name} */
+        if (t && strstr(t, "@notes.txt") && uri && !strncmp(uri, "file://", 7) && strstr(uri, "/notes.txt")) ok = 1;
+    }
+    if (!ok && getenv("APPDEBUG") && r) fprintf(stderr, "%.*s\n", (int)(r->len > 3000 ? 3000 : r->len), r->body);
+    json_decref(j);
+    oc_net_reply_free(r);
+    return ok;
 }
 
 static int agent_is_plan(void)
@@ -136,6 +187,66 @@ int main(int argc, char **argv)
     seen = 0;
     CHECK(oc_app_command(A, "no-such-command", "") == 0, "command sent");
     CHECK(until(noticed, 10000) && strstr(oc_app_notice(A), "command failed"), "unknown command -> notice (%s)", oc_app_notice(A));
+
+    /* forms: one made through the API, answered from the app; a second one cancelled */
+    char fpath[200];
+    snprintf(fpath, sizeof fpath, "/api/session/%s/form", first);
+    json_t *fb = json_loads("{\"title\":\"Pick\",\"fields\":[{\"key\":\"n\",\"type\":\"integer\",\"required\":true,"
+                            "\"minimum\":1},{\"key\":\"ok\",\"type\":\"boolean\",\"default\":true}]}", 0, NULL);
+    created = 0;
+    seen = 0;      /* before the send: the form may reach the store with the reply */
+    oc_send(oc_app_core(A), "POST", fpath, fb, on_created, NULL);
+    CHECK(until(form_done, 10000) && created == 1, "form created");
+    CHECK(until(has_form, 10000), "form reaches the store");
+    CHECK(seen & OC_APP_FORMS, "forms bit");
+    json_t *form = pending_form();
+    if (form) {
+        char fid[96], err[96];
+        snprintf(fid, sizeof fid, "%s", json_string_value(json_object_get(form, "id")));
+        json_t *ans = oc_form_defaults(form);
+        CHECK(oc_form_check(form, ans, err, sizeof err) == -1, "n missing: %s", err);
+        json_object_set_new(ans, "n", json_integer(4));
+        json_t *reply = oc_form_reply(form, ans);
+        seen = 0;
+        CHECK(oc_app_form_reply(A, fid, reply) == 0, "form reply sent");
+        CHECK(until(idle, 10000) && !noticed(), "form reply accepted (%s)", oc_app_notice(A));
+        CHECK(until(no_form, 10000), "form no longer pending");
+        json_decref(reply);
+        json_decref(ans);
+    }
+    created = 0;
+    oc_send(oc_app_core(A), "POST", fpath, fb, on_created, NULL);
+    until(form_done, 10000);
+    CHECK(until(has_form, 10000), "second form");
+    form = pending_form();
+    if (form) {
+        char fid[96];
+        snprintf(fid, sizeof fid, "%s", json_string_value(json_object_get(form, "id")));
+        seen = 0;
+        CHECK(oc_app_form_cancel(A, fid) == 0, "cancel sent");
+        CHECK(until(idle, 10000) && !noticed(), "cancel accepted (%s)", oc_app_notice(A));
+        CHECK(until(no_form, 10000), "cancelled form gone");
+    }
+    json_decref(fb);
+
+    /* @file: a file in the location is found, picked and attached */
+    const char *dir = oc_core_directory(oc_app_core(A));
+    char fname[512];
+    snprintf(fname, sizeof fname, "%s/notes.txt", dir ? dir : ".");
+    FILE *nf = fopen(fname, "w");
+    if (nf) { fputs("remember the milk\n", nf); fclose(nf); }
+    CHECK(nf != NULL, "wrote %s", fname);
+    seen = 0;
+    CHECK(oc_app_find(A, "notes") == 0, "find sent");
+    CHECK(until(found_any, 10000) && (seen & OC_APP_FOUND), "file found");
+    const char *fp = json_string_value(json_object_get(json_array_get(oc_app_found(A), 0), "path"));
+    CHECK(fp && !strcmp(fp, "notes.txt"), "found path: %s", fp ? fp : "");
+    oc_app_pick_file(A, "notes.txt");
+    CHECK(oc_app_prompt(A, "what does @notes.txt say?") == 0, "prompt with a mention");
+    CHECK(until(has_prompt_text, 15000) && user_has_file(), "the user message carries the file");
+
+    oc_app_abort(A);
+    until(idle, 10000);
 
     /* project filter: the session's project keeps it, a made-up one drops it */
     const char *proj = json_string_value(json_object_get(oc_store_session(oc_core_store(oc_app_core(A)), first), "projectID"));

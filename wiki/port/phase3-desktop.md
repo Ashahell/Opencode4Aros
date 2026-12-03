@@ -6,7 +6,7 @@
 
 ## Summary
 
-The Zune desktop is split in two. A portable layer (`app/oc_view.c`, `app/oc_app.c`) turns the store into what the window shows and user actions into requests; it has host tests, including one against a real `opencode serve`. A thin Zune layer (`app/aros/`) draws it. The first slice connects, lists sessions, shows a transcript with tool cards, sends prompts, interrupts, and answers permissions. The second adds the server's session list, a project filter, agent and model pickers, slash commands, prompt history and saved servers. Both pass on QEMU and on the real Dell, where a free model answered a prompt and ran tools (`glob`, `read`) for a session driven from AROS.
+The Zune desktop is split in two. A portable layer (`app/oc_view.c`, `app/oc_app.c`) turns the store into what the window shows and user actions into requests; it has host tests, including one against a real `opencode serve`. A thin Zune layer (`app/aros/`) draws it. The first slice connects, lists sessions, shows a transcript with tool cards, sends prompts, interrupts, and answers permissions. The second adds the server's session list, a project filter, agent and model pickers, slash commands, prompt history and saved servers. The third adds forms, @file mentions, pairing codes and queued prompts. All pass on QEMU and the real Dell. **The Phase 3 exit run passed on the Dell**: from the AROS desktop, a free model wrote, built, ran and committed a small C program in a scratch project. The same run cannot happen on QEMU yet, because the lane's server has no internet.
 
 ## Parts
 
@@ -25,6 +25,20 @@ Pickers show primary and `all` agents (not subagents or hidden ones), chat model
 
 The default provider is `opencode` with free models (first `big-pickle`), so a fresh server can answer without any key.
 
+## Forms, files and queued prompts
+
+`app/oc_form.c` holds the form rules: field types string, number, integer, boolean, multiselect and external; `hidden`; `when` conditions (eq/neq) against the current answer; checks for required, ranges, whole numbers, lengths, item counts and known options. Only shown fields are sent. The Zune form window has one row per field and hides rows as conditions change; Submit replies, Cancel or closing the window cancels.
+
+An `@` pop-up searches `/api/fs/find` for the word after the last `@` and puts `@path` into the composer. A picked path still written in the prompt becomes a `file://` attachment; the server stores the file's content with the message.
+
+A prompt sent while the session is busy waits in the session inbox; the transcript ends with a "Queued" block for those.
+
+The connect window takes a pair code; `oc_pair()` turns it into a token that becomes the saved password.
+
+## Exit run
+
+On 2026-12-03, on the Dell, against a server of ours in a scratch git project: one prompt asked for `hello.c`, a Makefile, a build, a run and a commit. The agent used `shell`, `read` and `write`, built and ran the program (`Hello from AROS`), and committed `0f75089 Add hello program and Makefile`. The desktop reported `reply shown, ... transcript 4834 bytes 2203 px 126 draws, 0 notices`.
+
 ## Message shapes used
 
 `Session.Message.Info` is a union tagged by `type`. Assistant `content` holds `text`, `reasoning` and `tool` items; a tool's `state.status` is `streaming`, `running`, `completed` or `error`. An `idle` message with outcome `failed` or `interrupted` is shown; `succeeded` is not. A prompt request returns once the message is queued, not when the agent finishes.
@@ -38,19 +52,23 @@ The default provider is `opencode` with free models (first `big-pickle`), so a f
 | Dell | `PASS desktop: connected, 1 sessions, prompt shown, transcript 252 bytes 153 px 12 draws, 0 notices` (started directly) |
 | Host, slice 2 | `PASS view: 46 checks`; `PASS app: 40 checks` |
 | QEMU, slice 2 | `PASS desktop: connected, 8 sessions, 3 projects, 2 agents, 11 models, 4 commands, prompt shown, ...`; no model reply, as the lane's server has no internet |
+| Host, slice 3 | `PASS view: 69 checks`; `PASS app: 57 checks` (forms answered and cancelled, @file attached) |
+| QEMU, slice 3 | form answered from the widgets `{'n': 3, 'ok': True}`; @file prompt queued with README.md attached; `forms 1/1, files 1` |
+| Dell, exit run | `PASS desktop: connected, 1 sessions, 1 projects, 2 agents, 10 models, 4 commands, prompt shown, reply shown, forms 0/0, files 0, transcript 4834 bytes 2203 px 126 draws, 0 notices` |
 | Dell, slice 2 | `PASS desktop: connected, 6 sessions, 3 projects, 2 agents, 10 models, 4 commands, prompt shown, reply shown, transcript 1208 bytes 881 px 29 draws, 0 notices`; the agent ran `glob` and `read` |
 
 The binary is 10335152 bytes (text 5569748), most of it curl, OpenSSL and the generated API.
 
 ## Zune notes
 
+- Injected clicks and keys from the test agent did not reach the app's windows on QEMU; `--ui-close` did. Unattended runs use `AUTOFORM` (submit forms as the widgets hold them) and `FIND=word` (pick the first match and send) instead.
 - The SDK has no `CheckMark()` macro; build one from `ImageObject` with `MUII_CheckMark`.
 - Convert codesets results into malloc'd copies at once, so nothing is freed by the wrong allocator (the S0.7 crash).
 - On the Dell, start the program directly: `Run` gives it no CLI (see [Phase 1 Foundations](phase1-foundations.md)).
 
 ## Still to do in Phase 3
 
-@file completion, forms, pairing code and QR, locations (sub-directories), per-part collapsing, streaming without redrawing the whole transcript, and the exit run: a full coding session. The LAN server's working directory is this repository, so that run needs a scratch project on the server side.
+The exit run on QEMU (the lane needs a server with internet), QR pairing, locations (sub-directories), per-part collapsing, and streaming without laying out the whole transcript on every change.
 
 ## See Also
 

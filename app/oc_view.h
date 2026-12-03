@@ -53,6 +53,8 @@ enum {
 
 /* Appends the Markdown for a transcript (array of Session.Message.Info, oldest first). */
 void oc_view_transcript(const json_t *messages, unsigned flags, oc_buf *out);
+/* Prompts waiting in the session inbox (array of Session.Inbox entries): a "Queued" block. */
+void oc_view_pending(const json_t *pending, oc_buf *out);
 /* One assistant tool call as a bullet plus an output block. */
 void oc_view_tool(const json_t *tool, unsigned flags, oc_buf *out);
 /* "read src/main.c" from a tool's name and input. */

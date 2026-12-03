@@ -78,13 +78,13 @@ $(B)/test_core: tests/net/test_core.c $(CORE_SRC) | $(B)
 
 WS_SRC   := ocore/src/oc_ws.c ocore/src/oc_sys.c
 
-APP_SRC  := app/oc_app.c app/oc_view.c
+APP_SRC  := app/oc_app.c app/oc_view.c app/oc_form.c
 
 $(B)/test_app: tests/live/test_app.c $(APP_SRC) $(CORE_SRC) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Iapp -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
 
-$(B)/test_view: tests/unit/test_view.c app/oc_view.c ocore/src/oc_store.c ocore/src/oc_rt.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iapp -Itests/unit $^ $(HOSTLIBS) -o $@
+$(B)/test_view: tests/unit/test_view.c app/oc_view.c app/oc_form.c ocore/src/oc_store.c ocore/src/oc_rt.c | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iapp -Itests/unit $^ $(HOSTLIBS) -lm -o $@
 
 $(B)/test_ws: tests/net/test_ws.c $(WS_SRC) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -lcurl -lpthread -o $@

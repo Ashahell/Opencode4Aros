@@ -400,3 +400,27 @@ void oc_view_permission(const json_t *req, char *buf, size_t n)
         used += (size_t)snprintf(buf + used, n - used, "%s%s", i ? ", " : " ", json_string_value(r) ? json_string_value(r) : "");
     }
 }
+
+void oc_view_pending(const json_t *pending, oc_buf *out)
+{
+    size_t i;
+    json_t *e;
+    int head = 0;
+    json_array_foreach(pending, i, e) {
+        json_t *pl = json_object_get(e, "payload");
+        const char *t = jstr(pl, "text");
+        if (!*t) continue;
+        if (!head) { oc_buf_put(out, "## Queued\n\n"); head = 1; }
+        char line[200];
+        first_line(t, line, sizeof line);
+        oc_buf_put(out, "- ");
+        oc_buf_put(out, line);
+        size_t nf = json_array_size(json_object_get(pl, "files"));
+        if (nf) {
+            char n[32];
+            snprintf(n, sizeof n, " (%zu file%s)", nf, nf == 1 ? "" : "s");
+            oc_buf_put(out, n);
+        }
+        oc_buf_put(out, "\n\n");
+    }
+}

@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { RQ_CREATE, RQ_PROMPT, RQ_ABORT, RQ_PERMIT, RQ_LIST, RQ_AGENT, RQ_MODEL, RQ_COMMAND };
+enum { RQ_CREATE, RQ_PROMPT, RQ_ABORT, RQ_PERMIT, RQ_LIST, RQ_AGENT, RQ_MODEL, RQ_COMMAND, RQ_FORM, RQ_FIND };
 
 typedef struct pending {
     oc_app *a;
@@ -28,6 +28,9 @@ struct oc_app {
     uint64_t list_gen;        /* only the newest list answer counts */
     char project[96];
     char agent[64], model[160];   /* for the next new session */
+    json_t *found;            /* last file search */
+    uint64_t find_gen;
+    json_t *picked;           /* path -> true, for @mentions */
 };
 
 static void note(oc_app *a, const char *fmt, const char *arg)
@@ -44,6 +47,8 @@ oc_app *oc_app_new(const oc_core_cfg *cfg)
     if (!a->core) { free(a); return NULL; }
     a->conn_seen = -1;
     a->listed = json_object();
+    a->found = json_array();
+    a->picked = json_object();
     return a;
 }
 
@@ -52,6 +57,8 @@ void oc_app_free(oc_app *a)
     if (!a) return;
     oc_free(a->core);   /* stops the task; unanswered requests are dropped with it */
     json_decref(a->listed);
+    json_decref(a->found);
+    json_decref(a->picked);
     free(a);
 }
 
@@ -81,9 +88,10 @@ static void on_change(void *ctx, const oc_store_change *c)
     if (c->what & OC_TOUCH_SESSION) s->bits |= OC_APP_ROWS;
     if (c->what & (OC_TOUCH_LOCATION | OC_TOUCH_PROJECTS)) s->bits |= OC_APP_CATALOG;
     int mine = *s->sel && (!*c->session || !strcmp(c->session, s->sel));
-    if (mine && (c->what & OC_TOUCH_MESSAGES)) s->bits |= OC_APP_TRANSCRIPT;
+    if (mine && (c->what & (OC_TOUCH_MESSAGES | OC_TOUCH_PENDING))) s->bits |= OC_APP_TRANSCRIPT;
     if (mine && (c->what & (OC_TOUCH_SESSION | OC_TOUCH_STATUS))) s->bits |= OC_APP_STATUS;
     if (mine && (c->what & OC_TOUCH_PERMS)) s->bits |= OC_APP_PERMS;
+    if (mine && (c->what & OC_TOUCH_FORMS)) s->bits |= OC_APP_FORMS;
 }
 
 unsigned oc_app_pump(oc_app *a)
@@ -95,7 +103,7 @@ unsigned oc_app_pump(oc_app *a)
         uint64_t rev = oc_store_revision(st);
         if (rev != a->rev) {
             if (oc_store_changes_since(st, a->rev, on_change, &s))
-                s.bits = OC_APP_ROWS | (*a->selected ? OC_APP_TRANSCRIPT | OC_APP_STATUS | OC_APP_PERMS : 0);
+                s.bits = OC_APP_ROWS | (*a->selected ? OC_APP_TRANSCRIPT | OC_APP_STATUS | OC_APP_PERMS | OC_APP_FORMS : 0);
             a->rev = rev;
         }
     }
@@ -123,11 +131,13 @@ void oc_app_select(oc_app *a, const char *session)
     const char *id = session ? session : "";
     if (!strcmp(id, a->selected)) return;
     snprintf(a->selected, sizeof a->selected, "%s", id);
-    a->extra |= OC_APP_SELECTED | OC_APP_TRANSCRIPT | OC_APP_STATUS | OC_APP_PERMS;
+    a->extra |= OC_APP_SELECTED | OC_APP_TRANSCRIPT | OC_APP_STATUS | OC_APP_PERMS | OC_APP_FORMS;
     oc_store *st = oc_core_store(a->core);
     if (*id && st) {
         if (!oc_store_messages(st, id)) oc_store_sync_messages(st, id);
         oc_store_sync_permissions(st, id);
+        oc_store_sync_forms(st, id);
+        oc_store_sync_pending(st, id);
     }
 }
 
@@ -135,6 +145,7 @@ void oc_app_select(oc_app *a, const char *session)
 
 static int enqueue(oc_app *a, int kind, const char *method, const char *path, json_t *body,
                 const char *session, const char *text);
+static json_t *prompt_body(oc_app *a, const char *text);
 
 static const char *reply_error(const oc_net_reply *r, char *buf, size_t n)
 {
@@ -157,11 +168,20 @@ static void done(void *ctx, const oc_net_reply *r)
     int ok = r->err == OC_NET_OK && r->status >= 200 && r->status < 300;
     char why[200];
     static const char *const what[] = { "new session", "prompt", "abort", "permission", "session list",
-                                        "agent", "model", "command" };
+                                        "agent", "model", "command", "form", "file search" };
     if (!ok) {
         char m[240];
         snprintf(m, sizeof m, "%s failed: %s", what[p->kind], reply_error(r, why, sizeof why));
         note(a, "%s", m);
+    } else if (p->kind == RQ_FIND) {
+        if (p->gen == a->find_gen) {
+            json_t *j = json_loadb(r->body, r->len, 0, NULL);
+            json_t *d = json_object_get(j, "data");
+            json_decref(a->found);
+            a->found = json_is_array(d) ? json_incref(d) : json_array();
+            json_decref(j);
+            a->extra |= OC_APP_FOUND;
+        }
     } else if (p->kind == RQ_LIST) {
         if (p->gen == a->list_gen) {
             json_t *j = json_loadb(r->body, r->len, 0, NULL);
@@ -182,7 +202,7 @@ static void done(void *ctx, const oc_net_reply *r)
         if (id) {
             oc_app_select(a, id);
             if (p->text) {
-                json_t *b = json_pack("{s:s}", "text", p->text);
+                json_t *b = prompt_body(a, p->text);
                 char path[160];
                 oc_buf e = { 0 };
                 oc_buf_put_escaped(&e, id);
@@ -207,6 +227,7 @@ static int enqueue(oc_app *a, int kind, const char *method, const char *path, js
     snprintf(p->session, sizeof p->session, "%s", session ? session : "");
     if (text && !(p->text = strdup(text))) { free(p); return -1; }
     if (kind == RQ_LIST) p->gen = a->list_gen;
+    if (kind == RQ_FIND) p->gen = a->find_gen;
     if (!oc_send(a->core, method, path, body, done, p)) { free(p->text); free(p); return -1; }
     a->busy++;
     a->extra |= OC_APP_STATUS;
@@ -249,6 +270,49 @@ int oc_app_new_session(oc_app *a, const char *title)
     return rc;
 }
 
+/* file:// URL for a path relative to the location; '/' kept, the rest escaped */
+static void file_url(oc_buf *u, const char *dir, const char *rel)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    oc_buf_put(u, "file://");
+    for (int part = 0; part < 2; part++) {
+        const char *s = part ? rel : dir;
+        if (part && (!u->len || u->p[u->len - 1] != '/')) oc_buf_put(u, "/");
+        for (; *s; s++) {
+            unsigned char c = (unsigned char)*s;
+            char one[4] = { (char)c, 0 };
+            if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+                strchr("-_.~/", c)) oc_buf_put(u, one);
+            else { one[0] = '%'; one[1] = hex[c >> 4]; one[2] = hex[c & 15]; one[3] = 0; oc_buf_put(u, one); }
+        }
+    }
+}
+
+/* {"text", "files"?}: picked paths still written as "@path" in the text become attachments */
+static json_t *prompt_body(oc_app *a, const char *text)
+{
+    json_t *b = json_pack("{s:s}", "text", text);
+    const char *dir = oc_core_directory(a->core);
+    json_t *files = json_array();
+    const char *path;
+    json_t *v;
+    json_object_foreach(a->picked, path, v) {
+        size_t n = strlen(path);
+        int named = 0;
+        for (const char *p = strchr(text, '@'); p && !named; p = strchr(p + 1, '@'))
+            if (!strncmp(p + 1, path, n) && (!p[1 + n] || strchr(" \t\n,.;:)", p[1 + n]))) named = 1;
+        if (!named || !dir) continue;
+        oc_buf u = { 0 };
+        file_url(&u, dir, path);
+        json_array_append_new(files, json_pack("{s:s,s:s}", "uri", u.p, "name", path));
+        oc_buf_free(&u);
+    }
+    if (json_array_size(files)) json_object_set(b, "files", files);
+    json_decref(files);
+    json_object_clear(a->picked);
+    return b;
+}
+
 int oc_app_prompt(oc_app *a, const char *text)
 {
     if (!text || !*text) return -1;
@@ -260,7 +324,7 @@ int oc_app_prompt(oc_app *a, const char *text)
     }
     char path[256];
     session_path(path, sizeof path, a->selected, "/prompt");
-    json_t *b = json_pack("{s:s}", "text", text);
+    json_t *b = prompt_body(a, text);
     int rc = enqueue(a, RQ_PROMPT, "POST", path, b, a->selected, NULL);
     json_decref(b);
     return rc;
@@ -364,4 +428,54 @@ int oc_app_submit(oc_app *a, const char *text)
     oc_store *st = oc_core_store(a->core);
     if (*a->selected && st && oc_view_parse_command(st, text, name, sizeof name, &args)) return oc_app_command(a, name, args);
     return oc_app_prompt(a, text);
+}
+
+/* ---------------------------------------------------------------- forms, files */
+
+int oc_app_form_reply(oc_app *a, const char *form, json_t *reply)
+{
+    if (!*a->selected || !form || !reply) return -1;
+    char tail[200], path[320];
+    oc_buf e = { 0 };
+    oc_buf_put_escaped(&e, form);
+    snprintf(tail, sizeof tail, "/form/%s/reply", e.p ? e.p : "");
+    oc_buf_free(&e);
+    session_path(path, sizeof path, a->selected, tail);
+    return enqueue(a, RQ_FORM, "POST", path, reply, a->selected, NULL);
+}
+
+int oc_app_form_cancel(oc_app *a, const char *form)
+{
+    if (!*a->selected || !form) return -1;
+    char tail[200], path[320];
+    oc_buf e = { 0 };
+    oc_buf_put_escaped(&e, form);
+    snprintf(tail, sizeof tail, "/form/%s", e.p ? e.p : "");
+    oc_buf_free(&e);
+    session_path(path, sizeof path, a->selected, tail);
+    return enqueue(a, RQ_FORM, "DELETE", path, NULL, a->selected, NULL);
+}
+
+int oc_app_find(oc_app *a, const char *query)
+{
+    const char *dir = oc_core_directory(a->core);
+    if (!dir || !query) return -1;
+    oc_buf q = { 0 };
+    int first = 1;
+    oc_buf_put(&q, "/api/fs/find");
+    oc_buf_query(&q, &first, "location[directory]", dir);
+    oc_buf_query(&q, &first, "query", query);
+    oc_buf_query(&q, &first, "type", "file");
+    oc_buf_query(&q, &first, "limit", "30");
+    a->find_gen++;
+    int rc = enqueue(a, RQ_FIND, "GET", q.p, NULL, NULL, NULL);
+    oc_buf_free(&q);
+    return rc;
+}
+
+const json_t *oc_app_found(oc_app *a) { return a->found; }
+
+void oc_app_pick_file(oc_app *a, const char *path)
+{
+    if (path && *path) json_object_set_new(a->picked, path, json_true());
 }

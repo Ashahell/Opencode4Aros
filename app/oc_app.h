@@ -23,6 +23,8 @@ enum oc_app_what {
     OC_APP_NOTICE     = 1 << 4,   /* a new notice (error or information) */
     OC_APP_SELECTED   = 1 << 5,   /* a different session is selected */
     OC_APP_CATALOG    = 1 << 6,   /* agents, models, commands or projects */
+    OC_APP_FORMS      = 1 << 7,   /* the selected session's forms */
+    OC_APP_FOUND      = 1 << 8,   /* new file search results */
 };
 
 oc_app     *oc_app_new(const oc_core_cfg *cfg);
@@ -59,6 +61,17 @@ int oc_app_prompt(oc_app *a, const char *text);
 int oc_app_abort(oc_app *a);
 /* Answers a permission request of the selected session: "once", "always" or "reject". */
 int oc_app_permit(oc_app *a, const char *request, const char *decision);
+
+/* Forms of the selected session: reply with oc_form_reply()'s object, or cancel. */
+int oc_app_form_reply(oc_app *a, const char *form, json_t *reply);
+int oc_app_form_cancel(oc_app *a, const char *form);
+
+/* File search in the location (for @mentions); results arrive with OC_APP_FOUND as an
+ * array of FileSystem.Entry. A newer search replaces an older one. */
+int           oc_app_find(oc_app *a, const char *query);
+const json_t *oc_app_found(oc_app *a);
+/* Marks a path as picked: a prompt that still names "@path" attaches the file. */
+void          oc_app_pick_file(oc_app *a, const char *path);
 
 /* The connection as one word: "connecting", "connected", "reconnecting", "password", ... */
 const char *oc_app_connection(oc_app *a);

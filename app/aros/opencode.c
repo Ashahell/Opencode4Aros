@@ -25,14 +25,16 @@
 
 #include "oc_app.h"
 #include "oc_view.h"
+#include "oc_form.h"
 #include "cs.h"
 #include "transcript.h"
 
-#define VERSION "0.3.1"
+#define VERSION "0.3.2"
 static const char vers[] __attribute__((used)) = "$VER: OpenCode " VERSION " (03.12.2026)";
 
 enum { ID_CONNECT = 1, ID_SELECT, ID_NEW, ID_SEND, ID_ABORT, ID_ONCE, ID_ALWAYS, ID_REJECT, ID_TOOLS,
-       ID_PROJECT, ID_AGENT, ID_MODEL, ID_CMD, ID_HIST, ID_SRV };
+       ID_PROJECT, ID_AGENT, ID_MODEL, ID_CMD, ID_HIST, ID_SRV, ID_FIND, ID_FILE,
+       ID_FORMCHANGE, ID_FORMOK, ID_FORMCANCEL };
 
 #define MAX_ROWS 200
 #define MAX_ITEMS 96
@@ -54,7 +56,9 @@ static struct {
     char *ids[MAX_ROWS];
     int nids;
     char perm_id[96];
-    pick pproj, pagent, pmodel, pcmd, phist, psrv;
+    pick pproj, pagent, pmodel, pcmd, phist, psrv, pfile;
+    Object *cpair;
+    int forms_shown, forms_answered, files_found, autoform, autofind;
     json_t *local;
     unsigned flags;
     BYTE sigbit;
@@ -214,7 +218,10 @@ static void refresh_transcript(void)
     oc_buf b = { 0 };
     const char *sel = oc_app_selected(G.oc);
     json_t *m = *sel ? oc_store_messages(store(), sel) : NULL;
-    if (m) oc_view_transcript(m, G.flags, &b);
+    if (m) {
+        oc_view_transcript(m, G.flags, &b);
+        oc_view_pending(oc_store_pending(store(), sel), &b);
+    }
     else if (*sel) oc_buf_put(&b, "Loading...\n");
     else oc_buf_put(&b, "# OpenCode\n\nPick a session on the left, or type a prompt below to start one.\n");
     DoMethod(G.tr, MUIM_Transcript_Set, (IPTR)b.p, (IPTR)b.len);
@@ -260,6 +267,286 @@ static void refresh_perms(void)
     set(G.permgrp, MUIA_ShowMe, TRUE);
 }
 
+static void form_act(ULONG id);
+static void use_file(void);
+
+static void act_send(void)
+{
+    const char *t = (const char *)XGET(G.input, MUIA_String_Contents);
+    if (!t || !*t) return;
+    char *u = cs_to_utf8(t);
+    if (u && oc_app_submit(G.oc, u) == 0) {
+        set(G.input, MUIA_String_Contents, (IPTR)"");
+        G.prompt_sent = 1;
+        oc_view_history_push(G.local, u, HISTORY_MAX);
+        oc_local_save(G.local);
+        refresh_history();
+    }
+    free(u);
+}
+
+/* ---------------------------------------------------------------- forms */
+
+#define FORM_MAX 32
+#define OPT_MAX 16
+
+static struct {
+    Object *win, *err;
+    Object *row[FORM_MAX], *w[FORM_MAX], *opt[FORM_MAX][OPT_MAX];
+    int n;
+    json_t *form;               /* our reference to the store's form */
+    char id[96];
+    char title[160];            /* window titles are not copied */
+} F;
+
+static Object *text_local(const char *utf8)
+{
+    char *l = cs_to_local(utf8 ? utf8 : "", -1);
+    Object *o = TextObject, MUIA_Text_Contents, (IPTR)(l ? l : ""), End;
+    free(l);
+    return o;
+}
+
+static const char *fstr(const json_t *o, const char *k)
+{
+    const char *v = json_string_value(json_object_get(o, k));
+    return v ? v : "";
+}
+
+static void form_close(void)
+{
+    if (!F.win) return;
+    set(F.win, MUIA_Window_Open, FALSE);
+    DoMethod(G.app, OM_REMMEMBER, (IPTR)F.win);
+    MUI_DisposeObject(F.win);
+    json_decref(F.form);
+    memset(&F, 0, sizeof F);
+}
+
+/* the answer as the widgets hold it; text that does not parse stays text so the check names it */
+static json_t *form_answer(void)
+{
+    json_t *a = oc_form_defaults(F.form);
+    size_t i;
+    json_t *f;
+    json_array_foreach(json_object_get(F.form, "fields"), i, f) {
+        if ((int)i >= F.n || !F.w[i]) continue;
+        const char *type = fstr(f, "type"), *key = fstr(f, "key");
+        if (!strcmp(type, "boolean")) json_object_set_new(a, key, json_boolean(XGET(F.w[i], MUIA_Selected)));
+        else if (!strcmp(type, "multiselect")) {
+            json_t *arr = json_array();
+            size_t k;
+            json_t *o;
+            json_array_foreach(json_object_get(f, "options"), k, o)
+                if (k < OPT_MAX && F.opt[i][k] && XGET(F.opt[i][k], MUIA_Selected)) json_array_append_new(arr, json_string(fstr(o, "value")));
+            json_object_set_new(a, key, arr);
+        } else if (strcmp(type, "external")) {
+            char *u = cs_to_utf8((const char *)XGET(F.w[i], MUIA_String_Contents));
+            int empty;
+            json_t *v = oc_form_parse(f, u ? u : "", &empty);
+            if (empty) json_object_del(a, key);
+            else json_object_set_new(a, key, v ? v : json_string(u));
+            free(u);
+        }
+    }
+    return a;
+}
+
+static void form_update(void)
+{
+    json_t *a = form_answer();
+    for (int i = 0; i < F.n; i++) if (F.row[i]) set(F.row[i], MUIA_ShowMe, oc_form_shown(F.form, a, (size_t)i));
+    json_decref(a);
+}
+
+static void form_open(json_t *form)
+{
+    memset(&F, 0, sizeof F);
+    F.form = json_incref(form);
+    snprintf(F.id, sizeof F.id, "%s", fstr(form, "id"));
+    char *t = cs_to_local(*fstr(form, "title") ? fstr(form, "title") : "Question", -1);
+    snprintf(F.title, sizeof F.title, "OpenCode - %s", t ? t : "");
+    free(t);
+    Object *grp = ColGroup(2), End;
+    Object *ok, *cancel;
+    if (!grp) return;
+    json_t *defaults = oc_form_defaults(form);
+    size_t i;
+    json_t *f;
+    json_array_foreach(json_object_get(form, "fields"), i, f) {
+        if (i >= FORM_MAX) break;
+        const char *type = fstr(f, "type"), *title = *fstr(f, "title") ? fstr(f, "title") : fstr(f, "key");
+        json_t *d = json_object_get(defaults, fstr(f, "key"));
+        Object *w = NULL, *lab = text_local(title);
+        if (!strcmp(type, "boolean")) w = checkmark(json_is_true(d));
+        else if (!strcmp(type, "multiselect")) {
+            w = VGroup, End;
+            size_t k;
+            json_t *o;
+            json_array_foreach(json_object_get(f, "options"), k, o) {
+                if (k >= OPT_MAX) break;
+                int on = 0;
+                size_t m;
+                json_t *dv;
+                json_array_foreach(d, m, dv) if (!strcmp(json_string_value(dv) ?: "", fstr(o, "value"))) on = 1;
+                Object *cm = checkmark(on);
+                Object *line = HGroup, Child, (IPTR)cm, Child, (IPTR)text_local(fstr(o, "label")), Child, (IPTR)HSpace(0), End;
+                F.opt[i][k] = cm;
+                if (line) DoMethod(w, OM_ADDMEMBER, (IPTR)line);
+                if (cm) DoMethod(cm, MUIM_Notify, MUIA_Selected, MUIV_EveryTime, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_FORMCHANGE);
+            }
+        } else if (!strcmp(type, "external")) {
+            char line[400];
+            snprintf(line, sizeof line, "%s (open in a browser)", fstr(f, "url"));
+            w = text_local(line);
+        } else {
+            char init[64] = "";
+            if (json_is_string(d)) snprintf(init, sizeof init, "%s", json_string_value(d));
+            else if (json_is_integer(d)) snprintf(init, sizeof init, "%lld", (long long)json_integer_value(d));
+            else if (json_is_real(d)) snprintf(init, sizeof init, "%g", json_real_value(d));
+            char *l = cs_to_local(init, -1);
+            w = StringObject, StringFrame, MUIA_String_MaxLen, 1024, MUIA_String_Contents, (IPTR)(l ? l : ""), MUIA_CycleChain, 1, End;
+            free(l);
+            if (w) DoMethod(w, MUIM_Notify, MUIA_String_Contents, MUIV_EveryTime, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_FORMCHANGE);
+        }
+        if (w && !strcmp(type, "boolean"))
+            DoMethod(w, MUIM_Notify, MUIA_Selected, MUIV_EveryTime, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_FORMCHANGE);
+        /* one row per field: label and widget in an HGroup so ShowMe hides both */
+        Object *row = HGroup, Child, (IPTR)lab, Child, (IPTR)w, End;
+        Object *desc = *fstr(f, "description") ? text_local(fstr(f, "description")) : HSpace(0);
+        F.row[i] = row; F.w[i] = w;
+        if (row) DoMethod(grp, OM_ADDMEMBER, (IPTR)row);
+        if (desc) DoMethod(grp, OM_ADDMEMBER, (IPTR)desc);
+        F.n = (int)i + 1;
+    }
+    json_decref(defaults);
+    F.win = WindowObject,
+        MUIA_Window_Title, (IPTR)F.title,
+        MUIA_Window_ID, MAKE_ID('O','C','F','M'),
+        WindowContents, (IPTR)(VGroup,
+            Child, (IPTR)grp,
+            Child, (IPTR)(F.err = TextObject, MUIA_Text_Contents, (IPTR)"", End),
+            Child, (IPTR)(HGroup,
+                Child, (IPTR)(ok = SimpleButton("_Submit")),
+                Child, (IPTR)HSpace(0),
+                Child, (IPTR)(cancel = SimpleButton("_Cancel")),
+            End),
+        End),
+    End;
+    if (!F.win) { json_decref(F.form); memset(&F, 0, sizeof F); return; }
+    DoMethod(G.app, OM_ADDMEMBER, (IPTR)F.win);
+    DoMethod(ok, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_FORMOK);
+    DoMethod(cancel, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_FORMCANCEL);
+    DoMethod(F.win, MUIM_Notify, MUIA_Window_CloseRequest, TRUE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_FORMCANCEL);
+    form_update();
+    set(F.win, MUIA_Window_Open, TRUE);
+    G.forms_shown++;
+}
+
+static json_t *first_pending_form(void)
+{
+    const char *sel = oc_app_selected(G.oc);
+    size_t i;
+    json_t *f;
+    json_array_foreach(*sel ? oc_store_forms(store(), sel) : NULL, i, f) {
+        const char *st = fstr(json_object_get(f, "state"), "status");
+        if (!*st || !strcmp(st, "pending")) return f;
+    }
+    return NULL;
+}
+
+static void refresh_forms(void)
+{
+    json_t *f = first_pending_form();
+    if (F.win && (!f || strcmp(F.id, fstr(f, "id")))) form_close();   /* answered elsewhere, or another session */
+    if (f && !F.win) {
+        form_open(f);
+        if (F.win && G.autoform) form_act(ID_FORMOK);   /* unattended: submit what the widgets hold */
+    }
+}
+
+static void form_act(ULONG id)
+{
+    if (!F.win) return;
+    if (id == ID_FORMCHANGE) { form_update(); set(F.err, MUIA_Text_Contents, (IPTR)""); return; }
+    if (id == ID_FORMCANCEL) { oc_app_form_cancel(G.oc, F.id); form_close(); return; }
+    json_t *a = form_answer();
+    char err[160];
+    if (oc_form_check(F.form, a, err, sizeof err)) { set_text_utf8(F.err, err); json_decref(a); return; }
+    json_t *r = oc_form_reply(F.form, a);
+    if (oc_app_form_reply(G.oc, F.id, r) == 0) G.forms_answered++;
+    json_decref(r);
+    json_decref(a);
+    form_close();
+}
+
+/* ---------------------------------------------------------------- @files */
+
+/* the "@word" being typed at the end of the composer, or NULL */
+static const char *at_word(const char *t)
+{
+    const char *at = strrchr(t, '@');
+    if (!at || strpbrk(at, " \t")) return NULL;
+    if (at > t && at[-1] != ' ' && at[-1] != '\t') return NULL;
+    return at;
+}
+
+static void start_find(void)
+{
+    const char *t = (const char *)XGET(G.input, MUIA_String_Contents);
+    const char *at = t ? at_word(t) : NULL;
+    char *u = cs_to_utf8(at ? at + 1 : "");
+    oc_app_find(G.oc, u ? u : "");
+    free(u);
+}
+
+static void show_found(void)
+{
+    const json_t *found = oc_app_found(G.oc);
+    size_t i;
+    json_t *e;
+    G.pfile.n = 0;
+    json_array_foreach(found, i, e) {
+        if (G.pfile.n >= MAX_ITEMS) break;
+        const char *p = fstr(e, "path");
+        oc_view_item *it = &G.pfile.items[G.pfile.n++];
+        snprintf(it->id, sizeof it->id, "%s", p);
+        snprintf(it->label, sizeof it->label, "%s", p);
+    }
+    if (G.pfile.n) G.files_found++;
+    pick_fill(&G.pfile, G.pfile.n ? NULL : "(no files)");
+    if (G.autofind) {
+        /* unattended: take the first match and send the composer */
+        G.autofind = 0;
+        if (G.pfile.n) { set(G.pfile.list, MUIA_List_Active, 0); use_file(); act_send(); }
+        return;
+    }
+    DoMethod(G.pfile.pop, MUIM_Popstring_Open);
+}
+
+static void use_file(void)
+{
+    oc_view_item *it = pick_active(&G.pfile);
+    if (!it) return;
+    const char *t = (const char *)XGET(G.input, MUIA_String_Contents);
+    char *u = cs_to_utf8(t ? t : "");
+    if (!u) return;
+    const char *at = at_word(u);
+    oc_buf b = { 0 };
+    if (at) oc_buf_putn(&b, u, (size_t)(at - u));
+    else { oc_buf_put(&b, u); if (*u && u[strlen(u) - 1] != ' ') oc_buf_put(&b, " "); }
+    oc_buf_put(&b, "@");
+    oc_buf_put(&b, it->id);
+    oc_buf_put(&b, " ");
+    oc_app_pick_file(G.oc, it->id);
+    char *l = cs_to_local(b.p, -1);
+    set(G.input, MUIA_String_Contents, (IPTR)(l ? l : ""));
+    free(l);
+    oc_buf_free(&b);
+    free(u);
+    set(G.win, MUIA_Window_ActiveObject, (IPTR)G.input);
+}
+
 static void pump(void)
 {
     unsigned w = oc_app_pump(G.oc);
@@ -268,6 +555,8 @@ static void pump(void)
     if (w & OC_APP_TRANSCRIPT) refresh_transcript();
     if (w & OC_APP_PERMS) refresh_perms();
     if (w & (OC_APP_STATUS | OC_APP_ROWS | OC_APP_TRANSCRIPT)) refresh_status();
+    if (w & OC_APP_FORMS) refresh_forms();
+    if (w & OC_APP_FOUND) show_found();
     if (w & OC_APP_CATALOG) refresh_catalog();
     else if (w & (OC_APP_SELECTED | OC_APP_STATUS)) refresh_choice();
     if (w & OC_APP_NOTICE) { set_text_utf8(G.notice, oc_app_notice(G.oc)); G.notices++; }
@@ -290,6 +579,8 @@ static Object *make_connect_window(const char *url)
                 Child, (IPTR)Label2("Password"),
                 Child, (IPTR)(G.cpw = StringObject, StringFrame, MUIA_String_Secret, TRUE, MUIA_String_MaxLen, 256,
                     MUIA_CycleChain, 1, End),
+                Child, (IPTR)Label2("Pair code"),
+                Child, (IPTR)(G.cpair = StringObject, StringFrame, MUIA_String_MaxLen, 64, MUIA_CycleChain, 1, End),
                 Child, (IPTR)Label1("Remember"),
                 Child, (IPTR)(HGroup, Child, (IPTR)(G.csave = checkmark(TRUE)), Child, (IPTR)HSpace(0), End),
             End),
@@ -342,6 +633,9 @@ static Object *make_main_window(void)
                         Child, (IPTR)make_pick(&G.pcmd, ID_CMD, "/"),
                     End),
                     Child, (IPTR)(HGroup, MUIA_HorizWeight, 0,
+                        Child, (IPTR)make_pick(&G.pfile, ID_FILE, "@"),
+                    End),
+                    Child, (IPTR)(HGroup, MUIA_HorizWeight, 0,
                         Child, (IPTR)make_pick(&G.phist, ID_HIST, "History"),
                     End),
                     Child, (IPTR)(bsend = SimpleButton("_Send")),
@@ -363,6 +657,14 @@ static Object *make_main_window(void)
     wire_pick(&G.pmodel, ID_MODEL);
     wire_pick(&G.pcmd, ID_CMD);
     wire_pick(&G.phist, ID_HIST);
+    wire_pick(&G.pfile, ID_FILE);
+    /* the @ pop-up's button searches first; the list opens when the answer arrives */
+    Object *fbtn = (Object *)XGET(G.pfile.pop, MUIA_Popstring_Button);
+    if (fbtn) {
+        set(G.pfile.pop, MUIA_Popstring_Toggle, FALSE);
+        DoMethod(fbtn, MUIM_KillNotify, MUIA_Pressed);
+        DoMethod(fbtn, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_FIND);
+    }
     DoMethod(G.prop, MUIM_Notify, MUIA_Prop_First, MUIV_EveryTime, (IPTR)G.tr, 2,
              MUIM_Transcript_ScrollTo, MUIV_TriggerValue);
     DoMethod(G.list, MUIM_Notify, MUIA_List_Active, MUIV_EveryTime, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_SELECT);
@@ -442,20 +744,7 @@ static void act(ULONG id)
         break;
     }
     case ID_NEW: oc_app_new_session(G.oc, NULL); break;
-    case ID_SEND: {
-        const char *t = (const char *)XGET(G.input, MUIA_String_Contents);
-        if (!t || !*t) break;
-        char *u = cs_to_utf8(t);
-        if (u && oc_app_submit(G.oc, u) == 0) {
-            set(G.input, MUIA_String_Contents, (IPTR)"");
-            G.prompt_sent = 1;
-            oc_view_history_push(G.local, u, HISTORY_MAX);
-            oc_local_save(G.local);
-            refresh_history();
-        }
-        free(u);
-        break;
-    }
+    case ID_SEND: act_send(); break;
     case ID_PROJECT: {
         oc_view_item *it = pick_active(&G.pproj);
         oc_app_set_project(G.oc, it ? it->id : NULL);
@@ -483,6 +772,9 @@ static void act(ULONG id)
         set(G.win, MUIA_Window_ActiveObject, (IPTR)G.input);
         break;
     }
+    case ID_FIND: start_find(); break;
+    case ID_FILE: use_file(); break;
+    case ID_FORMCHANGE: case ID_FORMOK: case ID_FORMCANCEL: form_act(id); break;
     case ID_HIST: {
         oc_view_item *it = pick_active(&G.phist);
         if (!it) break;
@@ -514,11 +806,13 @@ static ULONG now_s(void)
 
 int main(void)
 {
-    IPTR args[5] = { 0 };   /* URL, PASSWORD, SECS, PROMPT, SAVE */
-    struct RDArgs *rda = ReadArgs("URL,PASSWORD/K,SECS/K/N,PROMPT/K,SAVE/S", (IPTR *)args, NULL);
+    IPTR args[7] = { 0 };   /* URL, PASSWORD, SECS, PROMPT, SAVE, AUTOFORM, FIND */
+    struct RDArgs *rda = ReadArgs("URL,PASSWORD/K,SECS/K/N,PROMPT/K,SAVE/S,AUTOFORM/S,FIND/K", (IPTR *)args, NULL);
     if (!rda) { PrintFault(IoErr(), "OpenCode"); return 10; }
     const char *url = (const char *)args[0], *pw = (const char *)args[1], *prompt = (const char *)args[3];
     LONG secs = args[2] ? *(LONG *)args[2] : 0;
+    const char *find = (const char *)args[6];
+    G.autoform = args[5] != 0;
     int rc = 20;
     G.local = oc_local_load();
     json_t *saved = json_array_get(json_object_get(G.local, "servers"), 0);
@@ -576,6 +870,18 @@ int main(void)
         else if (id == ID_CONNECT && G.cwin) {
             const char *u = (const char *)XGET(G.curl, MUIA_String_Contents);
             const char *p = (const char *)XGET(G.cpw, MUIA_String_Contents);
+            const char *code = (const char *)XGET(G.cpair, MUIA_String_Contents);
+            char *token = NULL;
+            if (code && *code) {
+                /* a pair code from the host's UI: the token it gives is the password from now on */
+                char err[CURL_ERROR_SIZE + 64];
+                token = oc_pair(u, code, NULL, err, sizeof err);
+                if (!token) { set_text_utf8(G.cmsg, *err ? err : "Pairing failed."); continue; }
+                set(G.cpw, MUIA_String_Contents, (IPTR)token);
+                set(G.cpair, MUIA_String_Contents, (IPTR)"");
+                p = (const char *)XGET(G.cpw, MUIA_String_Contents);
+                free(token);
+            }
             if (start(u, p) == 0) {
                 if (XGET(G.csave, MUIA_Selected)) remember(u, p);
                 set(G.cwin, MUIA_Window_Open, FALSE);
@@ -589,6 +895,15 @@ int main(void)
             if (u && oc_app_submit(G.oc, u) == 0) G.prompt_sent = 1;
             free(u);
             prompted = 1;
+        }
+        if (connected && find && !G.autofind && !G.files_found && !strcmp(oc_app_connection(G.oc), "connected")
+            && (!prompt || *oc_app_selected(G.oc))) {
+            char line[200];
+            snprintf(line, sizeof line, "What is in @%s", find);
+            set(G.input, MUIA_String_Contents, (IPTR)line);
+            G.autofind = 1;
+            start_find();
+            find = NULL;
         }
         if (secs && now_s() - t0 >= (ULONG)secs) break;
         if (sigs) {
@@ -604,14 +919,16 @@ int main(void)
         DoMethod(G.tr, MUIM_Transcript_Stats, (IPTR)&draws, (IPTR)&len, (IPTR)&height);
         int ok = connected && G.rows_max > 0 && (!prompt || G.prompt_seen) && G.agents_max > 0 && G.models_max > 0;
         printf("%s desktop: %s, %d sessions, %d projects, %d agents, %d models, %d commands, prompt %s, reply %s, "
-               "transcript %ld bytes %ld px %ld draws, %d notices%s%s\n",
+               "forms %d/%d, files %d, transcript %ld bytes %ld px %ld draws, %d notices%s%s\n",
                ok ? "PASS" : "FAIL", connected ? oc_app_connection(G.oc) : "not connected", G.rows_max,
                G.projects_max, G.agents_max, G.models_max, G.commands_max,
-               !prompt ? "not asked" : G.prompt_seen ? "shown" : "missing", G.reply_seen ? "shown" : "none", (long)len, (long)height, (long)draws,
+               !prompt ? "not asked" : G.prompt_seen ? "shown" : "missing", G.reply_seen ? "shown" : "none",
+               G.forms_answered, G.forms_shown, G.files_found, (long)len, (long)height, (long)draws,
                G.notices, G.notices ? ": " : "", G.notices ? oc_app_notice(G.oc) : "");
         rc = ok ? 0 : 5;
     }
 out:
+    json_decref(F.form);
     if (G.app) MUI_DisposeObject(G.app);
     if (G.oc) oc_app_free(G.oc);
     for (int i = 0; i < G.nids; i++) free(G.ids[i]);

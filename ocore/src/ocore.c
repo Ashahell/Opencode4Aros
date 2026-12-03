@@ -46,6 +46,8 @@ oc_core *oc_init(const oc_core_cfg *cfg)
     return c;
 }
 
+const char *oc_core_directory(oc_core *c) { return c->dir; }
+
 void oc_events_signal(oc_core *c, void *task, int sigbit) { c->task = task; c->sigbit = sigbit; }
 void oc_events_callback(oc_core *c, void (*fn)(void *), void *ctx) { c->cb = fn; c->cb_ctx = ctx; }
 

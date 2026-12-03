@@ -1,5 +1,6 @@
 /* test_view.c - app/oc_view: session rows, transcript Markdown, tool cards, status, permissions. */
 #include "oc_view.h"
+#include "oc_form.h"
 #include "t.h"
 #include <stdlib.h>
 #include <string.h>
@@ -122,6 +123,81 @@ static void history(void)
     json_decref(doc);
 }
 
+static const char *FORM =
+    "{\"id\":\"frm_1\",\"sessionID\":\"s\",\"title\":\"Setup\",\"fields\":["
+    " {\"key\":\"name\",\"type\":\"string\",\"title\":\"Name\",\"required\":true,\"minLength\":2,\"maxLength\":5},"
+    " {\"key\":\"tests\",\"type\":\"boolean\",\"default\":true},"
+    " {\"key\":\"runs\",\"type\":\"integer\",\"minimum\":1,\"maximum\":9,\"when\":[{\"key\":\"tests\",\"op\":\"eq\",\"value\":true}],\"required\":true},"
+    " {\"key\":\"why\",\"type\":\"string\",\"when\":[{\"key\":\"tests\",\"op\":\"neq\",\"value\":true}],\"required\":true},"
+    " {\"key\":\"ratio\",\"type\":\"number\",\"default\":0.5},"
+    " {\"key\":\"langs\",\"type\":\"multiselect\",\"minItems\":1,\"maxItems\":2,"
+    "   \"options\":[{\"value\":\"c\",\"label\":\"C\"},{\"value\":\"asm\",\"label\":\"Asm\"},{\"value\":\"rexx\",\"label\":\"ARexx\"}]},"
+    " {\"key\":\"secret\",\"type\":\"string\",\"hidden\":true,\"default\":\"x\"},"
+    " {\"key\":\"docs\",\"type\":\"external\",\"url\":\"https://example.org\"}]}";
+
+static void forms(void)
+{
+    json_t *f = J(FORM);
+    json_t *a = oc_form_defaults(f);
+    char *t = json_dumps(a, JSON_COMPACT | JSON_SORT_KEYS);
+    CHECK(t && !strcmp(t, "{\"ratio\":0.5,\"secret\":\"x\",\"tests\":true}"), "defaults: %s", t ? t : "");
+    free(t);
+    CHECK(oc_form_shown(f, a, 2) && !oc_form_shown(f, a, 3), "when eq/neq");
+    CHECK(!oc_form_shown(f, a, 6) && oc_form_shown(f, a, 7), "hidden field not shown, external shown");
+    char err[96];
+    CHECK(oc_form_check(f, a, err, sizeof err) == -1 && !strcmp(err, "Name is required"), "required: %s", err);
+    json_object_set_new(a, "name", json_string("x"));
+    CHECK(oc_form_check(f, a, err, sizeof err) == -1 && !strcmp(err, "Name is too short"), "minLength: %s", err);
+    json_object_set_new(a, "name", json_string("abc"));
+    CHECK(oc_form_check(f, a, err, sizeof err) == -1 && !strcmp(err, "runs is required"), "shown required: %s", err);
+    json_object_set_new(a, "runs", json_integer(12));
+    CHECK(oc_form_check(f, a, err, sizeof err) == -1 && !strcmp(err, "runs must be at most 9"), "maximum: %s", err);
+    json_object_set_new(a, "runs", json_real(2.5));
+    CHECK(oc_form_check(f, a, err, sizeof err) == -1 && !strcmp(err, "runs must be a whole number"), "integer: %s", err);
+    json_object_set_new(a, "runs", json_integer(3));
+    CHECK(oc_form_check(f, a, err, sizeof err) == -1 && !strcmp(err, "langs: pick at least 1"), "minItems: %s", err);
+    json_object_set_new(a, "langs", json_pack("[s,s,s]", "c", "asm", "rexx"));
+    CHECK(oc_form_check(f, a, err, sizeof err) == -1 && !strcmp(err, "langs: pick at most 2"), "maxItems: %s", err);
+    json_object_set_new(a, "langs", json_pack("[s]", "basic"));
+    CHECK(oc_form_check(f, a, err, sizeof err) == -1 && !strcmp(err, "langs: unknown choice"), "options: %s", err);
+    json_object_set_new(a, "langs", json_pack("[s,s]", "c", "rexx"));
+    CHECK(oc_form_check(f, a, err, sizeof err) == 0, "valid (%s)", err);
+    json_t *r = oc_form_reply(f, a);
+    t = json_dumps(r, JSON_COMPACT | JSON_SORT_KEYS);
+    CHECK(t && !strcmp(t, "{\"answer\":{\"langs\":[\"c\",\"rexx\"],\"name\":\"abc\",\"ratio\":0.5,\"runs\":3,\"tests\":true}}"),
+          "reply: shown fields only: %s", t ? t : "");
+    free(t);
+    json_decref(r);
+    /* turning tests off hides runs and shows why */
+    json_object_set_new(a, "tests", json_false());
+    CHECK(oc_form_check(f, a, err, sizeof err) == -1 && !strcmp(err, "why is required"), "neq field now required: %s", err);
+    json_object_set_new(a, "why", json_string("slow"));
+    r = oc_form_reply(f, a);
+    CHECK(!json_object_get(json_object_get(r, "answer"), "runs") && json_object_get(json_object_get(r, "answer"), "why"),
+          "hidden-by-when value not sent");
+    json_decref(r);
+    json_decref(a);
+
+    int empty;
+    json_t *fi = json_array_get(json_object_get(f, "fields"), 2), *fn = json_array_get(json_object_get(f, "fields"), 4);
+    json_t *v = oc_form_parse(fi, "7", &empty);
+    CHECK(json_is_integer(v) && json_integer_value(v) == 7 && !empty, "parse integer");
+    json_decref(v);
+    CHECK(oc_form_parse(fi, "7.5", &empty) == NULL && !empty, "integer refuses 7.5");
+    CHECK(oc_form_parse(fi, "7x", &empty) == NULL, "integer refuses 7x");
+    CHECK(oc_form_parse(fi, "", &empty) == NULL && empty, "empty");
+    v = oc_form_parse(fn, " 0.25 ", &empty);
+    CHECK(json_is_real(v) && json_real_value(v) == 0.25, "spaces around a number are fine");
+    json_decref(v);
+    v = oc_form_parse(fn, "0.25", &empty);
+    CHECK(json_is_real(v) && json_real_value(v) == 0.25, "parse number");
+    json_decref(v);
+    v = oc_form_parse(json_array_get(json_object_get(f, "fields"), 0), "hi", &empty);
+    CHECK(json_is_string(v), "parse string");
+    json_decref(v);
+    json_decref(f);
+}
+
 static const char *TRANSCRIPT =
     "[{\"type\":\"user\",\"id\":\"m1\",\"time\":{\"created\":1},\"text\":\"fix the build\"},"
     " {\"type\":\"agent-switched\",\"id\":\"m2\",\"time\":{\"created\":2},\"agent\":\"plan\"},"
@@ -180,6 +256,14 @@ static void transcript(void)
     CHECK(f.p && strstr(f.p, "- **thinking**\n\nlook at make\nthen fix\n\n"), "reasoning expanded");
     oc_buf_free(&f);
 
+    json_t *pend = J("[{\"id\":\"m\",\"type\":\"user\",\"payload\":{\"text\":\"next one\\nmore\",\"files\":[{},{}]}},"
+                     " {\"id\":\"n\",\"type\":\"user\",\"payload\":{\"text\":\"\"}}]");
+    oc_buf q = { 0 };
+    oc_view_pending(pend, &q);
+    CHECK(q.p && !strcmp(q.p, "## Queued\n\n- next one (2 files)\n\n"), "queued: %s", q.p ? q.p : "");
+    oc_buf_free(&q);
+    json_decref(pend);
+
     oc_buf e = { 0 };
     json_t *empty = json_array();
     oc_view_transcript(empty, 0, &e);
@@ -221,6 +305,7 @@ int main(void)
     rows();
     pickers();
     history();
+    forms();
     transcript();
     misc();
     return t_done("view");
