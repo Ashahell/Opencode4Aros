@@ -106,7 +106,7 @@ Build rules for every C object (revised after Phase 0): clang 20 via `ci/x86_64-
 - `oc_local`: `ENVARC:OpenCode/` (servers, password via keyfile, pins, history, `cli.json` subset).
 - Public API `ocore.h`: `oc_init`, `oc_connect`, `oc_pair`, `oc_call_<op>` (generated), `oc_store_*`, `oc_events_signal`, `oc_free`.
 - Tests: upstream cli-rs store/event test cases ported to C; replay suites green on Linux and hosted AROS; fuzzers for SSE parser and decoders.
-- **Gate G2**: 1 h live soak on AROS, store matches server, `Avail` delta stable.
+- **Gate G2**: 1 h live soak on AROS, store matches server, `Avail` delta stable. **Passed 2026-12-03** on QEMU and the Dell (`wiki/port/gate-g2-report.md`).
 
 ### Phase 3 — Desktop MVP (≈6 weeks)
 | Feature | Zune |
