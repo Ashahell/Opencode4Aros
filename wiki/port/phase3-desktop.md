@@ -6,7 +6,7 @@
 
 ## Summary
 
-The Zune desktop is split in two. A portable layer (`app/oc_view.c`, `app/oc_app.c`) turns the store into what the window shows and user actions into requests; it has host tests, including one against a real `opencode serve`. A thin Zune layer (`app/aros/`) draws it. The first slice connects, lists sessions, shows a transcript with tool cards, sends prompts, interrupts, and answers permissions. The second adds the server's session list, a project filter, agent and model pickers, slash commands, prompt history and saved servers. The third adds forms, @file mentions, pairing codes and queued prompts. The fourth makes tool cards open and close with a click and lays out only the changed tail of the transcript. All pass on QEMU and the real Dell. **The Phase 3 exit run passed on the Dell and on QEMU**: from the AROS desktop, a free model wrote, built, ran and committed a small C program in a scratch project. On QEMU the guest reached a scratch server on the host through a socket bridge into the lane's network namespace.
+The Zune desktop is split in two. A portable layer (`app/oc_view.c`, `app/oc_app.c`) turns the store into what the window shows and user actions into requests; it has host tests, including one against a real `opencode serve`. A thin Zune layer (`app/aros/`) draws it. The first slice connects, lists sessions, shows a transcript with tool cards, sends prompts, interrupts, and answers permissions. The second adds the server's session list, a project filter, agent and model pickers, slash commands, prompt history and saved servers. The third adds forms, @file mentions, pairing codes and queued prompts. The fourth makes tool cards open and close with a click and lays out only the changed tail of the transcript. The fifth adds folders (locations) inside a project and phone pairing by QR code, which completes the Phase 3 feature list. All pass on QEMU and the real Dell. **The Phase 3 exit run passed on the Dell and on QEMU**: from the AROS desktop, a free model wrote, built, ran and committed a small C program in a scratch project. On QEMU the guest reached a scratch server on the host through a socket bridge into the lane's network namespace.
 
 ## Parts
 
@@ -34,6 +34,12 @@ An `@` pop-up searches `/api/fs/find` for the word after the last `@` and puts `
 A prompt sent while the session is busy waits in the session inbox; the transcript ends with a "Queued" block for those.
 
 The connect window takes a pair code; `oc_pair()` turns it into a token that becomes the saved password.
+
+## Folders and phone pairing
+
+A session runs in a directory (`location.directory`). The desktop offers a project's root, its sandboxes and every directory its sessions use, or takes a typed path below the root. New sessions are created there (`location` in POST `/api/session`) and the list shows only sessions in exactly that directory (`directory` on GET `/api/session`). Outside git a sub-directory can be a project of its own, so with a folder chosen the list is not also filtered by project.
+
+"Pair phone" asks the server for a one-time code (POST `/api/pair`, valid 5 minutes) and shows `<server>/auth/connect/<code>` as a QR code drawn in exact black and white. `app/oc_qr.c` encodes byte mode at error correction M, versions 1-10; the host test reads every symbol back with `zbarimg`. On QEMU a screen capture of the window decoded to the link, and the code redeemed once (HTTP 200, then 401).
 
 ## Exit run
 
@@ -64,20 +70,23 @@ On QEMU the lane's server has no internet, so a second server of ours ran on the
 | Host, slice 4 | `PASS view: 80 checks`; `PASS app: 57 checks` |
 | QEMU, exit run | `PASS desktop: connected, 3 sessions, 2 projects, 2 agents, 10 models, 4 commands, prompt shown, reply shown, forms 0/0, files 0, transcript 2960 bytes 1410 px 70 draws, 0 notices` |
 | Dell, slice 4 | `... transcript 16495 bytes 3485 px 26 draws 215 lines, laid 260 in 26 layouts, toggles 1 (738 -> 15794 bytes), 0 notices` |
+| Host, slice 5 | `PASS view: 99 checks`; `PASS qr: 42 checks`; `PASS app: 71 checks` |
+| QEMU, slice 5 | `... folder 1 sessions, session there, pair shown v4, 0 notices`; QR read back from the screen and redeemed once |
+| Dell, slice 5 | `... prompt shown, reply shown, ... folder 1 sessions, session there, pair shown v4, 0 notices` |
 | Dell, slice 2 | `PASS desktop: connected, 6 sessions, 3 projects, 2 agents, 10 models, 4 commands, prompt shown, reply shown, transcript 1208 bytes 881 px 29 draws, 0 notices`; the agent ran `glob` and `read` |
 
 The binary is 10335152 bytes (text 5569748), most of it curl, OpenSSL and the generated API.
 
 ## Zune notes
 
-- Injected clicks and keys from the test agent did not reach the app's windows on QEMU; `--ui-close` did. Unattended runs use `AUTOFORM` (submit forms as the widgets hold them), `FIND=word` (pick the first match and send) and `TOGGLE` (flip the first finished tool card through the class's own layout) instead.
+- Injected clicks and keys from the test agent did not reach the app's windows on QEMU; `--ui-close` did. Unattended runs use `AUTOFORM` (submit forms as the widgets hold them), `FIND=word` (pick the first match and send) and `TOGGLE` (flip the first finished tool card through the class's own layout), `FOLDER=path` and `PAIR` instead.
 - The SDK has no `CheckMark()` macro; build one from `ImageObject` with `MUII_CheckMark`.
 - Convert codesets results into malloc'd copies at once, so nothing is freed by the wrong allocator (the S0.7 crash).
 - On the Dell, start the program directly: `Run` gives it no CLI (see [Phase 1 Foundations](phase1-foundations.md)).
 
 ## Still to do in Phase 3
 
-QR pairing and locations (sub-directories).
+Nothing from the feature list. Phase 4 starts with the diff viewer and file browser.
 
 ## See Also
 

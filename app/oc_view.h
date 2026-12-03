@@ -29,12 +29,26 @@ typedef struct oc_view_row {
  * `project` keeps only that project's sessions. */
 int  oc_view_rows(oc_store *s, const json_t *listed, const char *project, oc_view_row *rows, int max);
 
+/* As oc_view_rows, but with a non-empty `dir` only the sessions whose location directory is
+ * exactly `dir` (the project is then not checked). */
+int  oc_view_rows_at(oc_store *s, const json_t *listed, const char *project, const char *dir,
+                     oc_view_row *rows, int max);
+
 /* Picker entries: id (what the server wants) and label (what the user sees). */
-typedef struct oc_view_item { char id[160]; char label[160]; } oc_view_item;
+typedef struct oc_view_item { char id[400]; char label[200]; } oc_view_item;
 int  oc_view_agents(oc_store *s, oc_view_item *items, int max);     /* primary, not hidden */
 int  oc_view_models(oc_store *s, oc_view_item *items, int max);     /* id "providerID/modelID" */
 int  oc_view_projects(oc_store *s, oc_view_item *items, int max);   /* label: name or last path part */
 int  oc_view_commands(oc_store *s, oc_view_item *items, int max);   /* id: name; label "/name - description" */
+/* A project's locations: its root (label "project root"), its sandboxes ("path (sandbox)"),
+ * then each directory a top-level session of it (or below its root) runs in; id: the directory, label:
+ * the path below the root. 0 when the project is unknown. */
+int  oc_view_locations(oc_store *s, const json_t *listed, const char *project, oc_view_item *items, int max);
+/* The project's root directory ("" when unknown). */
+const char *oc_view_project_dir(oc_store *s, const char *project);
+/* A typed location: absolute, or relative to root; "." and ".." folded. 0, or -1. */
+int  oc_view_location_resolve(const char *root, const char *text, char *out, size_t n);
+
 /* The session's agent id and model id ("providerID/modelID"), "" when not set. */
 void oc_view_session_choice(const json_t *session, char *agent, size_t an, char *model, size_t mn);
 

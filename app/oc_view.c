@@ -32,10 +32,17 @@ static int by_updated(const void *a, const void *b)
     return strcmp(x->id, y->id);
 }
 
-static int add_row(oc_view_row *tmp, int n, oc_store *s, const char *id, const json_t *info, const char *project)
+static const char *session_dir(const json_t *info)
+{
+    return jstr(json_object_get(info, "location"), "directory");
+}
+
+static int add_row(oc_view_row *tmp, int n, oc_store *s, const char *id, const json_t *info, const char *project,
+                   const char *dir)
 {
     if (json_string_value(json_object_get(info, "parentID"))) return n;
-    if (project && strcmp(jstr(info, "projectID"), project)) return n;
+    if (dir && *dir) { if (strcmp(session_dir(info), dir)) return n; }
+    else if (project && strcmp(jstr(info, "projectID"), project)) return n;
     if (oc_store_missing(s, id)) return n;
     if (json_object_get(json_object_get(info, "time"), "archived")) return n;
     oc_view_row *r = &tmp[n++];
@@ -50,6 +57,12 @@ static int add_row(oc_view_row *tmp, int n, oc_store *s, const char *id, const j
 
 int oc_view_rows(oc_store *s, const json_t *listed, const char *project, oc_view_row *rows, int max)
 {
+    return oc_view_rows_at(s, listed, project, NULL, rows, max);
+}
+
+int oc_view_rows_at(oc_store *s, const json_t *listed, const char *project, const char *dir,
+                    oc_view_row *rows, int max)
+{
     json_t *all = oc_store_sessions(s);
     const char *id;
     json_t *info;
@@ -59,11 +72,11 @@ int oc_view_rows(oc_store *s, const json_t *listed, const char *project, oc_view
     if (!tmp) return 0;
     json_object_foreach((json_t *)listed, id, info) {
         json_t *mine = json_object_get(all, id);
-        n = add_row(tmp, n, s, id, mine ? mine : info, project);
+        n = add_row(tmp, n, s, id, mine ? mine : info, project, dir);
     }
     json_object_foreach(all, id, info) {
         if (json_object_get(listed, id)) continue;
-        n = add_row(tmp, n, s, id, info, project);
+        n = add_row(tmp, n, s, id, info, project, dir);
     }
     json_object_foreach(all, id, info) {
         const char *parent = json_string_value(json_object_get(info, "parentID"));
@@ -132,6 +145,104 @@ int oc_view_projects(oc_store *s, oc_view_item *items, int max)
         n++;
     }
     return n;
+}
+
+const char *oc_view_project_dir(oc_store *s, const char *project)
+{
+    return project && *project ? jstr(json_object_get(oc_store_projects(s), project), "canonical") : "";
+}
+
+/* "" for the root itself, "sub/dir" below it, else the whole path */
+static void below(const char *root, const char *dir, char *buf, size_t n)
+{
+    size_t rl = strlen(root);
+    while (rl > 1 && root[rl - 1] == '/') rl--;
+    if (rl && !strncmp(dir, root, rl) && (!dir[rl] || dir[rl] == '/')) {
+        const char *r = dir + rl;
+        while (*r == '/') r++;
+        snprintf(buf, n, "%s", r);
+    } else snprintf(buf, n, "%s", dir);
+}
+
+static int add_location(oc_view_item *items, int n, int max, json_t *seen, const char *root, const char *dir,
+                        const char *what)
+{
+    if (!dir || !*dir || json_object_get(seen, dir)) return n;
+    json_object_set_new(seen, dir, json_true());
+    if (n < max) {
+        char rel[400], label[200];
+        below(root, dir, rel, sizeof rel);
+        if (!*rel) snprintf(label, sizeof label, "%.60s", what ? what : "project root");
+        else if (what) snprintf(label, sizeof label, "%.170s (%.20s)", rel, what);
+        else snprintf(label, sizeof label, "%.199s", rel);
+        item(&items[n], dir, label);
+    }
+    return n + 1;
+}
+
+int oc_view_locations(oc_store *s, const json_t *listed, const char *project, oc_view_item *items, int max)
+{
+    json_t *p = project && *project ? json_object_get(oc_store_projects(s), project) : NULL;
+    const char *root = jstr(p, "canonical");
+    int n = 0;
+    if (!p) return 0;
+    json_t *seen = json_object();
+    n = add_location(items, n, max, seen, root, root, NULL);
+    size_t i;
+    json_t *v;
+    json_array_foreach(json_object_get(p, "sandboxes"), i, v) {
+        const char *d = json_is_string(v) ? json_string_value(v) : jstr(v, "directory");
+        n = add_location(items, n, max, seen, root, d, "sandbox");
+    }
+    const char *id;
+    json_t *info;
+    json_t *all = oc_store_sessions(s);
+    for (int pass = 0; pass < 2; pass++)
+        json_object_foreach(pass ? all : (json_t *)listed, id, info) {
+            if (json_string_value(json_object_get(info, "parentID"))) continue;
+            /* the project's own sessions, and any below its root (outside git a sub-directory
+             * can be a project of its own) */
+            char rel[400];
+            below(root, session_dir(info), rel, sizeof rel);
+            if (strcmp(jstr(info, "projectID"), project) && !strcmp(rel, session_dir(info))) continue;
+            n = add_location(items, n, max, seen, root, session_dir(info), NULL);
+        }
+    json_decref(seen);
+    return n;
+}
+
+int oc_view_location_resolve(const char *root, const char *text, char *out, size_t n)
+{
+    while (text && (*text == ' ' || *text == '\t')) text++;
+    if (!text || !*text || !n) return -1;
+    oc_buf b = { 0 };
+    if (*text != '/') {
+        if (!root || *root != '/') return -1;
+        oc_buf_put(&b, root);
+        oc_buf_put(&b, "/");
+    }
+    oc_buf_put(&b, text);
+    /* normalise: no "." parts, ".." goes up, no doubled or trailing slashes */
+    char *parts[128];
+    int np = 0;
+    for (char *t = strtok(b.p, "/"); t; t = strtok(NULL, "/")) {
+        size_t tl = strlen(t);
+        while (tl && (t[tl - 1] == ' ' || t[tl - 1] == '\t')) t[--tl] = 0;
+        if (!tl || !strcmp(t, ".")) continue;
+        if (!strcmp(t, "..")) { if (np) np--; continue; }
+        if (np == 128) { oc_buf_free(&b); return -1; }
+        parts[np++] = t;
+    }
+    size_t len = 0;
+    out[0] = 0;
+    if (!np) snprintf(out, n, "/"), len = 1;
+    for (int i = 0; i < np; i++) {
+        int w = snprintf(out + len, n - len, "/%s", parts[i]);
+        if (w < 0 || (size_t)w >= n - len) { oc_buf_free(&b); return -1; }
+        len += (size_t)w;
+    }
+    oc_buf_free(&b);
+    return 0;
 }
 
 int oc_view_commands(oc_store *s, oc_view_item *items, int max)

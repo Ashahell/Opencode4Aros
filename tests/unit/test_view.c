@@ -108,6 +108,59 @@ static void pickers(void)
     oc_store_free(s);
 }
 
+static void locations(void)
+{
+    oc_store *s = oc_store_new("/w");
+    json_t *e = J("{\"type\":\"server.connected\",\"data\":{}}");
+    oc_store_apply(s, e);
+    json_decref(e);
+    oc_store_req rq;
+    while (oc_store_take_request(s, &rq)) {
+        json_t *b = rq.kind == OC_READ_PROJECTS
+            ? J("[{\"id\":\"p1\",\"canonical\":\"/w/app\",\"sandboxes\":[\"/w/app-wt\"]},{\"id\":\"p2\",\"canonical\":\"/other\"}]")
+            : J("{}");
+        oc_store_complete(s, &rq, 200, b);
+        json_decref(b);
+    }
+    CHECK(!strcmp(oc_view_project_dir(s, "p1"), "/w/app") && !*oc_view_project_dir(s, "nope") && !*oc_view_project_dir(s, NULL),
+          "project dir");
+    json_t *listed = J("{\"a\":{\"id\":\"a\",\"projectID\":\"p1\",\"location\":{\"directory\":\"/w/app/src/ui\"},\"time\":{\"updated\":3}},"
+                       " \"b\":{\"id\":\"b\",\"projectID\":\"p1\",\"location\":{\"directory\":\"/w/app\"},\"time\":{\"updated\":2}},"
+                       " \"c\":{\"id\":\"c\",\"projectID\":\"p1\",\"location\":{\"directory\":\"/w/app/src/ui\"},\"time\":{\"updated\":1}},"
+                       " \"d\":{\"id\":\"d\",\"projectID\":\"p2\",\"location\":{\"directory\":\"/other/x\"},\"time\":{\"updated\":1}},"
+                       " \"e\":{\"id\":\"e\",\"projectID\":\"p9\",\"location\":{\"directory\":\"/w/app/lib\"},\"time\":{\"updated\":1}},"
+                       " \"k\":{\"id\":\"k\",\"parentID\":\"a\",\"projectID\":\"p1\",\"location\":{\"directory\":\"/w/app/kid\"}}}");
+    oc_view_item it[8];
+    int n = oc_view_locations(s, listed, "p1", it, 8);
+    CHECK(n == 4, "root, sandbox, two session directories (%d)", n);
+    CHECK(n >= 3 && !strcmp(it[0].id, "/w/app") && !strcmp(it[0].label, "project root"), "root first: %s", it[0].label);
+    CHECK(n >= 3 && !strcmp(it[1].id, "/w/app-wt") && !strcmp(it[1].label, "/w/app-wt (sandbox)"), "sandbox: %s", it[1].label);
+    CHECK(n >= 3 && !strcmp(it[2].id, "/w/app/src/ui") && !strcmp(it[2].label, "src/ui"), "below the root: %s", it[2].label);
+    int lib = 0;
+    for (int i = 0; i < n && i < 8; i++) if (!strcmp(it[i].id, "/w/app/lib") && !strcmp(it[i].label, "lib")) lib = 1;
+    CHECK(lib, "a directory below the root counts even as another project");
+    CHECK(oc_view_locations(s, listed, "p1", it, 1) == 4, "count past max");
+    CHECK(oc_view_locations(s, listed, "nope", it, 8) == 0 && oc_view_locations(s, listed, NULL, it, 8) == 0, "no project");
+    oc_view_row r[8];
+    n = oc_view_rows_at(s, listed, "p1", "/w/app/src/ui", r, 8);
+    CHECK(n == 2 && !strcmp(r[0].id, "a") && !strcmp(r[1].id, "c"), "rows at one location (%d)", n);
+    CHECK(oc_view_rows_at(s, listed, "p1", "", r, 8) == 3, "empty location: the whole project");
+    CHECK(oc_view_rows_at(s, listed, "p1", "/w/app/lib", r, 8) == 1 && !strcmp(r[0].id, "e"), "a directory wins over the project");
+    json_decref(listed);
+
+    char out[64];
+    CHECK(!oc_view_location_resolve("/w/app", "src/ui", out, sizeof out) && !strcmp(out, "/w/app/src/ui"), "relative: %s", out);
+    CHECK(!oc_view_location_resolve("/w/app/", " ./src//ui/ ", out, sizeof out) && !strcmp(out, "/w/app/src/ui"), "tidied: %s", out);
+    CHECK(!oc_view_location_resolve("/w/app", "../lib", out, sizeof out) && !strcmp(out, "/w/lib"), "up: %s", out);
+    CHECK(!oc_view_location_resolve("/w/app", "/abs/x", out, sizeof out) && !strcmp(out, "/abs/x"), "absolute kept: %s", out);
+    CHECK(!oc_view_location_resolve("/w", "../..", out, sizeof out) && !strcmp(out, "/"), "not above /: %s", out);
+    CHECK(oc_view_location_resolve("", "rel", out, sizeof out) == -1, "relative needs a root");
+    CHECK(oc_view_location_resolve("/w", "  ", out, sizeof out) == -1, "empty refused");
+    char tiny[6];
+    CHECK(oc_view_location_resolve("/w/app", "src", tiny, sizeof tiny) == -1, "too long refused");
+    oc_store_free(s);
+}
+
 static void history(void)
 {
     json_t *doc = J("{\"servers\":[]}");
@@ -335,6 +388,7 @@ int main(void)
 {
     rows();
     pickers();
+    locations();
     history();
     forms();
     transcript();

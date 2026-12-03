@@ -7,6 +7,8 @@
 #include "oc_app.h"
 #include "oc_view.h"
 #include "oc_form.h"
+#include "oc_qr.h"
+#include <sys/stat.h>
 #include "t.h"
 #include <stdlib.h>
 #include <string.h>
@@ -112,6 +114,12 @@ static int user_has_file(void)
     return ok;
 }
 
+static int sub_known(void)
+{
+    json_t *si = oc_store_session(oc_core_store(oc_app_core(A)), oc_app_selected(A));
+    return json_string_value(json_object_get(json_object_get(si, "location"), "directory")) != NULL;
+}
+static int paired(void) { return (seen & OC_APP_PAIRED) != 0; }
 static int agent_is_plan(void)
 {
     json_t *s = oc_store_session(oc_core_store(oc_app_core(A)), oc_app_selected(A));
@@ -258,9 +266,61 @@ int main(int argc, char **argv)
         CHECK(until(idle, 10000) && json_object_get(oc_app_listed(A), first), "listed in its project");
         oc_app_set_project(A, "nothere");
         CHECK(until(idle, 10000) && json_object_size(oc_app_listed(A)) == 0, "made-up project lists nothing");
-        oc_app_set_project(A, NULL);
+        oc_app_set_project(A, pid);
         until(idle, 10000);
+        /* a location below the project: new sessions go there, the list keeps only them */
+        const char *root = oc_core_directory(oc_app_core(A));
+        char sub[600];
+        snprintf(sub, sizeof sub, "%s/sub", root ? root : "/nonexistent");
+        mkdir(sub, 0755);
+        oc_app_select(A, NULL);
+        oc_app_set_location(A, sub);
+        CHECK(!strcmp(oc_app_location(A), sub) && !strcmp(oc_app_work_directory(A), sub), "location set, work there");
+        until(idle, 10000);
+        CHECK(json_object_size(oc_app_listed(A)) == 0, "nothing listed there yet");
+        CHECK(oc_app_new_session(A, "in sub") == 0 && until(selected, 10000), "session made at the location");
+        until(sub_known, 10000);
+        json_t *si = oc_store_session(oc_core_store(oc_app_core(A)), oc_app_selected(A));
+        const char *sd = json_string_value(json_object_get(json_object_get(si, "location"), "directory"));
+        CHECK(sd && !strcmp(sd, sub), "the store has it there (%s)", sd ? sd : "none");
+        oc_app_relist(A);
+        until(idle, 10000);
+        CHECK(json_object_size(oc_app_listed(A)) == 1 && json_object_get(oc_app_listed(A), oc_app_selected(A)),
+              "listed at the location: only it (%zu)", json_object_size(oc_app_listed(A)));
+        oc_view_item it[8];
+        int nl = oc_view_locations(oc_core_store(oc_app_core(A)), oc_app_listed(A), pid, it, 8);
+        int has_sub = 0;
+        for (int i = 0; i < nl && i < 8; i++) if (!strcmp(it[i].id, sub) && !strcmp(it[i].label, "sub")) has_sub = 1;
+        CHECK(has_sub, "picker offers \"sub\" (%d locations)", nl);
+        oc_app_set_location(A, NULL);
+        until(idle, 10000);
+        CHECK(json_object_get(oc_app_listed(A), first) != NULL, "whole project again");
+        oc_app_set_location(A, sub);
+        oc_app_set_project(A, NULL);
+        CHECK(!*oc_app_location(A), "a project change clears the location");
+        until(idle, 10000);
+        oc_app_select(A, first);
     }
+
+    /* pairing: a one-time link; redeeming it gives a token once */
+    seen = 0;
+    CHECK(oc_app_pair(A) == 0, "pair asked");
+    CHECK(until(paired, 10000), "pair link arrived");
+    double ttl = 0;
+    const char *link = oc_app_pair_link(A, &ttl);
+    char want[300];
+    snprintf(want, sizeof want, "%s/auth/connect/", argv[1]);
+    CHECK(!strncmp(link, want, strlen(want)) && strlen(link) > strlen(want) + 10 && ttl > 0,
+          "link under /auth/connect/, ttl %.0f s", ttl);
+    char err[200];
+    char *tok = oc_pair(argv[1], link + strlen(want), NULL, err, sizeof err);
+    CHECK(tok && *tok, "the code redeems (%s)", tok ? "token" : err);
+    free(tok);
+    tok = oc_pair(argv[1], link + strlen(want), NULL, err, sizeof err);
+    CHECK(!tok, "only once (%s)", err);
+    free(tok);
+    oc_qr q;
+    CHECK(oc_qr_encode(link, strlen(link), &q) == 0 && q.version <= 5, "the link fits a small QR code (v%d)", q.version);
 
     seen = 0;
     oc_app_select(A, NULL);

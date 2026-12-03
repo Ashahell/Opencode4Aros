@@ -25,6 +25,7 @@ enum oc_app_what {
     OC_APP_CATALOG    = 1 << 6,   /* agents, models, commands or projects */
     OC_APP_FORMS      = 1 << 7,   /* the selected session's forms */
     OC_APP_FOUND      = 1 << 8,   /* new file search results */
+    OC_APP_PAIRED     = 1 << 9,   /* a new pairing link */
 };
 
 oc_app     *oc_app_new(const oc_core_cfg *cfg);
@@ -43,6 +44,19 @@ void        oc_app_relist(oc_app *a);
 /* Shows only one project's sessions (NULL: all); new sessions go to the server's default. */
 void        oc_app_set_project(oc_app *a, const char *project);
 const char *oc_app_project(oc_app *a);                        /* "" for all */
+
+/* Shows only sessions whose directory is exactly this one (NULL or "": all of the project);
+ * new sessions are made there. Changing the project clears it. */
+void        oc_app_set_location(oc_app *a, const char *directory);
+const char *oc_app_location(oc_app *a);                       /* "" for none */
+/* Where files are searched and attached: the selected session's directory, else the chosen
+ * location, else the server's default. NULL before connecting. */
+const char *oc_app_work_directory(oc_app *a);
+
+/* Asks the server for a one-time pairing code (POST /api/pair); OC_APP_PAIRED brings the link
+ * "<server>/auth/connect/<code>" for a phone to open. */
+int         oc_app_pair(oc_app *a);
+const char *oc_app_pair_link(oc_app *a, double *expires_in);   /* "" until then */
 
 /* Agent and model ("providerID/modelID") for the selected session, or for the next new
  * session when none is selected. */

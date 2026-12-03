@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { RQ_CREATE, RQ_PROMPT, RQ_ABORT, RQ_PERMIT, RQ_LIST, RQ_AGENT, RQ_MODEL, RQ_COMMAND, RQ_FORM, RQ_FIND };
+enum { RQ_CREATE, RQ_PROMPT, RQ_ABORT, RQ_PERMIT, RQ_LIST, RQ_AGENT, RQ_MODEL, RQ_COMMAND, RQ_FORM, RQ_FIND, RQ_PAIR };
 
 typedef struct pending {
     oc_app *a;
@@ -31,6 +31,10 @@ struct oc_app {
     json_t *found;            /* last file search */
     uint64_t find_gen;
     json_t *picked;           /* path -> true, for @mentions */
+    char location[512];       /* "" : the server's default; else an absolute directory */
+    char base[256];           /* the server URL, for pairing links */
+    char pair_link[512];
+    double pair_expires;      /* seconds the link lives, from the server */
 };
 
 static void note(oc_app *a, const char *fmt, const char *arg)
@@ -49,6 +53,9 @@ oc_app *oc_app_new(const oc_core_cfg *cfg)
     a->listed = json_object();
     a->found = json_array();
     a->picked = json_object();
+    snprintf(a->base, sizeof a->base, "%s", cfg && cfg->base ? cfg->base : "");
+    size_t bl = strlen(a->base);
+    while (bl && a->base[bl - 1] == '/') a->base[--bl] = 0;
     return a;
 }
 
@@ -168,11 +175,23 @@ static void done(void *ctx, const oc_net_reply *r)
     int ok = r->err == OC_NET_OK && r->status >= 200 && r->status < 300;
     char why[200];
     static const char *const what[] = { "new session", "prompt", "abort", "permission", "session list",
-                                        "agent", "model", "command", "form", "file search" };
+                                        "agent", "model", "command", "form", "file search", "pairing" };
     if (!ok) {
         char m[240];
         snprintf(m, sizeof m, "%s failed: %s", what[p->kind], reply_error(r, why, sizeof why));
         note(a, "%s", m);
+    } else if (p->kind == RQ_PAIR) {
+        json_t *j = json_loadb(r->body, r->len, 0, NULL);
+        const char *code = json_string_value(json_object_get(j, "code"));
+        if (code && *code) {
+            oc_buf e = { 0 };
+            oc_buf_put_escaped(&e, code);
+            snprintf(a->pair_link, sizeof a->pair_link, "%s/auth/connect/%s", a->base, e.p);
+            oc_buf_free(&e);
+            a->pair_expires = json_number_value(json_object_get(j, "expires_in"));
+            a->extra |= OC_APP_PAIRED;
+        } else note(a, "pairing: the server sent no code%s", "");
+        json_decref(j);
     } else if (p->kind == RQ_FIND) {
         if (p->gen == a->find_gen) {
             json_t *j = json_loadb(r->body, r->len, 0, NULL);
@@ -259,6 +278,7 @@ static json_t *create_body(oc_app *a, const char *title)
     if (*a->agent) json_object_set_new(b, "agent", json_string(a->agent));
     json_t *m = *a->model ? model_ref(a->model) : NULL;
     if (m) json_object_set_new(b, "model", m);
+    if (*a->location) json_object_set_new(b, "location", json_pack("{s:s}", "directory", a->location));
     return b;
 }
 
@@ -292,7 +312,7 @@ static void file_url(oc_buf *u, const char *dir, const char *rel)
 static json_t *prompt_body(oc_app *a, const char *text)
 {
     json_t *b = json_pack("{s:s}", "text", text);
-    const char *dir = oc_core_directory(a->core);
+    const char *dir = oc_app_work_directory(a);
     json_t *files = json_array();
     const char *path;
     json_t *v;
@@ -368,7 +388,9 @@ void oc_app_relist(oc_app *a)
     oc_buf_query(&q, &first, "order", "desc");
     oc_buf_query(&q, &first, "parentID", "null");
     oc_buf_query(&q, &first, "archived", "false");
-    if (*a->project) oc_buf_query(&q, &first, "project", a->project);
+    /* an exact directory is enough; outside git a sub-directory may be its own project */
+    if (*a->location) oc_buf_query(&q, &first, "directory", a->location);
+    else if (*a->project) oc_buf_query(&q, &first, "project", a->project);
     a->list_gen++;
     enqueue(a, RQ_LIST, "GET", q.p, NULL, NULL, NULL);
     oc_buf_free(&q);
@@ -379,9 +401,44 @@ void oc_app_set_project(oc_app *a, const char *project)
     const char *p = project ? project : "";
     if (!strcmp(p, a->project)) return;
     snprintf(a->project, sizeof a->project, "%s", p);
+    a->location[0] = 0;                 /* a location belongs to one project */
     json_object_clear(a->listed);
     a->extra |= OC_APP_ROWS;
     oc_app_relist(a);
+}
+
+const char *oc_app_location(oc_app *a) { return a->location; }
+
+void oc_app_set_location(oc_app *a, const char *directory)
+{
+    const char *d = directory ? directory : "";
+    if (!strcmp(d, a->location)) return;
+    snprintf(a->location, sizeof a->location, "%s", d);
+    json_object_clear(a->listed);
+    a->extra |= OC_APP_ROWS;
+    oc_app_relist(a);
+}
+
+const char *oc_app_work_directory(oc_app *a)
+{
+    json_t *s = *a->selected ? oc_store_session(oc_core_store(a->core), a->selected) : NULL;
+    if (!s) s = *a->selected ? json_object_get(a->listed, a->selected) : NULL;
+    const char *d = json_string_value(json_object_get(json_object_get(s, "location"), "directory"));
+    if (d && *d) return d;
+    if (*a->location) return a->location;
+    return oc_core_directory(a->core);
+}
+
+int oc_app_pair(oc_app *a)
+{
+    a->pair_link[0] = 0;
+    return enqueue(a, RQ_PAIR, "POST", "/api/pair", NULL, NULL, NULL);
+}
+
+const char *oc_app_pair_link(oc_app *a, double *expires_in)
+{
+    if (expires_in) *expires_in = a->pair_expires;
+    return a->pair_link;
 }
 
 int oc_app_set_agent(oc_app *a, const char *agent)
@@ -458,7 +515,7 @@ int oc_app_form_cancel(oc_app *a, const char *form)
 
 int oc_app_find(oc_app *a, const char *query)
 {
-    const char *dir = oc_core_directory(a->core);
+    const char *dir = oc_app_work_directory(a);
     if (!dir || !query) return -1;
     oc_buf q = { 0 };
     int first = 1;
