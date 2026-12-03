@@ -2,7 +2,7 @@
 
 > Sources: project work log, 2026-12-02; [AROS Rust toolchain](../aros/aros-rust-toolchain.md); [Machine link](../opencode/machine-link-protocol.md); [AROS-contrib components](../aros/aros-contrib-components.md); aros-development skill notes
 > Raw: [Phase 1 work log](../../raw/port/2026-12-02-phase1-log.md); [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md); [machine link sources](../../raw/opencode/machine-link-protocol-sources.md); [monorepo snapshot](../../raw/opencode/monorepo-snapshot-2.4.3.md); [Phase 2 work log](../../raw/port/2026-12-02-phase2-log.md)
-> Updated: 2026-12-02
+> Updated: 2026-12-03
 
 ## Overview
 
@@ -22,7 +22,8 @@ Ranked risks for the port, with the probe that retires each one early.
 | R10 | Upstream API churn (`experimental` = 43 operations) | frequent breaks | only bind stable groups first; gate experimental behind flags |
 | R12 | Dell: processes started by `Run` get no CLI, so the C startup takes the Workbench path and crashes before main | no `Run` or detached launch on that kickstart | cause measured in [Phase 1 Foundations](phase1-foundations.md); start directly, create tasks in code; AROS dos/shell fix |
 | R13 | AROSTCP offers TCP window scaling with its 128 KiB default buffer; with a peer that refuses it (QEMU SLIRP) it advertises a wrong window and sends no window update, so responses stall ~5 s | slow responses, event stream reconnect loop | measured in [Phase 2 Core](phase2-core.md); oc_net sets SO_RCVBUF 32768 on AROS; AROSTCP fix upstream |
-| R14 | AROS crashes under network load over e1000.device on 2 CPUs: `[Kernel:TLSF] free-list corruption`, Software Failure in bsdsocket.library, raised in an e1000.device allocation in a software interrupt | whole system halts after 5-10 minutes; likely the Dell's empty Software Failure requester | QEMU: e1000 died, rtl8139 ran 1 h clean under the same load ([Phase 2 Core](phase2-core.md)); fix belongs in e1000.device; writer not yet proven |
+| R14 | e1000.device 1.2 (09/15/26) on the QEMU image allocates a Tx buffer per frame in a soft interrupt and frees it in the hardware interrupt; the free races task allocations and corrupts the TLSF lists | system halt after 5-10 minutes of load | **Fixed on the QEMU lane** with the preallocated-Tx build (upstream PR #2378): 1 h e1000 soak, 674 checks, 0 failed ([Phase 2 Core](phase2-core.md)). The Dell's driver 1.3 already has the fix; the Dell crash was R15 |
+| R15 | Our ABI v1 SDK has `tc_SpinLock` at the end of `struct Task`; the Dell's SMP master kernel does not (upstream `21200a1a87`). Every `struct Process` field after `pr_Task` is 128 bytes off, including in the SDK's C startup | crash at start (PutMsg/GetMsg on a NULL list), seen as an empty Software Failure requester | Fixed: `oc_sys.c` uses no `struct Process` field; Dell binaries are built against `build/sdk-dell` (`make aros-dell`). QEMU-image binaries keep the v1 SDK. Verified on the real Dell: 600 s with load, 112 checks, 0 failed. Two layouts until the QEMU image moves past `21200a1a87` |
 
 ## Open questions
 

@@ -34,10 +34,14 @@ void oc_lock_take(oc_lock *l) { ObtainSemaphore(&l->sem); }
 void oc_lock_give(oc_lock *l) { ReleaseSemaphore(&l->sem); }
 void oc_lock_free(oc_lock *l) { FreeVec(l); }
 
+/* Only struct Task fields up to tc_UserData are used here: everything after them moved by
+ * 128 bytes when upstream dropped tc_SpinLock (21200a1a87), so a struct Process field such
+ * as pr_MsgPort is at a different offset on an SMP master kernel (the Dell) than in our ABI v1
+ * SDK. The task pointer reaches the child through NP_UserData -> tc_UserData. */
 struct oc_task {
-    struct Message msg;             /* startup message: carries the task to the child */
-    struct MsgPort *done;           /* the startup message comes back here when fn returned */
-    struct Process *proc;
+    struct Message msg;             /* replied to `done` when fn has returned */
+    struct MsgPort *done;
+    struct Task *task;              /* the child, set by the child itself */
     void (*fn)(oc_task *, void *);
     void *arg;
     BYTE sig;                       /* the child's wake signal */
@@ -46,9 +50,9 @@ struct oc_task {
 
 static void task_entry(void)
 {
-    struct Process *me = (struct Process *)FindTask(NULL);
-    WaitPort(&me->pr_MsgPort);
-    oc_task *t = (oc_task *)GetMsg(&me->pr_MsgPort);
+    struct Task *me = FindTask(NULL);
+    oc_task *t = (oc_task *)me->tc_UserData;
+    t->task = me;
     t->fn(t, t->arg);
     if (t->sig >= 0) FreeSignal(t->sig);
     oc_aros_tls_task_exit();        /* closes this task's bsdsocket base */
@@ -64,11 +68,11 @@ oc_task *oc_task_start(const char *name, void (*fn)(oc_task *, void *), void *ar
     t->fn = fn; t->arg = arg; t->sig = -1;
     t->msg.mn_ReplyPort = t->done;
     t->msg.mn_Length = sizeof *t;
+    struct Process *p = NULL;
     if (t->done)
-        t->proc = CreateNewProcTags(NP_Entry, (IPTR)task_entry, NP_Name, (IPTR)name, NP_StackSize, 262144,
-                                    NP_Output, (IPTR)Output(), NP_CloseOutput, FALSE, TAG_END);
-    if (!t->proc) { if (t->done) DeleteMsgPort(t->done); FreeVec(t); return NULL; }
-    PutMsg(&t->proc->pr_MsgPort, &t->msg);
+        p = CreateNewProcTags(NP_Entry, (IPTR)task_entry, NP_Name, (IPTR)name, NP_StackSize, 262144,
+                              NP_UserData, (IPTR)t, NP_Output, (IPTR)Output(), NP_CloseOutput, FALSE, TAG_END);
+    if (!p) { if (t->done) DeleteMsgPort(t->done); FreeVec(t); return NULL; }
     return t;
 }
 
@@ -89,7 +93,7 @@ void oc_task_join(oc_task *t)
 
 void oc_task_wake(oc_task *t)
 {
-    if (t && t->ready && t->sig >= 0) Signal(&t->proc->pr_Task, 1UL << t->sig);
+    if (t && t->ready && t->sig >= 0) Signal(t->task, 1UL << t->sig);
 }
 
 int oc_task_wait(oc_task *t, CURLM *multi, long timeout_ms)

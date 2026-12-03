@@ -32,7 +32,7 @@ FOLDS    := $(UPSTREAM)/packages/cli-rs/parity/fixtures/F.7/folds.json
 NET_SRC  := ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_sse.c
 CORE_SRC := ocore/src/ocore.c ocore/src/oc_local.c ocore/src/oc_store.c $(NET_SRC) $(GEN_SRC) ocore/src/oc_rt.c
 
-.PHONY: all test test-live fuzz gen gen-check apidiff record aros lha aros-test clean
+.PHONY: all test test-live fuzz gen gen-check apidiff record aros aros-dell lha aros-test clean
 all: test
 
 # ---------------------------------------------------------------- generator
@@ -138,6 +138,11 @@ ALIBS    := -L$$AROS_DEPS/lib -ljansson -lcrypto -lz -lmiami -lnet
 AOBJ     := $(A)/obj
 LIBOCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c ocore/src/oc_aros_tls.c ocore/src/oc_store.c \
                 ocore/src/oc_sse.c ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_local.c ocore/src/ocore.c $(GEN_SRC)
+
+# The Dell runs an SMP master kernel whose struct Task has no tc_SpinLock; build its binaries
+# against build/sdk-dell (ci/sdk-freeze-dell.sh), output in build/aros-dell.
+aros-dell:
+	AROS_SDKROOT=$(CURDIR)/build/sdk-dell $(MAKE) aros A=build/aros-dell
 
 aros:
 	@mkdir -p $(AOBJ) $(A)/tests

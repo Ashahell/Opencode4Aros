@@ -2,7 +2,7 @@
 
 > Sources: project work log, 2026-12-02
 > Raw: [Phase 2 work log](../../raw/port/2026-12-02-phase2-log.md)
-> Updated: 2026-12-02
+> Updated: 2026-12-03
 
 ## Summary
 
@@ -54,16 +54,27 @@ The store fuzzer also found two crashes on malformed events: a session event wit
 - QEMU (e1000), 120 s: 22 checks, 0 failed, 0 reconnects.
 - QEMU (rtl8139), 1 h soak: 5455 events, 673 checks, 0 failed, 0 reconnects; driver 5382 operations, 0 errors. `live-delta=-445264` bytes; after free, memory is above the first sample.
 
-## System crash over e1000
+## System crash over e1000 (R14)
 
-Two 1 h soaks over e1000 stopped after 5-10 minutes. A memory dump of the halted guest showed `[Kernel:TLSF] free-list corruption` and a Software Failure in bsdsocket.library, raised in an e1000.device allocation inside a software interrupt. A freed system block had been overwritten.
+Two 1 h soaks over e1000 on the QEMU lane stopped after 5-10 minutes. A memory dump showed `[Kernel:TLSF] free-list corruption` and a Software Failure in bsdsocket.library, raised in an e1000.device allocation inside a software interrupt.
 
-The same load over rtl8139 ran the full hour clean. The fault points at e1000.device on 2 CPUs, not at ocore. See R14 in [Risks and Open Questions](risks-and-open-questions.md).
+- The lane's driver (`e1000.device 1.2 (09/15/26)`) allocates one buffer per outgoing frame in its Tx soft interrupt and frees it from the hardware interrupt handler. The free races task allocations.
+- Upstream fixed this in PR #2378. The lane now runs a build with Tx buffers preallocated at ring setup.
+- With it, a 1 h e1000 soak passed: 674 checks, 0 failed, 0 reconnects.
+
+## Dell crash: struct layout (R15)
+
+oclive crashed the Dell at start. A QEMU copy of the Dell's own stick (`ci/dell-lane.sh`, 4 CPUs, serial debug) reproduced it: `PutMsg` through a NULL list, called from `oc_task_start`.
+
+- Our ABI v1 SDK still has `tc_SpinLock` in `struct Task`; the Dell's SMP master kernel does not. Every `struct Process` field after `pr_Task` is 128 bytes off: `pr_MsgPort compiled 304, runtime 176`.
+- The SDK's C startup has the same problem: started with `Run`, it misreads `pr_CLI` and waits on the wrong port.
+- Fixes: `oc_sys.c` passes the task through `NP_UserData` and reads no `struct Process` field. Dell binaries are built against an SDK with the Dell's layout (`ci/sdk-freeze-dell.sh`, `make aros-dell`).
+- On the Dell twin, 600 s with load: 112 checks, 0 failed, no crash. On the real Dell, the same 600 s run: 112 checks, 0 failed, 888 driver operations with 0 errors; layoutprobe PASS (pr_MsgPort at 176).
 
 ## Hangs still open
 
 - One early QEMU run hung the agent, before the window fix. It has not happened again.
-- On the Dell, oclive wedged the machine twice with an empty Software Failure requester. Loading, C startup, curl/OpenSSL, the clock and the trace writer each pass alone. The crash matches R14 if the Dell uses e1000.device; not yet confirmed.
+- The Dell wedges were R15 (struct layout), fixed and verified on the Dell twin.
 
 ## See Also
 

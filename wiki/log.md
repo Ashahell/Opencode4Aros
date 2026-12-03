@@ -76,3 +76,13 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-02-phase2-log.md
 - Updated: Risks and Open Questions
+
+## [2026-12-03] ingest | Phase 2 Core (e1000 fix, Dell layout crash)
+- Disposition: Update
+- Raw: raw/port/2026-12-02-phase2-log.md
+- Updated: Risks and Open Questions
+
+## [2026-12-03] ingest | Phase 2 Core (real Dell run)
+- Disposition: Update
+- Raw: raw/port/2026-12-02-phase2-log.md
+- Updated: Risks and Open Questions
