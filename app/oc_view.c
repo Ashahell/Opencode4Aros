@@ -581,3 +581,161 @@ void oc_view_pending(const json_t *pending, oc_buf *out)
         oc_buf_put(out, "\n\n");
     }
 }
+
+/* ---------------------------------------------------------------- status panel */
+
+static int put_item(oc_view_item *items, int n, int max, const char *id, const char *label)
+{
+    if (n >= max) return n;
+    snprintf(items[n].id, sizeof items[n].id, "%s", id);
+    snprintf(items[n].label, sizeof items[n].label, "%s", label);
+    return n + 1;
+}
+
+int oc_view_mcp(const json_t *servers, oc_view_item *items, int max)
+{
+    int n = 0;
+    size_t i;
+    json_t *v;
+    json_array_foreach(servers, i, v) {
+        const char *name = jstr(v, "name"), *title = jstr(v, "title");
+        json_t *st = json_object_get(v, "status");
+        const char *s = jstr(st, "status"), *err = jstr(st, "error");
+        if (!*name) continue;
+        const char *word = !strcmp(s, "needs_auth") ? "needs sign-in" : *s ? s : "unknown";
+        char label[200];
+        snprintf(label, sizeof label, "%s%s%s%s: %s%s%.120s", name, *title ? " (" : "", title,
+                 *title ? ")" : "", word, *err ? " - " : "", err);
+        n = put_item(items, n, max, name, label);
+    }
+    return n;
+}
+
+int oc_view_providers(const json_t *providers, oc_view_item *items, int max)
+{
+    int n = 0;
+    size_t i;
+    json_t *v;
+    json_array_foreach(providers, i, v) {
+        const char *id = jstr(v, "id"), *name = jstr(v, "name"), *act = jstr(v, "activation");
+        if (!*id) continue;
+        char label[200];
+        snprintf(label, sizeof label, "%s (%s): %s", *name ? name : id, id, *act ? act : "auto");
+        n = put_item(items, n, max, id, label);
+    }
+    return n;
+}
+
+int oc_view_plugins(const json_t *plugins, oc_view_item *items, int max)
+{
+    int n = 0, builtin = 0, broken = 0;
+    size_t i;
+    json_t *v;
+    json_array_foreach(plugins, i, v) {
+        json_t *src = json_object_get(v, "source"), *st = json_object_get(v, "state");
+        const char *type = jstr(src, "type"), *id = jstr(v, "id"), *s = jstr(st, "status"), *err = jstr(st, "error");
+        if (!strcmp(type, "builtin")) {
+            builtin++;
+            if (!strcmp(s, "active")) continue;     /* the server's own parts: only a failed one is news */
+            broken++;
+        }
+        char from[160];
+        if (!strcmp(type, "package"))
+            snprintf(from, sizeof from, "%s%s%s%s", jstr(src, "target"), *jstr(src, "version") ? "@" : "",
+                     jstr(src, "version"), json_is_true(json_object_get(src, "outdated")) ? ", update available" : "");
+        else if (!strcmp(type, "local")) snprintf(from, sizeof from, "%s", jstr(src, "path"));
+        else snprintf(from, sizeof from, "%s", *type ? type : "unknown");
+        char label[200];
+        snprintf(label, sizeof label, "%s%s%s: %s%s%.80s", *id ? id : from, *id ? " - " : "", *id ? from : "",
+                 *s ? s : "unknown", *err ? " - " : "", err);
+        n = put_item(items, n, max, *id ? id : from, label);
+    }
+    if (builtin) {
+        char label[80];
+        snprintf(label, sizeof label, "%d built-in, %d active", builtin, builtin - broken);
+        n = put_item(items, n, max, "", label);
+    }
+    return n;
+}
+
+int oc_view_vcs_files(const json_t *status, oc_view_item *items, int max)
+{
+    int n = 0;
+    size_t i;
+    json_t *v;
+    json_array_foreach(status, i, v) {
+        const char *file = jstr(v, "file"), *s = jstr(v, "status");
+        if (!*file) continue;
+        char label[200];
+        snprintf(label, sizeof label, "%c %s  +%lld -%lld", !strcmp(s, "added") ? 'A' : !strcmp(s, "deleted") ? 'D' : 'M',
+                 file, (long long)json_integer_value(json_object_get(v, "additions")),
+                 (long long)json_integer_value(json_object_get(v, "deletions")));
+        n = put_item(items, n, max, file, label);
+    }
+    return n;
+}
+
+void oc_view_vcs(const json_t *vcs, const json_t *status, const json_t *branches, char *buf, size_t n)
+{
+    if (!n) return;
+    if (json_is_string(vcs)) { snprintf(buf, n, "Version control: %s", json_string_value(vcs)); return; }
+    if (!vcs) { snprintf(buf, n, "Version control: ..."); return; }
+    const char *prov = jstr(vcs, "provider");
+    if (!*prov) { snprintf(buf, n, "No version control here"); return; }
+    json_t *br = json_object_get(vcs, "branch");
+    const char *cur = jstr(br, "current"), *def = jstr(br, "default");
+    long long adds = 0, dels = 0;
+    size_t i, files = json_is_array(status) ? json_array_size(status) : 0;
+    json_t *v;
+    json_array_foreach(status, i, v) {
+        adds += json_integer_value(json_object_get(v, "additions"));
+        dels += json_integer_value(json_object_get(v, "deletions"));
+    }
+    char other[64] = "";
+    if (*def && strcmp(def, cur)) snprintf(other, sizeof other, " (default %.40s)", def);
+    char nb[48] = "";
+    if (json_is_array(branches))
+        snprintf(nb, sizeof nb, ", %zu branch%s", json_array_size(branches), json_array_size(branches) == 1 ? "" : "es");
+    if (files)
+        snprintf(buf, n, "%s, on %s%s%s; %zu changed file%s, +%lld -%lld", prov, *cur ? cur : "no branch", other, nb,
+                 files, files == 1 ? "" : "s", adds, dels);
+    else
+        snprintf(buf, n, "%s, on %s%s%s; no changes", prov, *cur ? cur : "no branch", other, nb);
+}
+
+static void money(double v, char *buf, size_t n) { snprintf(buf, n, "$%.2f", v); }
+
+void oc_view_usage(const json_t *usage, char *buf, size_t n)
+{
+    if (!n) return;
+    if (json_is_string(usage)) { snprintf(buf, n, "Usage: %s", json_string_value(usage)); return; }
+    if (!usage || json_is_null(usage)) { snprintf(buf, n, "Usage: not signed in to OpenCode Console"); return; }
+    oc_buf b = { 0 };
+    json_t *ws = json_object_get(usage, "workspace");
+    oc_buf_put(&b, "Workspace ");
+    oc_buf_put(&b, *jstr(ws, "name") ? jstr(ws, "name") : jstr(ws, "id"));
+    json_t *go = json_object_get(usage, "go");
+    if (go) {
+        static const char *const win[] = { "rolling", "weekly", "monthly" };
+        oc_buf_put(&b, ". Go:");
+        for (int k = 0; k < 3; k++) {
+            json_t *m = json_object_get(go, win[k]);
+            char t[64];
+            snprintf(t, sizeof t, "%s %s %.0f%%%s", k ? "," : "", win[k], json_number_value(json_object_get(m, "percent")),
+                     json_is_true(json_object_get(m, "limited")) ? " (limited)" : "");
+            oc_buf_put(&b, t);
+        }
+    }
+    size_t i;
+    json_t *v;
+    json_array_foreach(json_object_get(usage, "budgets"), i, v) {
+        char s[24], l[24], t[96];
+        money(json_number_value(json_object_get(v, "spent")), s, sizeof s);
+        money(json_number_value(json_object_get(v, "limit")), l, sizeof l);
+        snprintf(t, sizeof t, "%s budget %s of %s this month%s", i ? ";" : ".", s, l,
+                 json_is_true(json_object_get(v, "shared")) ? " (shared)" : "");
+        oc_buf_put(&b, t);
+    }
+    snprintf(buf, n, "%s", b.p ? b.p : "");
+    oc_buf_free(&b);
+}

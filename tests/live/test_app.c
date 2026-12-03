@@ -311,6 +311,28 @@ int main(int argc, char **argv)
         CHECK(oc_app_unrevert(A) == 0 && until(not_reverted, 10000), "revert cleared");
     }
 
+    /* status panel: every part arrives; this directory is not a repository */
+    CHECK(oc_app_info_refresh(A) == 0 && until(idle, 15000), "status panel answered");
+    {
+        const json_t *in = oc_app_info(A);
+        static const char *const parts[] = { "mcp", "provider", "plugin", "usage", "vcs", "vcs_status", "branches" };
+        int got = 0;
+        for (int k = 0; k < 7; k++) got += json_object_get(in, parts[k]) != NULL;
+        CHECK(got == 7, "status parts %d of 7", got);
+        CHECK(json_is_array(json_object_get(in, "mcp")) && json_is_array(json_object_get(in, "plugin")), "mcp and plugin lists");
+        oc_view_item it[16];
+        int np = oc_view_providers(json_object_get(in, "provider"), it, 16);
+        CHECK(np >= 1, "providers listed (%d)", np);
+        char vb[200];
+        oc_view_vcs(json_object_get(in, "vcs"), json_object_get(in, "vcs_status"), json_object_get(in, "branches"), vb, sizeof vb);
+        CHECK(vb[0] != 0, "vcs line: %s", vb);
+        char ub[300];
+        oc_view_usage(json_object_get(in, "usage"), ub, sizeof ub);
+        CHECK(!strcmp(ub, "Usage: not signed in to OpenCode Console"), "usage: %s", ub);
+    }
+    seen = 0;
+    CHECK(oc_app_mcp(A, "no-such-server", 1) == 0 && until(noticed, 10000), "unknown MCP server gives a notice: %s", oc_app_notice(A));
+
     /* search: only titles that match */
     oc_app_set_search(A, "desk");
     CHECK(until(idle, 10000) && json_object_get(oc_app_listed(A), first) && all_listed_match("desk"), "search keeps \"desk test\" (%zu)",

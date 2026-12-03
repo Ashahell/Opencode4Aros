@@ -6,7 +6,7 @@
 
 ## Summary
 
-Phase 4 brings the AROS desktop closer to the upstream desktop app. The first slice adds a changes (diff) viewer with revert, a file browser and session search. All pass on QEMU and the Dell; on the Dell a model's edit was shown as a diff and reverted on disk from the AROS desktop.
+Phase 4 brings the AROS desktop closer to the upstream desktop app. The first slice adds a changes (diff) viewer with revert, a file browser and session search. The second adds a status window: MCP servers (connect and disconnect), providers, plugins, usage limits and git state. All pass on QEMU and the Dell; on the Dell a model's edit was shown as a diff and reverted on disk from the AROS desktop.
 
 ## Changes and revert
 
@@ -20,17 +20,25 @@ On deep screens the tints are drawn as RGB (`RPTAG_PenMode` off, `RPTAG_FgColor`
 
 The Files window lists the work directory (`/api/fs/list`, folders first), opens folders, and shows a file (`/api/fs/read/<path>`) as numbered lines; binary files show a note. Its Find field uses the file-name search. The Search field over the session list filters titles (`search` on `/api/session`). The protocol has a text-match type but no route for it, so there is no search inside files yet.
 
+## Status window
+
+`oc_app_info_refresh()` asks seven routes for the work directory: `/api/mcp`, `/api/provider`, `/api/plugin`, `/api/experimental/usage/limits`, `/api/vcs`, `/api/vcs/status` and `/api/vcs/branch`. Each part arrives on its own; a route that fails shows its error in place. Connect and Disconnect call `/api/experimental/mcp/{name}/connect|disconnect`; a disconnected server shows as `disabled`.
+
+Provider answers carry settings such as an `apiKey`; the panel shows only name, id and activation. A fresh server listed 103 built-in plugins, so built-ins are one summary row unless one failed. Right after a server starts, `/api/vcs` and `/api/mcp` can be empty until the location has loaded; Refresh fetches again.
+
 ## Results
 
 | Lane | Result |
 |---|---|
-| Host | `PASS diff: 24 checks`; `PASS app: 79 checks` |
+| Host | `PASS diff: 24 checks`; `PASS view: 121 checks`; `PASS app: 86 checks` |
 | QEMU | working-copy diff of this repository: `changes 10 files 284 rows, file 4069 bytes 132 lines, folder 10 entries, search 6 listed 6 titled` |
+| QEMU, status | `status 7 parts mcp 2 providers 1 plugins 1 files 2`; `mcp echo: connected -> disabled`, then `disabled -> connected` |
+| Dell, status | `status 7 parts ...`, `mcp echo: connected -> disabled` |
 | Dell | model edit in a scratch project, then `changes 1 files 4 rows, revert staged`; the file was back to "hello world" on disk |
 
 ## Still to do in Phase 4
 
-MCP, plugins, providers and credentials, usage, worktrees, a VCS panel; several windows or tabs, notifications, file drop, clipboard; an ARexx port; locale catalogs, keyboard shortcuts, theming; parity deviation notes.
+Worktrees, provider credentials, plugin updates; several windows or tabs, notifications, file drop, clipboard; an ARexx port; locale catalogs, keyboard shortcuts, theming; parity deviation notes.
 
 ## See Also
 

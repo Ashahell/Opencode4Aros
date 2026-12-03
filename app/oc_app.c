@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { RQ_CREATE, RQ_PROMPT, RQ_ABORT, RQ_PERMIT, RQ_LIST, RQ_AGENT, RQ_MODEL, RQ_COMMAND, RQ_FORM, RQ_FIND, RQ_DIFF, RQ_REVERT, RQ_DIR, RQ_READ };
+enum { RQ_CREATE, RQ_PROMPT, RQ_ABORT, RQ_PERMIT, RQ_LIST, RQ_AGENT, RQ_MODEL, RQ_COMMAND, RQ_FORM, RQ_FIND, RQ_DIFF, RQ_REVERT, RQ_DIR, RQ_READ, RQ_INFO, RQ_MCP };
 
 typedef struct pending {
     oc_app *a;
@@ -42,6 +42,8 @@ struct oc_app {
     char *file_buf;
     size_t file_len;
     uint64_t file_gen;
+    json_t *info;             /* "mcp", "provider", ... -> data, or a string when it failed */
+    uint64_t info_gen;
 };
 
 static void note(oc_app *a, const char *fmt, const char *arg)
@@ -58,6 +60,7 @@ oc_app *oc_app_new(const oc_core_cfg *cfg)
     if (!a->core) { free(a); return NULL; }
     a->conn_seen = -1;
     a->listed = json_object();
+    a->info = json_object();
     a->found = json_array();
     a->picked = json_object();
     a->diffs = json_array();
@@ -74,6 +77,7 @@ void oc_app_free(oc_app *a)
     json_decref(a->picked);
     json_decref(a->diffs);
     json_decref(a->entries);
+    json_decref(a->info);
     free(a->file_buf);
     free(a);
 }
@@ -163,6 +167,8 @@ static int enqueue(oc_app *a, int kind, const char *method, const char *path, js
                 const char *session, const char *text);
 static json_t *prompt_body(oc_app *a, const char *text);
 
+static int info_get(oc_app *a, const char *key, const char *path);
+
 static const char *reply_error(const oc_net_reply *r, char *buf, size_t n)
 {
     if (r->err == OC_NET_OK) {
@@ -184,8 +190,18 @@ static void done(void *ctx, const oc_net_reply *r)
     int ok = r->err == OC_NET_OK && r->status >= 200 && r->status < 300;
     char why[200];
     static const char *const what[] = { "new session", "prompt", "abort", "permission", "session list",
-                                        "agent", "model", "command", "form", "file search", "diff", "revert", "folder", "file" };
-    if (!ok) {
+                                        "agent", "model", "command", "form", "file search", "diff", "revert", "folder", "file", "status", "MCP" };
+    if (p->kind == RQ_INFO) {
+        /* each part stands alone: one that fails shows its error in place, without a notice */
+        if (p->gen == a->info_gen) {
+            json_t *j = ok ? json_loadb(r->body, r->len, 0, NULL) : NULL;
+            json_t *d = json_object_get(j, "data");
+            if (ok && j) json_object_set(a->info, p->text, d ? d : json_null());
+            else json_object_set_new(a->info, p->text, json_string(ok ? "bad answer" : reply_error(r, why, sizeof why)));
+            json_decref(j);
+            a->extra |= OC_APP_INFO;
+        }
+    } else if (!ok) {
         char m[240];
         snprintf(m, sizeof m, "%s failed: %s", what[p->kind], reply_error(r, why, sizeof why));
         note(a, "%s", m);
@@ -210,6 +226,8 @@ static void done(void *ctx, const oc_net_reply *r)
         }
     } else if (p->kind == RQ_REVERT) {
         a->extra |= OC_APP_ROWS | OC_APP_TRANSCRIPT;
+    } else if (p->kind == RQ_MCP) {
+        info_get(a, "mcp", "/api/mcp");
     } else if (p->kind == RQ_FIND) {
         if (p->gen == a->find_gen) {
             json_t *j = json_loadb(r->body, r->len, 0, NULL);
@@ -268,6 +286,7 @@ static int enqueue(oc_app *a, int kind, const char *method, const char *path, js
     if (kind == RQ_DIFF) p->gen = a->diff_gen;
     if (kind == RQ_DIR) p->gen = a->dir_gen;
     if (kind == RQ_READ) p->gen = a->file_gen;
+    if (kind == RQ_INFO) p->gen = a->info_gen;
     if (!oc_send(a->core, method, path, body, done, p)) { free(p->text); free(p); return -1; }
     a->busy++;
     a->extra |= OC_APP_STATUS;
@@ -541,6 +560,56 @@ int oc_app_revert_commit(oc_app *a)
     char path[256];
     session_path(path, sizeof path, a->selected, "/revert/commit");
     return enqueue(a, RQ_REVERT, "POST", path, NULL, a->selected, NULL);
+}
+
+/* ---------------------------------------------------------------- status */
+
+static int info_get(oc_app *a, const char *key, const char *path)
+{
+    const char *dir = oc_app_work_directory(a);
+    if (!dir) return -1;
+    oc_buf q = { 0 };
+    int first = 1;
+    oc_buf_put(&q, path);
+    oc_buf_query(&q, &first, "location[directory]", dir);
+    int rc = enqueue(a, RQ_INFO, "GET", q.p, NULL, NULL, key);
+    oc_buf_free(&q);
+    return rc;
+}
+
+int oc_app_info_refresh(oc_app *a)
+{
+    static const char *const parts[][2] = {
+        { "mcp", "/api/mcp" }, { "provider", "/api/provider" }, { "plugin", "/api/plugin" },
+        { "usage", "/api/experimental/usage/limits" }, { "vcs", "/api/vcs" },
+        { "vcs_status", "/api/vcs/status" }, { "branches", "/api/vcs/branch" },
+    };
+    if (!oc_app_work_directory(a)) return -1;
+    a->info_gen++;
+    json_object_clear(a->info);
+    int rc = 0;
+    for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++)
+        if (info_get(a, parts[i][0], parts[i][1])) rc = -1;
+    return rc;
+}
+
+const json_t *oc_app_info(oc_app *a) { return a->info; }
+
+int oc_app_mcp(oc_app *a, const char *server, int connect)
+{
+    const char *dir = oc_app_work_directory(a);
+    if (!dir || !server || !*server) return -1;
+    oc_buf q = { 0 }, e = { 0 };
+    int first = 1;
+    oc_buf_put_escaped(&e, server);
+    oc_buf_put(&q, "/api/experimental/mcp/");
+    oc_buf_put(&q, e.p);
+    oc_buf_put(&q, connect ? "/connect" : "/disconnect");
+    oc_buf_query(&q, &first, "location[directory]", dir);
+    int rc = enqueue(a, RQ_MCP, "POST", q.p, NULL, NULL, NULL);
+    oc_buf_free(&q);
+    oc_buf_free(&e);
+    return rc;
 }
 
 /* ---------------------------------------------------------------- files */

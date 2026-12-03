@@ -384,6 +384,77 @@ static void misc(void)
     json_decref(t);
 }
 
+static void status_panel(void)
+{
+    oc_view_item it[8];
+    char b[300];
+    json_t *m = J("[{\"name\":\"fs\",\"title\":\"Files\",\"status\":{\"status\":\"connected\"}},"
+                  "{\"name\":\"gh\",\"status\":{\"status\":\"needs_auth\",\"error\":\"sign in\"}},"
+                  "{\"name\":\"x\",\"status\":{\"status\":\"failed\",\"error\":\"exited 1\"}},{\"status\":{}}]");
+    int n = oc_view_mcp(m, it, 8);
+    CHECK(n == 3, "mcp: %d", n);
+    CHECK(!strcmp(it[0].id, "fs") && !strcmp(it[0].label, "fs (Files): connected"), "mcp 0: %s", it[0].label);
+    CHECK(!strcmp(it[1].label, "gh: needs sign-in - sign in"), "mcp 1: %s", it[1].label);
+    CHECK(!strcmp(it[2].label, "x: failed - exited 1"), "mcp 2: %s", it[2].label);
+    CHECK(oc_view_mcp(m, it, 1) == 1, "mcp max");
+    CHECK(oc_view_mcp(NULL, it, 8) == 0, "mcp none");
+    json_decref(m);
+
+    json_t *pr = J("[{\"id\":\"opencode\",\"name\":\"OpenCode\",\"activation\":\"enabled\",\"settings\":{\"apiKey\":\"k\"}}]");
+    n = oc_view_providers(pr, it, 8);
+    CHECK(n == 1 && !strcmp(it[0].label, "OpenCode (opencode): enabled"), "provider: %s", it[0].label);
+    CHECK(!strstr(it[0].label, "k\""), "provider hides settings");
+    json_decref(pr);
+
+    json_t *pl = J("[{\"id\":\"p1\",\"source\":{\"type\":\"package\",\"target\":\"oc-x\",\"version\":\"1.2\",\"outdated\":true},"
+                   "\"features\":{},\"state\":{\"status\":\"active\"}},"
+                   "{\"source\":{\"type\":\"local\",\"path\":\"/p/y.ts\"},\"features\":{},\"state\":{\"status\":\"failed\",\"error\":\"boom\"}},"
+                   "{\"id\":\"b1\",\"source\":{\"type\":\"builtin\"},\"state\":{\"status\":\"active\"}},"
+                   "{\"id\":\"b2\",\"source\":{\"type\":\"builtin\"},\"state\":{\"status\":\"failed\",\"error\":\"x\"}}]");
+    n = oc_view_plugins(pl, it, 8);
+    CHECK(n == 4, "plugins: %d", n);
+    CHECK(!strcmp(it[2].label, "b2 - builtin: failed - x"), "failed built-in shown: %s", it[2].label);
+    CHECK(!strcmp(it[3].label, "2 built-in, 1 active") && !*it[3].id, "built-in summary: %s", it[3].label);
+    CHECK(!strcmp(it[0].label, "p1 - oc-x@1.2, update available: active"), "plugin 0: %s", it[0].label);
+    CHECK(!strcmp(it[1].id, "/p/y.ts") && !strcmp(it[1].label, "/p/y.ts: failed - boom"), "plugin 1: %s", it[1].label);
+    json_decref(pl);
+
+    json_t *st = J("[{\"file\":\"a.txt\",\"additions\":1,\"deletions\":0,\"status\":\"modified\"},"
+                   "{\"file\":\"b.txt\",\"additions\":2,\"deletions\":3,\"status\":\"added\"}]");
+    n = oc_view_vcs_files(st, it, 8);
+    CHECK(n == 2 && !strcmp(it[0].label, "M a.txt  +1 -0") && !strcmp(it[1].label, "A b.txt  +2 -3"), "files: %s", it[1].label);
+    json_t *v = J("{\"provider\":\"git\",\"branch\":{\"current\":\"dev\",\"default\":\"main\"}}");
+    json_t *br = J("[\"main\",\"dev\"]");
+    oc_view_vcs(v, st, br, b, sizeof b);
+    CHECK(!strcmp(b, "git, on dev (default main), 2 branches; 2 changed files, +3 -3"), "vcs: %s", b);
+    json_t *e = json_array();
+    oc_view_vcs(v, e, NULL, b, sizeof b);
+    CHECK(!strcmp(b, "git, on dev (default main); no changes"), "vcs clean: %s", b);
+    json_t *nov = J("{\"branch\":{}}");
+    oc_view_vcs(nov, NULL, NULL, b, sizeof b);
+    CHECK(!strcmp(b, "No version control here"), "no vcs: %s", b);
+    json_t *err = json_string("HTTP 500");
+    oc_view_vcs(err, NULL, NULL, b, sizeof b);
+    CHECK(!strcmp(b, "Version control: HTTP 500"), "vcs error: %s", b);
+    json_decref(v); json_decref(br); json_decref(e); json_decref(nov); json_decref(st);
+
+    oc_view_usage(NULL, b, sizeof b);
+    CHECK(!strcmp(b, "Usage: not signed in to OpenCode Console"), "usage none: %s", b);
+    json_t *u = J("{\"workspace\":{\"id\":\"w1\",\"name\":\"Home\",\"usageURL\":\"u\"},"
+                  "\"go\":{\"rolling\":{\"percent\":12.4,\"limited\":false,\"resetsAt\":1},"
+                  "\"weekly\":{\"percent\":100,\"limited\":true,\"resetsAt\":1},\"monthly\":{\"percent\":3,\"limited\":false,\"resetsAt\":1}},"
+                  "\"budgets\":[{\"id\":\"b\",\"limit\":10,\"spent\":1.2,\"shared\":true}]}");
+    oc_view_usage(u, b, sizeof b);
+    CHECK(!strcmp(b, "Workspace Home. Go: rolling 12%, weekly 100% (limited), monthly 3%. budget $1.20 of $10.00 this month (shared)"),
+          "usage: %s", b);
+    char small[10];
+    oc_view_usage(u, small, sizeof small);
+    CHECK(strlen(small) == 9, "usage truncated safely");
+    oc_view_usage(err, b, sizeof b);
+    CHECK(!strcmp(b, "Usage: HTTP 500"), "usage error: %s", b);
+    json_decref(u); json_decref(err);
+}
+
 int main(void)
 {
     rows();
@@ -393,5 +464,6 @@ int main(void)
     forms();
     transcript();
     misc();
+    status_panel();
     return t_done("view");
 }

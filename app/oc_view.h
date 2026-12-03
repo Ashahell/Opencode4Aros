@@ -49,6 +49,18 @@ const char *oc_view_project_dir(oc_store *s, const char *project);
 /* A typed location: absolute, or relative to root; "." and ".." folded. 0, or -1. */
 int  oc_view_location_resolve(const char *root, const char *text, char *out, size_t n);
 
+/* The status panel (oc_app_info() parts). Items: MCP servers (id: name, label
+ * "name (title): connected" or "name: failed - error"), providers (id, "Name (id): activation"),
+ * plugins (id or source, "id - source: active"; built-ins as one "N built-in, M active" row, id ""), changed files (id: file, "M file  +1 -0"). */
+int  oc_view_mcp(const json_t *servers, oc_view_item *items, int max);
+int  oc_view_providers(const json_t *providers, oc_view_item *items, int max);
+int  oc_view_plugins(const json_t *plugins, oc_view_item *items, int max);
+int  oc_view_vcs_files(const json_t *status, oc_view_item *items, int max);
+/* "git, on main, 3 branches; 2 changed files, +5 -1"; a string part is shown as the error. */
+void oc_view_vcs(const json_t *vcs, const json_t *status, const json_t *branches, char *buf, size_t n);
+/* "Workspace w. Go: rolling 12%, ...; budget $1.20 of $10.00 this month", or not signed in. */
+void oc_view_usage(const json_t *usage, char *buf, size_t n);
+
 /* The session's agent id and model id ("providerID/modelID"), "" when not set. */
 void oc_view_session_choice(const json_t *session, char *agent, size_t an, char *model, size_t mn);
 

@@ -28,6 +28,7 @@ enum oc_app_what {
     OC_APP_DIFF       = 1 << 9,   /* a new diff */
     OC_APP_DIR        = 1 << 10,  /* a new directory listing */
     OC_APP_FILE       = 1 << 11,  /* a file's content arrived */
+    OC_APP_INFO       = 1 << 12,  /* a part of the status panel arrived */
 };
 
 oc_app     *oc_app_new(const oc_core_cfg *cfg);
@@ -83,6 +84,17 @@ const json_t *oc_app_entries(oc_app *a);
 int           oc_app_read_file(oc_app *a, const char *path);
 /* The last file read: its bytes (NUL-terminated copy, may hold NULs), path and length. */
 const char   *oc_app_file(oc_app *a, const char **path, size_t *len);
+
+/* The status panel for the work directory, fetched by oc_app_info_refresh(). oc_app_info() is
+ * an object; each part arrives on its own with OC_APP_INFO, as the route's data, or as a string
+ * (the error) when that route failed:
+ *   mcp [Mcp.Server]   provider [Provider.Info]   plugin [Plugin.Info]
+ *   usage UsageLimits.Info or null   vcs Vcs.Info   vcs_status [Vcs.FileStatus]   branches [string] */
+int           oc_app_info_refresh(oc_app *a);
+const json_t *oc_app_info(oc_app *a);
+/* Connects (1) or disconnects (0) an MCP server until the server restarts; "mcp" is fetched
+ * again when it is done. */
+int           oc_app_mcp(oc_app *a, const char *server, int connect);
 
 /* Agent and model ("providerID/modelID") for the selected session, or for the next new
  * session when none is selected. */
