@@ -755,6 +755,54 @@ json_t *h2_read_tree(const h2_surface *s, const char *dir, json_t *rejected)
     return x.tree;
 }
 
+json_t *h2_tree_from_files(const h2_surface *s, const json_t *files, json_t *rejected)
+{
+    json_t *rej = rejected ? json_array() : NULL;
+    readctx x = { s, json_object(), rej };
+    const char *rel;
+    json_t *v;
+    json_object_foreach((json_t *)files, rel, v) {
+        if (strstr(rel, "__pycache__")) {               /* the walk skips __pycache__ directories */
+            int skip = 0;
+            for (const char *p = rel; p && !skip; p = strchr(p, '/') ? strchr(p, '/') + 1 : NULL)
+                skip = !strncmp(p, "__pycache__/", 12);
+            if (skip) continue;
+        }
+        if (is_stub(s, rel)) continue;
+        if (!h2_is_allowed(s, rel)) {
+            if (rej) json_array_append_new(rej, json_string(rel));
+            continue;
+        }
+        const char *t = json_string_value(v);
+        json_object_set_new(x.tree, rel, json_string(t ? t : ""));
+    }
+    if (rej) {
+        size_t n = json_array_size(rej);
+        json_t **a = calloc(n + 1, sizeof *a);
+        for (size_t i = 0; i < n; i++) a[i] = json_array_get(rej, i);
+        qsort(a, n, sizeof *a, cmp_json_str);
+        for (size_t i = 0; i < n; i++) json_array_append(rejected, a[i]);
+        free(a);
+        json_decref(rej);
+    }
+    return x.tree;
+}
+
+json_t *h2_tree_files(const h2_surface *s, const json_t *tree, int stubs)
+{
+    json_t *o = json_object();
+    for (int i = 0; s->always_on[i]; i++) json_object_set_new(o, s->always_on[i], json_string(""));
+    const char *rel;
+    json_t *v;
+    json_object_foreach((json_t *)tree, rel, v) {
+        char n[1024];
+        if (h2_normalize_rel(rel, n, sizeof n) == 0) json_object_set(o, n, v);
+    }
+    for (int i = 0; stubs && s->stubs[i].rel; i++)
+        if (!json_object_get(o, s->stubs[i].rel)) json_object_set_new(o, s->stubs[i].rel, json_string(s->stubs[i].body));
+    return o;
+}
+
 static int mkdirs(const char *path)
 {
     char *p = strdup(path);

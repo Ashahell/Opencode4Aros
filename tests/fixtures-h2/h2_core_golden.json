@@ -1,0 +1,615 @@
+{
+ "ledger": [
+  {
+   "name": "exact1",
+   "k": 1,
+   "ops": [
+    [
+     "r",
+     "base1",
+     0.25
+    ],
+    [
+     "r",
+     "inv1",
+     0.1
+    ],
+    [
+     "r",
+     "dom1",
+     0.3333333
+    ],
+    [
+     "r",
+     "fin1",
+     0
+    ],
+    [
+     "s",
+     "inv1",
+     1.1,
+     1
+    ],
+    [
+     "s",
+     "dom1",
+     0.2,
+     2
+    ],
+    [
+     "s",
+     "agg1",
+     4e-07,
+     1
+    ]
+   ],
+   "err": null,
+   "dict": {
+    "mode": "seq",
+    "task_id": "task-7",
+    "k": 1,
+    "R": 4,
+    "expected_R": 4,
+    "P": 3,
+    "session_attempts": 4,
+    "expected_P": 3,
+    "usd": 1.983334,
+    "rollout_usd": 0.683333,
+    "session_usd": 1.3,
+    "rollouts": [
+     "base1",
+     "inv1",
+     "dom1",
+     "fin1"
+    ],
+    "sessions": [
+     "inv1",
+     "dom1",
+     "agg1"
+    ]
+   }
+  },
+  {
+   "name": "short2",
+   "k": 2,
+   "ops": [
+    [
+     "r",
+     "base1",
+     0.5
+    ],
+    [
+     "s",
+     "inv1",
+     0.0,
+     3
+    ]
+   ],
+   "err": "seq-2 task-7: R=1 (want 8), P=1 (want 6)\n  rollouts: base1\n  sessions: inv1",
+   "dict": {
+    "mode": "seq",
+    "task_id": "task-7",
+    "k": 2,
+    "R": 1,
+    "expected_R": 8,
+    "P": 1,
+    "session_attempts": 3,
+    "expected_P": 6,
+    "usd": 0.5,
+    "rollout_usd": 0.5,
+    "session_usd": 0.0,
+    "rollouts": [
+     "base1"
+    ],
+    "sessions": [
+     "inv1"
+    ]
+   }
+  },
+  {
+   "name": "dupes",
+   "k": 1,
+   "ops": [
+    [
+     "r",
+     "a",
+     0
+    ],
+    [
+     "r",
+     "a",
+     0
+    ],
+    [
+     "r",
+     "b",
+     0
+    ],
+    [
+     "r",
+     "c",
+     0
+    ],
+    [
+     "s",
+     "x",
+     0,
+     1
+    ],
+    [
+     "s",
+     "y",
+     0,
+     1
+    ],
+    [
+     "s",
+     "x",
+     0,
+     1
+    ]
+   ],
+   "err": "seq-1 task-7: R=4 (want 4), P=3 (want 3)\n  rollouts: a, a, b, c\n  sessions: x, y, x\n  DUPLICATE labels: ['a', 'x'] -- a repeated label means two stages wrote the same run id and one silently overwrote the other, so a candidate the ledger counts was never actually produced",
+   "dict": {
+    "mode": "seq",
+    "task_id": "task-7",
+    "k": 1,
+    "R": 4,
+    "expected_R": 4,
+    "P": 3,
+    "session_attempts": 3,
+    "expected_P": 3,
+    "usd": 0,
+    "rollout_usd": 0,
+    "session_usd": 0,
+    "rollouts": [
+     "a",
+     "a",
+     "b",
+     "c"
+    ],
+    "sessions": [
+     "x",
+     "y",
+     "x"
+    ]
+   }
+  },
+  {
+   "name": "empty",
+   "k": 3,
+   "ops": [],
+   "err": "seq-3 task-7: R=0 (want 12), P=0 (want 9)\n  rollouts: (none)\n  sessions: (none)",
+   "dict": {
+    "mode": "seq",
+    "task_id": "task-7",
+    "k": 3,
+    "R": 0,
+    "expected_R": 12,
+    "P": 0,
+    "session_attempts": 0,
+    "expected_P": 9,
+    "usd": 0,
+    "rollout_usd": 0,
+    "session_usd": 0,
+    "rollouts": [],
+    "sessions": []
+   }
+  }
+ ],
+ "fnmatch": [
+  [
+   "a/b.txt",
+   "*.txt",
+   true
+  ],
+  [
+   "a/b.txt",
+   "a/*",
+   true
+  ],
+  [
+   "answers/key.json",
+   "answers/*",
+   true
+  ],
+  [
+   "x/answers/key.json",
+   "*/answers/*",
+   true
+  ],
+  [
+   "k1",
+   "k?",
+   true
+  ],
+  [
+   "k12",
+   "k?",
+   false
+  ],
+  [
+   "kb",
+   "k[abc]",
+   true
+  ],
+  [
+   "kd",
+   "k[!abc]",
+   true
+  ],
+  [
+   "ka",
+   "k[!abc]",
+   false
+  ],
+  [
+   "k]",
+   "k[]]",
+   true
+  ],
+  [
+   "k[",
+   "k[",
+   true
+  ],
+  [
+   "k-",
+   "k[a-]",
+   true
+  ],
+  [
+   "kc",
+   "k[a-e]",
+   true
+  ],
+  [
+   "é.md",
+   "?.md",
+   true
+  ],
+  [
+   "",
+   "*",
+   true
+  ],
+  [
+   "abc",
+   "a*c*",
+   true
+  ],
+  [
+   "ABC",
+   "abc",
+   false
+  ]
+ ],
+ "contexts": {
+  "full": {
+   "in": {
+    "globs": [
+     "./answers/*",
+     ".hidden_key"
+    ],
+    "source": {
+     "a.csv": "x,y\n",
+     "answers/key.md": "secret",
+     "sub/hidden_key": "k",
+     "__pycache__/m.pyc": "b",
+     "data/b.txt": "b"
+    },
+    "decisions": {
+     "r1": "kept the base",
+     "r2": ""
+    },
+    "rollouts": [
+     {
+      "label": "base1",
+      "trajectory": "[ASSISTANT] hi",
+      "deliverable": "memo text"
+     },
+     {
+      "label": "base2",
+      "trajectory": "[ACTION] x()",
+      "deliverable": ""
+     },
+     {
+      "label": "inv1",
+      "trajectory_error": "FileNotFoundError: no trajectory in inv1",
+      "files": {
+       "out/a.csv": "1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n",
+       "b.txt": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      }
+     }
+    ],
+    "harness": {
+     "systemprompt.md": "Be good.",
+     "scripts/x.py": "pass",
+     "scripts/__pycache__/x.cpython.pyc": "b",
+     "skills/s/old.pyc": "b"
+    },
+    "library": {
+     "INDEX.md": "# Library\n",
+     "t1/harness/systemprompt.md": "old"
+    }
+   },
+   "out": {
+    "files": {
+     "decisions/r1.md": "kept the base",
+     "decisions/r2.md": "No decision notes returned.",
+     "deliverables/base1.md": "memo text",
+     "deliverables/base2.md": "(no deliverable produced)",
+     "deliverables/inv1/INDEX.md": "# inv1 produced 2 file(s)\n\n- `out/a.csv`  (1,600 chars extracted)\n- `b.txt`  (1,500 chars extracted)\n\nEach `.txt` is the artifact converted to text by the SAME reader the work\nis assessed through, so reason about correctness from these -- an artifact\nthat does not survive that conversion is treated as unreadable however good\nit looks. `images/` holds any images from the same set, which are also part\nof how the work is read.\n",
+     "deliverables/inv1/b.txt": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+     "deliverables/inv1/out__a.csv.txt": "1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n1,2\n",
+     "harness/scripts/x.py": "pass",
+     "harness/systemprompt.md": "Be good.",
+     "library/INDEX.md": "# Library\n",
+     "library/t1/harness/systemprompt.md": "old",
+     "rollouts/base1.md": "[ASSISTANT] hi",
+     "rollouts/base2.md": "[ACTION] x()",
+     "rollouts/inv1.md": "(trajectory unavailable: FileNotFoundError: no trajectory in inv1)",
+     "source/a.csv": "x,y\n",
+     "source/data/b.txt": "b",
+     "task.md": "Do task t7.\nCarefully."
+    },
+    "rollouts": [
+     "base1",
+     "base2"
+    ],
+    "deliverables": [
+     "base1",
+     "base2",
+     "inv1"
+    ],
+    "failed": [
+     "inv1: FileNotFoundError: no trajectory in inv1"
+    ],
+    "harness_files": 2,
+    "library": true,
+    "source_files": 2,
+    "decisions": 2,
+    "layout": "context/task.md                  the task as the agent received it\ncontext/source/                 task source materials\ncontext/decisions/              earlier edits and composition decisions\ncontext/rollouts/               FULL trajectories: base1.md, base2.md\ncontext/deliverables/<label>/    the files each rollout produced, one per artifact (browse INDEX.md for the set)\ncontext/harness/                the harness you are editing (2 files)\ncontext/library/                earlier tasks in this area -- browse INDEX.md first, then open what looks relevant",
+    "mission": "Improve the harness.\n\n# YOUR EVIDENCE\n\nIt is on disk, in `context/`. Read it -- do not answer from this message alone.\n\ncontext/task.md                  the task as the agent received it\ncontext/source/                 task source materials\ncontext/decisions/              earlier edits and composition decisions\ncontext/rollouts/               FULL trajectories: base1.md, base2.md\ncontext/deliverables/<label>/    the files each rollout produced, one per artifact (browse INDEX.md for the set)\ncontext/harness/                the harness you are editing (2 files)\ncontext/library/                earlier tasks in this area -- browse INDEX.md first, then open what looks relevant\n\nEvery trajectory EVENT is present: the trajectory was not clipped to fit this mission. An individual observation may contain an explicit renderer-truncation marker; that marker is ours, not behavior by the solver. Do not diagnose it as a solver failure.\n\nRead `task.md` and the current harness first. Inventory every available rollout or candidate and inspect each at least once before deciding. For a candidate, compare what changed from its editing baseline, what behavior changed in its rollout, what improved, and what regressed or remained unresolved. Then deep-read the evidence relevant to any edit. Cite the specific trajectory moment behind every change; one you cannot trace to a moment is speculation."
+   }
+  },
+  "many": {
+   "in": {
+    "globs": [],
+    "rollouts": [
+     {
+      "label": "r0",
+      "trajectory": "t",
+      "deliverable": "d"
+     },
+     {
+      "label": "r1",
+      "trajectory": "t",
+      "deliverable": "d"
+     },
+     {
+      "label": "r2",
+      "trajectory": "t",
+      "deliverable": "d"
+     },
+     {
+      "label": "r3",
+      "trajectory": "t",
+      "deliverable": "d"
+     },
+     {
+      "label": "r4",
+      "trajectory": "t",
+      "deliverable": "d"
+     },
+     {
+      "label": "r5",
+      "trajectory": "t",
+      "deliverable": "d"
+     },
+     {
+      "label": "r6",
+      "trajectory": "t",
+      "deliverable": "d"
+     },
+     {
+      "label": "r7",
+      "trajectory": "t",
+      "deliverable": "d"
+     }
+    ]
+   },
+   "out": {
+    "files": {
+     "deliverables/r0.md": "d",
+     "deliverables/r1.md": "d",
+     "deliverables/r2.md": "d",
+     "deliverables/r3.md": "d",
+     "deliverables/r4.md": "d",
+     "deliverables/r5.md": "d",
+     "deliverables/r6.md": "d",
+     "deliverables/r7.md": "d",
+     "rollouts/r0.md": "t",
+     "rollouts/r1.md": "t",
+     "rollouts/r2.md": "t",
+     "rollouts/r3.md": "t",
+     "rollouts/r4.md": "t",
+     "rollouts/r5.md": "t",
+     "rollouts/r6.md": "t",
+     "rollouts/r7.md": "t",
+     "task.md": "Do task t7.\nCarefully."
+    },
+    "rollouts": [
+     "r0",
+     "r1",
+     "r2",
+     "r3",
+     "r4",
+     "r5",
+     "r6",
+     "r7"
+    ],
+    "deliverables": [
+     "r0",
+     "r1",
+     "r2",
+     "r3",
+     "r4",
+     "r5",
+     "r6",
+     "r7"
+    ],
+    "failed": [],
+    "harness_files": 0,
+    "library": false,
+    "source_files": 0,
+    "decisions": 0,
+    "layout": "context/task.md                  the task as the agent received it\ncontext/rollouts/               FULL trajectories: r0.md, r1.md, r2.md, r3.md, r4.md, r5.md (+2 more)\ncontext/deliverables/<label>/    the files each rollout produced, one per artifact (browse INDEX.md for the set)",
+    "mission": "Improve the harness.\n\n# YOUR EVIDENCE\n\nIt is on disk, in `context/`. Read it -- do not answer from this message alone.\n\ncontext/task.md                  the task as the agent received it\ncontext/rollouts/               FULL trajectories: r0.md, r1.md, r2.md, r3.md, r4.md, r5.md (+2 more)\ncontext/deliverables/<label>/    the files each rollout produced, one per artifact (browse INDEX.md for the set)\n\nEvery trajectory EVENT is present: the trajectory was not clipped to fit this mission. An individual observation may contain an explicit renderer-truncation marker; that marker is ours, not behavior by the solver. Do not diagnose it as a solver failure.\n\nRead `task.md` and the current harness first. Inventory every available rollout or candidate and inspect each at least once before deciding. For a candidate, compare what changed from its editing baseline, what behavior changed in its rollout, what improved, and what regressed or remained unresolved. Then deep-read the evidence relevant to any edit. Cite the specific trajectory moment behind every change; one you cannot trace to a moment is speculation."
+   }
+  },
+  "bare": {
+   "in": {
+    "globs": []
+   },
+   "out": {
+    "files": {
+     "task.md": "Do task t7.\nCarefully."
+    },
+    "rollouts": [],
+    "deliverables": [],
+    "failed": [],
+    "harness_files": 0,
+    "library": false,
+    "source_files": 0,
+    "decisions": 0,
+    "layout": "context/task.md                  the task as the agent received it",
+    "mission": "Improve the harness.\n\n# YOUR EVIDENCE\n\nIt is on disk, in `context/`. Read it -- do not answer from this message alone.\n\ncontext/task.md                  the task as the agent received it\n\nEvery trajectory EVENT is present: the trajectory was not clipped to fit this mission. An individual observation may contain an explicit renderer-truncation marker; that marker is ours, not behavior by the solver. Do not diagnose it as a solver failure.\n\nRead `task.md` and the current harness first. Inventory every available rollout or candidate and inspect each at least once before deciding. For a candidate, compare what changed from its editing baseline, what behavior changed in its rollout, what improved, and what regressed or remained unresolved. Then deep-read the evidence relevant to any edit. Cite the specific trajectory moment behind every change; one you cannot trace to a moment is speculation."
+   }
+  },
+  "none_ok": {
+   "in": {
+    "globs": [],
+    "rollouts": [
+     {
+      "label": "a",
+      "trajectory_error": "E1"
+     },
+     {
+      "label": "b",
+      "trajectory_error": "E2"
+     }
+    ]
+   },
+   "out": {
+    "err": "no trajectory could be rendered for ANY rollout -- the proposer would be adapting on nothing: a: FileNotFoundError: no trajectory in a; b: FileNotFoundError: no trajectory in b"
+   }
+  },
+  "leak_harness": {
+   "in": {
+    "globs": [
+     "*.key"
+    ],
+    "harness": {
+     "systemprompt.md": "x",
+     "notes/a.key": "k"
+    }
+   },
+   "out": {
+    "err": "answer-key path(s) would enter model context: notes/a.key"
+   }
+  },
+  "leak_library": {
+   "in": {
+    "globs": [
+     "answers/*"
+    ],
+    "library": {
+     "t/answers/x.md": "a",
+     "t/answers/y.md": "b"
+    }
+   },
+   "out": {
+    "err": "answer-key path(s) would enter model context: t/answers/x.md, t/answers/y.md"
+   }
+  },
+  "verdict_name": {
+   "in": {
+    "globs": [],
+    "harness": {
+     "skills/deterministic_eval_summary/SKILL.md": "x"
+    }
+   },
+   "out": {
+    "err": "grader verdict would enter model context: 'harness/skills/deterministic_eval_summary/SKILL.md' matched marker 'deterministic_eval_summary' in its NAME. The tripwire in core.context fired -- this is a leak, not a false positive to widen around. Find the read path that produced it."
+   }
+  },
+  "verdict_body": {
+   "in": {
+    "globs": [],
+    "rollouts": [
+     {
+      "label": "r",
+      "trajectory": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééresult: \"pass_rate\": 0.5 zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+      "deliverable": "d"
+     }
+    ]
+   },
+   "out": {
+    "err": "grader verdict would enter model context: 'rollouts/r.md' contains marker '\"pass_rate\"' at offset 78 ('ééééééééééééééééééééééééééééééééééééééééééééééééééééresult: \"pass_rate\": 0.5 zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz'). The tripwire in core.context fired -- this is a leak, not a false positive to widen around. Find the read path that produced it."
+   }
+  },
+  "verdict_bin": {
+   "in": {
+    "globs": [],
+    "library": {
+     "x.bin": "\"pass_rate\"",
+     "y.MD": "ok"
+    }
+   },
+   "out": {
+    "files": {
+     "library/x.bin": "\"pass_rate\"",
+     "library/y.MD": "ok",
+     "task.md": "Do task t7.\nCarefully."
+    },
+    "rollouts": [],
+    "deliverables": [],
+    "failed": [],
+    "harness_files": 0,
+    "library": true,
+    "source_files": 0,
+    "decisions": 0,
+    "layout": "context/task.md                  the task as the agent received it\ncontext/library/                earlier tasks in this area -- browse INDEX.md first, then open what looks relevant",
+    "mission": "Improve the harness.\n\n# YOUR EVIDENCE\n\nIt is on disk, in `context/`. Read it -- do not answer from this message alone.\n\ncontext/task.md                  the task as the agent received it\ncontext/library/                earlier tasks in this area -- browse INDEX.md first, then open what looks relevant\n\nEvery trajectory EVENT is present: the trajectory was not clipped to fit this mission. An individual observation may contain an explicit renderer-truncation marker; that marker is ours, not behavior by the solver. Do not diagnose it as a solver failure.\n\nRead `task.md` and the current harness first. Inventory every available rollout or candidate and inspect each at least once before deciding. For a candidate, compare what changed from its editing baseline, what behavior changed in its rollout, what improved, and what regressed or remained unresolved. Then deep-read the evidence relevant to any edit. Cite the specific trajectory moment behind every change; one you cannot trace to a moment is speculation."
+   }
+  }
+ },
+ "tree_verdicts": {
+  "ok": {
+   "tree": {
+    "a.md": "fine"
+   },
+   "err": null
+  },
+  "name": {
+   "tree": {
+    "z.md": "x",
+    "b/judge_scope_and_deterministic_status.md": "x"
+   },
+   "err": "harness file 'b/judge_scope_and_deterministic_status.md' has grader-verdict marker 'judge_scope_and_deterministic_status' in its NAME; rename it -- files carrying these strings cannot be served as evidence to later tasks"
+  },
+  "body": {
+   "tree": {
+    "skills/s/SKILL.md": "xxxxxxxxxx\"test_pass_rate\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+   },
+   "err": "harness file 'skills/s/SKILL.md' contains grader-verdict marker '\"test_pass_rate\"' at offset 10 ('xxxxxxxxxx\"test_pass_rate\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy'); remove or rename that string -- files carrying it cannot be served as evidence to later tasks"
+  },
+  "png": {
+   "tree": {
+    "a.png": "\"pass_rate\""
+   },
+   "err": null
+  }
+ }
+}

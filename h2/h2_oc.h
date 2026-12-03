@@ -32,5 +32,7 @@ char   *h2_render_messages(const json_t *messages, long obs_trunc, long max_char
 
 /* json.dumps(v, ensure_ascii=False): ", " and ": " separators, keys in their order. */
 char   *h2_py_dumps(const json_t *v);
+/* repr(s) of text s[0..n) (malloc'd) */
+char   *h2_py_repr_str(const char *s, size_t n);
 
 #endif

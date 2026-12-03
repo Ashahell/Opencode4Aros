@@ -70,6 +70,11 @@ char   *h2_frontmatter(const char *text, const char *key);
 /* Files on the surface below dir, README stubs and __pycache__ left out; paths that exist but
  * are off the surface are appended to rejected (a json array) when given. */
 json_t *h2_read_tree(const h2_surface *s, const char *dir, json_t *rejected);
+/* The same over files already read (rel -> text), e.g. a workspace harvested from a server. */
+json_t *h2_tree_from_files(const h2_surface *s, const json_t *files, json_t *rejected);
+/* The files write_tree leaves in an empty directory: always-on files (empty when missing),
+ * the tree, and with stubs the README stubs. */
+json_t *h2_tree_files(const h2_surface *s, const json_t *tree, int stubs);
 /* Makes dir hold exactly this tree on the surface (other files stay), always-on files present
  * (empty when missing) and, with stubs, the README stubs. 0, or -1. */
 int     h2_write_tree(const h2_surface *s, const json_t *tree, const char *dir, int stubs);

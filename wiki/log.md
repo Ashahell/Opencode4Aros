@@ -146,3 +146,7 @@
 ## [2026-12-03] ingest | Harness² on AROS (H2: OpenCode substrate)
 - Disposition: Update
 - Raw: raw/harness2/2026-12-03-h2-substrate-log.md
+
+## [2026-12-03] ingest | Harness² on AROS (H3: prompts, context, ledger, proposer)
+- Disposition: Update
+- Raw: raw/harness2/2026-12-03-h3-proposer-log.md

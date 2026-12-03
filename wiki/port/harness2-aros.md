@@ -1,7 +1,7 @@
 # Harness² on AROS
 
 > Sources: google-research/harness2 checkout 1cfe254, 2026-12-03; project work log, 2026-12-03
-> Raw: [Harness² source survey](../../raw/harness2/2026-12-03-harness2-source-survey.md); [Phase 4 log](../../raw/port/2026-12-03-phase4-log.md); [H2 substrate log](../../raw/harness2/2026-12-03-h2-substrate-log.md)
+> Raw: [Harness² source survey](../../raw/harness2/2026-12-03-harness2-source-survey.md); [Phase 4 log](../../raw/port/2026-12-03-phase4-log.md); [H2 substrate log](../../raw/harness2/2026-12-03-h2-substrate-log.md); [H3 proposer log](../../raw/harness2/2026-12-03-h3-proposer-log.md)
 > Updated: 2026-12-03
 
 ## Summary
@@ -14,8 +14,9 @@ Harness² (google-research/harness2) improves an agent's harness, not its model:
 |---|---|
 | `core/tree.py` (c1..c8 tree) | `h2/h2_tree.c` — done, checked against the Python original |
 | `substrate/opencode.py` and the JobBench OpenCode render (materialise, execute, read trajectory) | `h2/h2_oc.c` and `h2/h2run.c` — done: the tree is rendered (AGENTS.md, `.opencode/skills`, `.opencode/agent`, `scripts`, `.opencode/plugin`), written into a server workspace with `/api/experimental/fs/write`, run as an OpenCode session, and the session's messages are rendered in the shared trajectory grammar |
-| `core/proposer.py` (improver sessions) | OpenCode sessions with the context tree written to their workspace; read `output/answer.md` or the final message |
-| `core/recursion.py`, `schedule.py`, `selection.py`, `ledger.py`, `judge.py`, `context.py`, `prompts.py` | C ports of the same flow; prompts kept verbatim as data |
+| `core/proposer.py` (improver sessions) | `h2/h2_proposer.c` — done: context, MISSION.md and opencode.json written into a fresh server workspace, a session located there, `output/answer.md` or the final text, the edited harness harvested; local audit and cache |
+| `core/prompts.py`, `context.py`, `ledger.py`, recursion's `_run_stage` | `h2/h2_prompts.c` (text generated verbatim into `h2_prompts_text.c`), `h2/h2_context.c`, `h2/h2_ledger.c`, `h2/h2_stage.c` — done (adapt pack; pools and the harness diff come with H4) |
+| `core/recursion.py` modes, `schedule.py`, `selection.py`, `judge.py` | C ports of the same flow (H4, H5) |
 | `benchmarks/` (JobBench, LAB, WorkBuddy-Bench) | stay on a host: their tasks run in containers. AROS gets a small local benchmark of its own (tasks with a check command) |
 | Codex substrate | not ported |
 
@@ -26,10 +27,12 @@ Harness² (google-research/harness2) improves an agent's harness, not its model:
 - Lengths are counted in characters, as in Python.
 - The trajectory comes from the session's messages, not from `opencode run --format json` events; `h2_render_messages` emits the same tags. A run that ends with an idle outcome other than "succeeded" adds an [ERROR] line.
 - AROS printf drops the sign of negative zero; the `json.dumps` float port takes the sign first.
+- Proposer workspaces live on the server's machine and must sit outside any git repository: OpenCode treats every file inside the location's project as internal, so a session could read a sibling workspace. The proposer checks GET /api/location and refuses such a workspace.
+- The step limit and the external_directory permission go into the workspace's opencode.json; the "tts" prompt pack and the Claude CLI channel are not ported.
 
 ## Status
 
-The tree module passes 56 golden checks and the substrate 42 on the host, QEMU and the Dell. `h2run` ran a task with a staged tree from all three: the agent loaded the staged skill, ran the staged script and followed AGENTS.md. Next: the proposer, context tree and ledger (H3), then one recursion mode end to end on AROS (H4).
+Golden checks pass on the host, QEMU and the Dell: tree 56, substrate 42, prompts 70, ledger and context 106. `h2run` ran a task with a staged tree from all three. `h2prop` ran a proposer stage from all three: on evidence of two runs that skipped the helper script, the sessions edited the harness and the edits passed validation. Next: one recursion mode end to end on AROS (H4).
 
 ## See Also
 

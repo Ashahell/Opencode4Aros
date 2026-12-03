@@ -270,6 +270,13 @@ static void repr_str(sb *b, const char *s, size_t n)
     sb_putn(b, &q, 1);
 }
 
+char *h2_py_repr_str(const char *s, size_t n)
+{
+    sb b = { 0 };
+    repr_str(&b, s, n);
+    return sb_take(&b);
+}
+
 static void repr(sb *b, const json_t *v)
 {
     const char *k;
