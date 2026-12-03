@@ -111,7 +111,7 @@ Build rules for every C object (revised after Phase 0): clang 20 via `ci/x86_64-
 ### Phase 3 — Desktop MVP (≈6 weeks)
 | Feature | Zune |
 |---|---|
-| Connect: URL, password, pair code, saved servers | Window, BetterString, `qrcode` (phone pairing) |
+| Connect: URL, password, pair code, saved servers | Window, BetterString (no phone pairing: not wanted) |
 | Projects/locations + session list | Listtree / NList |
 | Streaming transcript, tool-call cards, collapsible parts | custom `OCTranscript.mcc` |
 | Prompt composer, slash commands, @file completion, history | TextEditor + Calltips |
@@ -119,7 +119,7 @@ Build rules for every C object (revised after Phase 0): clang 20 via `ci/x86_64-
 | Permission + form requests | modal Window |
 | Status: connection, tokens, cost | Text + Busy |
 - **Exit**: full coding session from AROS against a host server on QEMU and real hardware.
-- Progress (2026-12-03): slice 1 (connect, session list, transcript with tool cards, prompt, abort, permissions) and slice 2 (server session list, project filter, agent/model pickers, slash commands, history, saved servers) pass on QEMU and the Dell; slice 3 (forms, @files, pairing, queued prompts) too. **Exit run passed on the Dell and on QEMU** (a free model wrote, built, ran and committed a C program from the AROS desktop; on QEMU through a socket bridge to a host server); slice 4 adds click-to-toggle tool cards and incremental transcript layout; slice 5 adds folders (locations) and phone pairing by QR code. **Phase 3 complete.** See `wiki/port/phase3-desktop.md`.
+- Progress (2026-12-03): slice 1 (connect, session list, transcript with tool cards, prompt, abort, permissions) and slice 2 (server session list, project filter, agent/model pickers, slash commands, history, saved servers) pass on QEMU and the Dell; slice 3 (forms, @files, pairing, queued prompts) too. **Exit run passed on the Dell and on QEMU** (a free model wrote, built, ran and committed a C program from the AROS desktop; on QEMU through a socket bridge to a host server); slice 4 adds click-to-toggle tool cards and incremental transcript layout; slice 5 adds folders (locations); phone pairing by QR code was built and then removed as unwanted. **Phase 3 complete.** See `wiki/port/phase3-desktop.md`.
 
 ### Phase 4 — Desktop parity (≈8 weeks)
 - Diff viewer (`OCDiff.mcc`, unified/side-by-side, accept/revert), file browser, search.

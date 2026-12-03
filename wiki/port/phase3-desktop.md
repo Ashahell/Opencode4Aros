@@ -6,7 +6,7 @@
 
 ## Summary
 
-The Zune desktop is split in two. A portable layer (`app/oc_view.c`, `app/oc_app.c`) turns the store into what the window shows and user actions into requests; it has host tests, including one against a real `opencode serve`. A thin Zune layer (`app/aros/`) draws it. The first slice connects, lists sessions, shows a transcript with tool cards, sends prompts, interrupts, and answers permissions. The second adds the server's session list, a project filter, agent and model pickers, slash commands, prompt history and saved servers. The third adds forms, @file mentions, pairing codes and queued prompts. The fourth makes tool cards open and close with a click and lays out only the changed tail of the transcript. The fifth adds folders (locations) inside a project and phone pairing by QR code, which completes the Phase 3 feature list. All pass on QEMU and the real Dell. **The Phase 3 exit run passed on the Dell and on QEMU**: from the AROS desktop, a free model wrote, built, ran and committed a small C program in a scratch project. On QEMU the guest reached a scratch server on the host through a socket bridge into the lane's network namespace.
+The Zune desktop is split in two. A portable layer (`app/oc_view.c`, `app/oc_app.c`) turns the store into what the window shows and user actions into requests; it has host tests, including one against a real `opencode serve`. A thin Zune layer (`app/aros/`) draws it. The first slice connects, lists sessions, shows a transcript with tool cards, sends prompts, interrupts, and answers permissions. The second adds the server's session list, a project filter, agent and model pickers, slash commands, prompt history and saved servers. The third adds forms, @file mentions, pairing codes and queued prompts. The fourth makes tool cards open and close with a click and lays out only the changed tail of the transcript. The fifth adds folders (locations) inside a project, which completes the Phase 3 feature list. All pass on QEMU and the real Dell. **The Phase 3 exit run passed on the Dell and on QEMU**: from the AROS desktop, a free model wrote, built, ran and committed a small C program in a scratch project. On QEMU the guest reached a scratch server on the host through a socket bridge into the lane's network namespace.
 
 ## Parts
 
@@ -36,6 +36,8 @@ A prompt sent while the session is busy waits in the session inbox; the transcri
 The connect window takes a pair code; `oc_pair()` turns it into a token that becomes the saved password.
 
 ## Folders and phone pairing
+
+> **Status: Outdated (2026-12-03).** Phone pairing by QR code was removed the same day: the owner does not want OpenCode on a phone. The connect window's pair code stays. The paragraph about it is kept for the record.
 
 A session runs in a directory (`location.directory`). The desktop offers a project's root, its sandboxes and every directory its sessions use, or takes a typed path below the root. New sessions are created there (`location` in POST `/api/session`) and the list shows only sessions in exactly that directory (`directory` on GET `/api/session`). Outside git a sub-directory can be a project of its own, so with a folder chosen the list is not also filtered by project.
 
@@ -79,7 +81,7 @@ The binary is 10335152 bytes (text 5569748), most of it curl, OpenSSL and the ge
 
 ## Zune notes
 
-- Injected clicks and keys from the test agent did not reach the app's windows on QEMU; `--ui-close` did. Unattended runs use `AUTOFORM` (submit forms as the widgets hold them), `FIND=word` (pick the first match and send) and `TOGGLE` (flip the first finished tool card through the class's own layout), `FOLDER=path` and `PAIR` instead.
+- Injected clicks and keys from the test agent did not reach the app's windows on QEMU; `--ui-close` did. Unattended runs use `AUTOFORM` (submit forms as the widgets hold them), `FIND=word` (pick the first match and send) and `TOGGLE` (flip the first finished tool card through the class's own layout), and `FOLDER=path` instead (`PAIR` existed while phone pairing did).
 - The SDK has no `CheckMark()` macro; build one from `ImageObject` with `MUII_CheckMark`.
 - Convert codesets results into malloc'd copies at once, so nothing is freed by the wrong allocator (the S0.7 crash).
 - On the Dell, start the program directly: `Run` gives it no CLI (see [Phase 1 Foundations](phase1-foundations.md)).

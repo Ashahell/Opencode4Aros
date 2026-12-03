@@ -28,16 +28,14 @@
 #include "oc_form.h"
 #include "cs.h"
 #include "transcript.h"
-#include "qrview.h"
-#include "oc_qr.h"
 
-#define VERSION "0.3.4"
+#define VERSION "0.3.5"
 static const char vers[] __attribute__((used)) = "$VER: OpenCode " VERSION " (03.12.2026)";
 
 enum { ID_CONNECT = 1, ID_SELECT, ID_NEW, ID_SEND, ID_ABORT, ID_ONCE, ID_ALWAYS, ID_REJECT, ID_TOOLS,
        ID_PROJECT, ID_AGENT, ID_MODEL, ID_CMD, ID_HIST, ID_SRV, ID_FIND, ID_FILE,
        ID_FORMCHANGE, ID_FORMOK, ID_FORMCANCEL, ID_TCLICK,
-       ID_LOC, ID_LOCTYPE, ID_PAIR, ID_PAIRCLOSE };
+       ID_LOC, ID_LOCTYPE };
 
 #define MAX_ROWS 200
 #define MAX_ITEMS 96
@@ -54,10 +52,9 @@ typedef struct pick {
 static struct {
     Object *app, *cwin, *curl, *cpw, *csave, *cmsg, *cbtn;
     Object *win, *list, *tr, *prop, *input, *status, *notice, *permgrp, *permtext, *tools;
-    struct MUI_CustomClass *trc, *qrc;
-    Object *locstr, *qrwin, *qrview, *qrlink;
+    struct MUI_CustomClass *trc;
+    Object *locstr;
     pick ploc;
-    int pair_asked, pair_shown, pair_version, loc_rows;
     oc_app *oc;
     char *ids[MAX_ROWS];
     int nids;
@@ -628,46 +625,10 @@ static int use_typed_location(const char *text)
     return 0;
 }
 
-static void show_pair(void)
-{
-    double ttl = 0;
-    const char *link = oc_app_pair_link(G.oc, &ttl);
-    oc_qr q;
-    if (!*link || oc_qr_encode(link, strlen(link), &q)) { set_text_utf8(G.notice, "Pairing link too long for a QR code"); return; }
-    DoMethod(G.qrview, MUIM_QRView_Set, (IPTR)&q);
-    char line[600];
-    snprintf(line, sizeof line, "\33cScan with the phone, or open:\n%s\nOne use, valid %d minutes.", link,
-             (int)((ttl + 59) / 60));
-    set_text_utf8(G.qrlink, line);
-    set(G.qrwin, MUIA_Window_Open, TRUE);
-    G.pair_shown++;
-    G.pair_version = q.version;
-}
-
-static Object *make_qr_window(void)
-{
-    Object *bclose;
-    Object *w = WindowObject,
-        MUIA_Window_Title, (IPTR)"OpenCode - pair a phone",
-        MUIA_Window_ID, MAKE_ID('O','C','Q','R'),
-        WindowContents, (IPTR)(VGroup,
-            Child, (IPTR)(G.qrview = NewObject(G.qrc->mcc_Class, NULL, MUIA_Frame, MUIV_Frame_Text, TAG_DONE)),
-            Child, (IPTR)(G.qrlink = TextObject, MUIA_Text_Contents, (IPTR)"", End),
-            Child, (IPTR)(HGroup, Child, (IPTR)HSpace(0), Child, (IPTR)(bclose = SimpleButton("_Close")),
-                Child, (IPTR)HSpace(0), End),
-        End),
-    End;
-    if (!w) return NULL;
-    DoMethod(bclose, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_PAIRCLOSE);
-    DoMethod(w, MUIM_Notify, MUIA_Window_CloseRequest, TRUE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_PAIRCLOSE);
-    return w;
-}
-
 static void pump(void)
 {
     unsigned w = oc_app_pump(G.oc);
     if (w & (OC_APP_ROWS | OC_APP_CATALOG)) refresh_locations();
-    if (w & OC_APP_PAIRED) show_pair();
     if (w & OC_APP_ROWS) refresh_rows();
     else if (w & OC_APP_SELECTED) refresh_rows();
     if (w & OC_APP_TRANSCRIPT) refresh_transcript();
@@ -711,7 +672,7 @@ static Object *make_connect_window(const char *url)
 
 static Object *make_main_window(void)
 {
-    Object *bnew, *bsend, *babort, *bonce, *balways, *breject, *bpair;
+    Object *bnew, *bsend, *babort, *bonce, *balways, *breject;
     Object *w = WindowObject,
         MUIA_Window_Title, (IPTR)"OpenCode",
         MUIA_Window_ID, MAKE_ID('O','C','M','N'),
@@ -728,10 +689,7 @@ static Object *make_main_window(void)
                         MUIA_List_ConstructHook, MUIV_List_ConstructHook_String,
                         MUIA_List_DestructHook, MUIV_List_DestructHook_String, End),
                 End),
-                Child, (IPTR)(HGroup,
-                    Child, (IPTR)(bnew = SimpleButton("_New session")),
-                    Child, (IPTR)(bpair = SimpleButton("_Pair phone")),
-                End),
+                Child, (IPTR)(bnew = SimpleButton("_New session")),
             End),
             Child, (IPTR)BalanceObject, End,
             Child, (IPTR)(VGroup, MUIA_HorizWeight, 100,
@@ -781,7 +739,6 @@ static Object *make_main_window(void)
     wire_pick(&G.pproj, ID_PROJECT);
     wire_pick(&G.ploc, ID_LOC);
     DoMethod(G.locstr, MUIM_Notify, MUIA_String_Acknowledge, MUIV_EveryTime, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_LOCTYPE);
-    DoMethod(bpair, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_PAIR);
     wire_pick(&G.pagent, ID_AGENT);
     wire_pick(&G.pmodel, ID_MODEL);
     wire_pick(&G.pcmd, ID_CMD);
@@ -935,8 +892,6 @@ static void act(ULONG id)
         free(u);
         break;
     }
-    case ID_PAIR: oc_app_pair(G.oc); break;
-    case ID_PAIRCLOSE: set(G.qrwin, MUIA_Window_Open, FALSE); break;
     case ID_TCLICK: toggle_line((long)XGET(G.tr, MUIA_Transcript_Clicked)); break;
     case ID_TOOLS:
         G.flags = XGET(G.tools, MUIA_Selected) ? OC_VIEW_TOOLS_FULL | OC_VIEW_REASONING : 0;
@@ -954,8 +909,8 @@ static ULONG now_s(void)
 
 int main(void)
 {
-    IPTR args[10] = { 0 };  /* URL, PASSWORD, SECS, PROMPT, SAVE, AUTOFORM, FIND, TOGGLE, FOLDER, PAIR */
-    struct RDArgs *rda = ReadArgs("URL,PASSWORD/K,SECS/K/N,PROMPT/K,SAVE/S,AUTOFORM/S,FIND/K,TOGGLE/S,FOLDER/K,PAIR/S",
+    IPTR args[9] = { 0 };   /* URL, PASSWORD, SECS, PROMPT, SAVE, AUTOFORM, FIND, TOGGLE, FOLDER */
+    struct RDArgs *rda = ReadArgs("URL,PASSWORD/K,SECS/K/N,PROMPT/K,SAVE/S,AUTOFORM/S,FIND/K,TOGGLE/S,FOLDER/K",
                                   (IPTR *)args, NULL);
     if (!rda) { PrintFault(IoErr(), "OpenCode"); return 10; }
     const char *url = (const char *)args[0], *pw = (const char *)args[1], *prompt = (const char *)args[3];
@@ -976,8 +931,7 @@ int main(void)
     cs_open();
     G.sigbit = AllocSignal(-1);
     G.trc = Transcript_Create();
-    G.qrc = QRView_Create();
-    if (G.sigbit < 0 || !G.trc || !G.qrc) { printf("OpenCode: no signal or class\n"); goto out; }
+    if (G.sigbit < 0 || !G.trc) { printf("OpenCode: no signal or class\n"); goto out; }
 
     G.app = ApplicationObject,
         MUIA_Application_Title, (IPTR)"OpenCode",
@@ -990,9 +944,6 @@ int main(void)
     G.win = make_main_window();
     if (!G.win) { printf("OpenCode: no main window\n"); goto out; }
     DoMethod(G.app, OM_ADDMEMBER, (IPTR)G.win);
-    G.qrwin = make_qr_window();
-    if (!G.qrwin) { printf("OpenCode: no pairing window\n"); goto out; }
-    DoMethod(G.app, OM_ADDMEMBER, (IPTR)G.qrwin);
     refresh_history();
 
     int connected = 0, folder_done = 0;
@@ -1053,10 +1004,6 @@ int main(void)
             free(u);
             folder_done = 1;
         }
-        if (connected && args[9] && !G.pair_asked && !strcmp(oc_app_connection(G.oc), "connected")) {
-            oc_app_pair(G.oc);
-            G.pair_asked = 1;
-        }
         if (connected && prompt && !prompted && (!folder || folder_done) && !strcmp(oc_app_connection(G.oc), "connected")) {
             char *u = strdup(prompt);
             if (u && oc_app_submit(G.oc, u) == 0) G.prompt_sent = 1;
@@ -1087,7 +1034,7 @@ int main(void)
         DoMethod(G.tr, MUIM_Transcript_Stats, (IPTR)&draws, (IPTR)&len, (IPTR)&height, (IPTR)&laid,
                  (IPTR)&measures, (IPTR)&lines);
         int ok = connected && G.rows_max > 0 && (!prompt || G.prompt_seen) && G.agents_max > 0 && G.models_max > 0
-                 && (!args[7] || G.autotoggle == 2) && (!args[9] || G.pair_shown) && (!args[8] || *oc_app_location(G.oc));
+                 && (!args[7] || G.autotoggle == 2) && (!args[8] || *oc_app_location(G.oc));
         char tog[200] = "";
         if (args[7]) snprintf(tog, sizeof tog, ", toggles %d (%ld -> %ld bytes)", G.toggles, G.toggle_before, G.toggle_after);
         if (args[8]) {
@@ -1100,8 +1047,6 @@ int main(void)
             snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", folder %d sessions, session %s",
                      here, sd && !strcmp(sd, oc_app_location(G.oc)) ? "there" : "elsewhere");
         }
-        if (args[9]) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", pair %s v%d",
-                              G.pair_shown ? "shown" : "missing", G.pair_version);
         printf("%s desktop: %s, %d sessions, %d projects, %d agents, %d models, %d commands, prompt %s, reply %s, "
                "forms %d/%d, files %d, transcript %ld bytes %ld px %ld draws %ld lines, laid %ld in %ld layouts%s, "
                "%d notices%s%s\n",
@@ -1120,7 +1065,6 @@ out:
     if (G.oc) oc_app_free(G.oc);
     for (int i = 0; i < G.nids; i++) free(G.ids[i]);
     Transcript_Delete(G.trc);
-    QRView_Delete(G.qrc);
     if (G.sigbit >= 0) FreeSignal(G.sigbit);
     cs_close();
     curl_global_cleanup();

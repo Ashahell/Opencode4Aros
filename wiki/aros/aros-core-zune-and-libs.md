@@ -2,7 +2,7 @@
 
 > Sources: aros-development-team/AROS GitHub tree listing, 2026-12-02
 > Raw: [AROS core listing](../../raw/aros/aros-core-tree-listing.md)
-> Updated: 2026-12-02
+> Updated: 2026-12-03
 
 ## Overview
 
@@ -18,7 +18,7 @@ The AROS core tree (not contrib) provides the native desktop toolkit: Zune (MUI-
 | Model / agent pickers | `popupmenu`, Cycle, `betterstring` |
 | Permission / form dialogs | Zune `Window` + Group |
 | Busy / streaming indicator | `busy` |
-| Pairing QR (phone client) | `qrcode` |
+| Pairing QR (phone client) | `qrcode` (not used: the port has no phone pairing) |
 | Settings | `prefswindow` |
 | Diff view | custom class (two `nlist` columns) |
 | Terminal (pty endpoints) | none — needs a VT class (gap) |

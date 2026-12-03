@@ -115,3 +115,8 @@
 ## [2026-12-03] ingest | Phase 3 Desktop (slice 5, locations and QR pairing)
 - Disposition: Update
 - Raw: raw/port/2026-12-03-phase3-log.md
+
+## [2026-12-03] ingest | Phase 3 Desktop (phone pairing removed)
+- Disposition: Update
+- Raw: raw/port/2026-12-03-phase3-log.md
+- Updated: AROS core, Zune and libraries

@@ -7,7 +7,6 @@
 #include "oc_app.h"
 #include "oc_view.h"
 #include "oc_form.h"
-#include "oc_qr.h"
 #include <sys/stat.h>
 #include "t.h"
 #include <stdlib.h>
@@ -119,7 +118,16 @@ static int sub_known(void)
     json_t *si = oc_store_session(oc_core_store(oc_app_core(A)), oc_app_selected(A));
     return json_string_value(json_object_get(json_object_get(si, "location"), "directory")) != NULL;
 }
-static int paired(void) { return (seen & OC_APP_PAIRED) != 0; }
+static char pair_code[128];
+static void on_pair(void *ctx, const oc_net_reply *r)
+{
+    (void)ctx;
+    json_t *j = r->err == OC_NET_OK && r->status == 200 ? json_loadb(r->body, r->len, 0, NULL) : NULL;
+    const char *c = json_string_value(json_object_get(j, "code"));
+    snprintf(pair_code, sizeof pair_code, "%s", c ? c : "");
+    json_decref(j);
+    created = c ? 1 : -1;
+}
 static int agent_is_plan(void)
 {
     json_t *s = oc_store_session(oc_core_store(oc_app_core(A)), oc_app_selected(A));
@@ -302,25 +310,18 @@ int main(int argc, char **argv)
         oc_app_select(A, first);
     }
 
-    /* pairing: a one-time link; redeeming it gives a token once */
-    seen = 0;
-    CHECK(oc_app_pair(A) == 0, "pair asked");
-    CHECK(until(paired, 10000), "pair link arrived");
-    double ttl = 0;
-    const char *link = oc_app_pair_link(A, &ttl);
-    char want[300];
-    snprintf(want, sizeof want, "%s/auth/connect/", argv[1]);
-    CHECK(!strncmp(link, want, strlen(want)) && strlen(link) > strlen(want) + 10 && ttl > 0,
-          "link under /auth/connect/, ttl %.0f s", ttl);
+    /* the connect window's pair code: a one-time code (as `opencode pair` makes) redeems once */
+    created = 0;
+    pair_code[0] = 0;
+    oc_send(oc_app_core(A), "POST", "/api/pair", NULL, on_pair, NULL);
+    CHECK(until(form_done, 10000) && created == 1 && *pair_code, "server issued a code");
     char err[200];
-    char *tok = oc_pair(argv[1], link + strlen(want), NULL, err, sizeof err);
+    char *tok = oc_pair(argv[1], pair_code, NULL, err, sizeof err);
     CHECK(tok && *tok, "the code redeems (%s)", tok ? "token" : err);
     free(tok);
-    tok = oc_pair(argv[1], link + strlen(want), NULL, err, sizeof err);
+    tok = oc_pair(argv[1], pair_code, NULL, err, sizeof err);
     CHECK(!tok, "only once (%s)", err);
     free(tok);
-    oc_qr q;
-    CHECK(oc_qr_encode(link, strlen(link), &q) == 0 && q.version <= 5, "the link fits a small QR code (v%d)", q.version);
 
     seen = 0;
     oc_app_select(A, NULL);
