@@ -111,6 +111,19 @@ int oc_task_wait(oc_task *t, CURLM *multi, long timeout_ms)
     return n;
 }
 
+int oc_task_wait_fd(oc_task *t, curl_socket_t fd, int write, long timeout_ms)
+{
+    fd_set r, w;
+    FD_ZERO(&r); FD_ZERO(&w);
+    if (fd != CURL_SOCKET_BAD) FD_SET(fd, write ? &w : &r);
+    struct timeval tv;
+    if (timeout_ms < 0) timeout_ms = 0;
+    tv.tv_sec = timeout_ms / 1000;
+    tv.tv_usec = (timeout_ms % 1000) * 1000;
+    ULONG sigs = t->sig >= 0 ? 1UL << t->sig : 0;
+    return WaitSelect(fd != CURL_SOCKET_BAD ? (int)fd + 1 : 0, &r, &w, NULL, &tv, &sigs);
+}
+
 int64_t oc_now_ms(void)
 {
     /* dos DateStamp is 1/50 s; enough for 10 ms flushes and second-scale timeouts would not
@@ -159,6 +172,7 @@ void oc_trace(const char *fmt, ...)
 #include <pthread.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <time.h>
 
 struct oc_lock { pthread_mutex_t m; };
@@ -202,6 +216,14 @@ int oc_task_wait(oc_task *t, CURLM *multi, long timeout_ms)
     int n = 0;
     curl_multi_wait(multi, &wfd, 1, timeout_ms < 0 ? 0 : (int)timeout_ms, &n);
     if (wfd.revents) { char buf[64]; while (read(t->pipe[0], buf, sizeof buf) > 0) {} }
+    return n;
+}
+
+int oc_task_wait_fd(oc_task *t, curl_socket_t fd, int write, long timeout_ms)
+{
+    struct pollfd p[2] = { { t->pipe[0], POLLIN, 0 }, { fd, (short)(write ? POLLOUT : POLLIN), 0 } };
+    int n = poll(p, fd != CURL_SOCKET_BAD ? 2 : 1, timeout_ms < 0 ? 0 : (int)timeout_ms);
+    if (p[0].revents) { char buf[64]; while (read(t->pipe[0], buf, sizeof buf) > 0) {} }
     return n;
 }
 

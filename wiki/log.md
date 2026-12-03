@@ -86,3 +86,7 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-02-phase2-log.md
 - Updated: Risks and Open Questions
+
+## [2026-12-03] ingest | Phase 2 Core (oc_ws)
+- Disposition: Update
+- Raw: raw/port/2026-12-02-phase2-log.md

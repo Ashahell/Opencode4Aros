@@ -17,7 +17,7 @@ Phase 2 builds the C client core: event store, SSE handling, a network task, a p
 | Network task | `ocore/src/oc_net.c`, `oc_sys.c` | One task owns curl multi and every socket. Async queue + notify, blocking call, transport for the generated API. `PASS net: 20 checks`, clean under ThreadSanitizer. |
 | Facade | `ocore/include/ocore.h`, `ocore.c` | `oc_init`, `oc_connect`, `oc_events_signal`, `oc_pump`, `oc_send`, `oc_api`, `oc_free`; `oc_pair` in oc_net.h. `PASS core: 8 checks`. |
 | Local settings | `ocore/src/oc_local.c` | `ENVARC:OpenCode/client.json`, mirrored to `ENV:`; atomic save. |
-| WebSocket | `oc_ws` | Not started. |
+| WebSocket | `ocore/src/oc_ws.c` | One socket per task, two bounded queues, ported from cli-rs `ws.rs`. `PASS ws: 24 checks` (ASan, ThreadSanitizer). Live PTY echo on the Dell and QEMU: 119 of 119 lines in 600 s. |
 
 Not ported from the upstream store: multiple locations, optimistic creation and prompt admission, older pages, jobs, tool-file-data dropping.
 
@@ -70,6 +70,14 @@ oclive crashed the Dell at start. A QEMU copy of the Dell's own stick (`ci/dell-
 - The SDK's C startup has the same problem: started with `Run`, it misreads `pr_CLI` and waits on the wrong port.
 - Fixes: `oc_sys.c` passes the task through `NP_UserData` and reads no `struct Process` field. Dell binaries are built against an SDK with the Dell's layout (`ci/sdk-freeze-dell.sh`, `make aros-dell`).
 - On the Dell twin, 600 s with load: 112 checks, 0 failed, no crash. On the real Dell, the same 600 s run: 112 checks, 0 failed, 888 driver operations with 0 errors; layoutprobe PASS (pr_MsgPort at 176).
+
+## WebSocket (oc_ws)
+
+- Each socket runs on its own task: on AROS a curl socket belongs to the task whose bsdsocket base opened it. The owner sends and takes through two bounded queues; a full incoming queue stops reading, so a slow owner slows the server instead of filling memory.
+- Incoming ends with exactly one CLOSED or FAILED. A stream that ends without a close frame counts as closed, as in cli-rs.
+- curl's automatic pong stayed in curl's send buffer until the next send, so a server ping went unanswered. oc_ws turns it off (`CURLWS_NOAUTOPONG`) and answers pings itself.
+- The PTY socket's first frame is binary and starts with a NUL byte; read its payload as bytes.
+- oclive keeps a PTY socket open beside the event stream and sends a line every 5 s. 600 s under load: 119 of 119 lines echoed on the real Dell and on QEMU over e1000, with 112 store checks and 0 failed on each.
 
 ## Hangs still open
 

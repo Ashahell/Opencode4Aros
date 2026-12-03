@@ -8,10 +8,13 @@
  *   - every session the store holds as present is still on the server (404 = missing)
  * A difference must persist over two quiet checks to count (an event may be in flight).
  * On AROS it also samples AvailMem(): the delta between the first check and the end.
+ * Beside the stream it keeps one PTY WebSocket open (oc_ws, /bin/sh -c cat on the server) and
+ * sends a numbered line through it every VERIFY_EVERY_MS; each must come back before the next.
  * The activity comes from tests/live/drive.py on the server's side. */
 #include "oc_net.h"
 #include "oc_store.h"
 #include "oc_sys.h"
+#include "oc_ws.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -77,6 +80,99 @@ static void send_store_reads(void)
         char url[1024];
         oc_store_req_url(&rq, url, sizeof url);
         oc_net_send(net, rq.method, url, NULL, NULL, 0, copy);
+    }
+}
+
+/* ---- the PTY socket */
+static oc_ws *ws;
+static char ws_pty[128], ws_seen[8192], ws_want[48];
+static size_t ws_seen_len;
+static int ws_sent, ws_ok, ws_fails, ws_waiting;
+
+static const char *data_str(oc_net_reply *r, const char *key, char *out, size_t cap)
+{
+    json_t *b = r && r->err == OC_NET_OK && r->status < 300 ? body_json(r) : NULL;
+    json_t *d = json_object_get(b, "data");
+    const char *v = json_string_value(json_object_get(d ? d : b, key));
+    if (v) snprintf(out, cap, "%s", v);
+    json_decref(b);
+    return v ? out : NULL;
+}
+
+static int ws_open(const char *base)
+{
+    const char *body = "{\"command\":\"/bin/sh\",\"args\":[\"-c\",\"cat\"]}";
+    oc_net_reply *r = oc_net_call(net, "POST", "/api/pty", NULL, "application/json", body, strlen(body));
+    int ok = data_str(r, "id", ws_pty, sizeof ws_pty) != NULL;
+    if (!ok) printf("  FAIL ws: pty.create err=%d status=%ld %s\n", r ? r->err : -1, r ? r->status : 0, r ? r->body : "");
+    oc_net_reply_free(r);
+    if (!ok) return -1;
+    char path[320], ticket[512];
+    snprintf(path, sizeof path, "/api/pty/%s/connect-token", ws_pty);
+    const char *h[] = { "x-opencode-ticket", "1", NULL };
+    r = oc_net_call(net, "POST", path, h, NULL, NULL, 0);
+    ok = data_str(r, "ticket", ticket, sizeof ticket) != NULL;
+    if (!ok) printf("  FAIL ws: connect-token err=%d status=%ld %s\n", r ? r->err : -1, r ? r->status : 0, r ? r->body : "");
+    oc_net_reply_free(r);
+    if (!ok) return -1;
+    snprintf(path, sizeof path, "api/pty/%s/connect", ws_pty);
+    const char *q[] = { "ticket", ticket, NULL };
+    char *u = oc_ws_url(base, path, q);
+    oc_ws_cfg c = { .url = u };
+    ws = oc_ws_open(&c);
+    free(u);
+    return ws ? 0 : -1;
+}
+
+static int has_bytes(const char *h, size_t n, const char *needle)
+{
+    size_t k = strlen(needle);
+    for (size_t i = 0; i + k <= n; i++) if (!memcmp(h + i, needle, k)) return 1;
+    return 0;
+}
+
+/* drains the socket; sends the next line when the last one came back (or timed out) */
+static void ws_tick(int64_t now, int64_t *last_send)
+{
+    oc_ws_msg *m;
+    while (ws && (m = oc_ws_take(ws))) {
+        if (m->kind == OC_WS_CLOSED || m->kind == OC_WS_FAILED) {
+            printf("  ws: ended (%s %s)\n", m->kind == OC_WS_CLOSED ? "closed" : "failed", m->data);
+            ws_fails++;
+            oc_ws_msg_free(m);
+            oc_ws_free(ws); ws = NULL;
+            return;
+        }
+        if (getenv("OCLIVE_WSDEBUG")) printf("  ws<- kind=%d len=%zu %.60s\n", m->kind, m->len, m->data);
+        size_t n = m->len < sizeof ws_seen - 1 ? m->len : sizeof ws_seen - 1;
+        if (ws_seen_len + n >= sizeof ws_seen) { /* keep the tail */
+            size_t keep = sizeof ws_seen / 2;
+            memmove(ws_seen, ws_seen + ws_seen_len - keep, keep);
+            ws_seen_len = keep;
+        }
+        memcpy(ws_seen + ws_seen_len, m->data, n);
+        ws_seen_len += n;
+        ws_seen[ws_seen_len] = 0;
+        oc_ws_msg_free(m);
+        /* the server's first frame is binary (a NUL-led control frame): search bytes, not a string */
+        if (ws_waiting && has_bytes(ws_seen, ws_seen_len, ws_want)) { ws_ok++; ws_waiting = 0; ws_seen_len = 0; }
+    }
+    if (!ws || oc_ws_state(ws) != OC_WS_OPEN || now - *last_send < VERIFY_EVERY_MS) return;
+    if (ws_waiting) { printf("  ws: line %d did not come back\n", ws_sent); ws_fails++; ws_waiting = 0; }
+    char line[64];
+    snprintf(ws_want, sizeof ws_want, "OCLIVE_WS_%d.", ++ws_sent);
+    snprintf(line, sizeof line, "%s\n", ws_want);
+    if (oc_ws_send(ws, OC_WS_TEXT, line, strlen(line)) == 0) ws_waiting = 1;
+    *last_send = now;
+}
+
+static void ws_end(void)
+{
+    if (ws) { oc_ws_free(ws); ws = NULL; }
+    if (ws_pty[0]) {
+        char path[256];
+        snprintf(path, sizeof path, "/api/pty/%s", ws_pty);
+        oc_net_reply_free(oc_net_call(net, "DELETE", path, NULL, NULL, NULL, 0));
     }
 }
 
@@ -171,7 +267,8 @@ int main(int argc, char **argv)
     json_decref(lj);
     oc_net_reply_free(loc);
 
-    int64_t t0 = oc_now_ms(), end = t0 + secs * 1000, last_event = t0, last_check = t0, last_report = t0;
+    if (ws_open(base)) ws_fails++;
+    int64_t t0 = oc_now_ms(), end = t0 + secs * 1000, last_event = t0, last_check = t0, last_report = t0, last_ws = t0;
     long mem_first = 0, mem_min = 0, mem_max = 0;
     uint64_t events = 0;
     while (oc_now_ms() < end) {
@@ -195,18 +292,24 @@ int main(int argc, char **argv)
             if (a < mem_min) mem_min = a;
             if (a > mem_max) mem_max = a;
         }
+        ws_tick(now, &last_ws);
         if (!list_pending && now - last_event >= QUIET_MS && now - last_check >= VERIFY_EVERY_MS) { last_check = now; start_check(); }
         if (now - last_report >= 60000) {
             oc_net_state s; oc_net_state_get(net, &s);
-            printf("  t=%llds events=%llu merged=%llu reconnects=%llu checks=%d fails=%d sessions=%zu avail=%ld\n",
+            printf("  t=%llds events=%llu merged=%llu reconnects=%llu checks=%d fails=%d sessions=%zu ws=%d/%d avail=%ld\n",
                    (long long)(now - t0) / 1000, (unsigned long long)events, (unsigned long long)s.merged,
-                   (unsigned long long)s.reconnects, checks, check_fails, json_object_size(oc_store_sessions(st)), avail());
+                   (unsigned long long)s.reconnects, checks, check_fails, json_object_size(oc_store_sessions(st)),
+                   ws_ok, ws_sent, avail());
             last_report = now;
             oc_trace("main: t=%lld", (long long)(now - t0) / 1000);
         }
         nap();
     }
     oc_trace("main: end");
+    /* the last line may still be on its way */
+    for (int64_t w_end = oc_now_ms() + 3000; ws && ws_waiting && oc_now_ms() < w_end; nap()) ws_tick(oc_now_ms(), &last_ws);
+    if (ws_waiting) { printf("  ws: line %d did not come back\n", ws_sent); ws_fails++; }
+    ws_end();
     oc_net_state s; oc_net_state_get(net, &s);
 #ifdef __AROS__
     long mem_end_live = avail();
@@ -220,13 +323,14 @@ int main(int argc, char **argv)
            (unsigned long long)events, (unsigned long long)s.batches, (unsigned long long)s.merged,
            (unsigned long long)s.reconnects, (unsigned long long)s.overflows, (unsigned long long)s.bytes_in);
     printf("  checks=%d failed=%d\n", checks, check_fails);
+    printf("  ws: %d of %d lines echoed, %d failed\n", ws_ok, ws_sent, ws_fails);
 #ifdef __AROS__
     long mem_end = avail();
     printf("  avail first=%ld min=%ld max=%ld last-live=%ld after-free=%ld live-delta=%ld\n", mem_first, mem_min, mem_max,
            mem_end_live, mem_end, mem_end_live - mem_first);
 #endif
-    int ok = !fails && !check_fails && checks > 0 && s.stream == OC_CONN_CONNECTED;
-    printf("%s oclive: %d checks, %d failed, stream %s\n", ok ? "PASS" : "FAIL", checks, check_fails,
-           s.stream == OC_CONN_CONNECTED ? "connected" : "not connected");
+    int ok = !fails && !check_fails && checks > 0 && s.stream == OC_CONN_CONNECTED && !ws_fails && ws_ok > 0 && ws_ok == ws_sent;
+    printf("%s oclive: %d checks, %d failed, stream %s, ws %d/%d\n", ok ? "PASS" : "FAIL", checks, check_fails,
+           s.stream == OC_CONN_CONNECTED ? "connected" : "not connected", ws_ok, ws_sent);
     return ok ? 0 : 1;
 }

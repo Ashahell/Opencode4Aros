@@ -27,9 +27,9 @@ OCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c
 GEN_SRC  := ocore/gen/oc_types.c ocore/gen/oc_api.c
 GOLDEN   := tests/ocgen/golden
 
-TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_net
+TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_net $(B)/test_ws
 FOLDS    := $(UPSTREAM)/packages/cli-rs/parity/fixtures/F.7/folds.json
-NET_SRC  := ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_sse.c
+NET_SRC  := ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_sse.c ocore/src/oc_ws.c
 CORE_SRC := ocore/src/ocore.c ocore/src/oc_local.c ocore/src/oc_store.c $(NET_SRC) $(GEN_SRC) ocore/src/oc_rt.c
 
 .PHONY: all test test-live fuzz gen gen-check apidiff record aros aros-dell lha aros-test clean
@@ -76,10 +76,18 @@ $(B)/test_net: tests/net/test_net.c $(NET_SRC) | $(B)
 $(B)/test_core: tests/net/test_core.c $(CORE_SRC) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
 
+WS_SRC   := ocore/src/oc_ws.c ocore/src/oc_sys.c
+
+$(B)/test_ws: tests/net/test_ws.c $(WS_SRC) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -lcurl -lpthread -o $@
+
+$(B)/test_ws_tsan: tests/net/test_ws.c $(WS_SRC) | $(B)
+	$(CC) -std=gnu99 -g -O1 -fsanitize=thread -Iocore/include -Itests/unit $^ -lcurl -lpthread -o $@
+
 $(B)/test_net_tsan: tests/net/test_net.c $(NET_SRC) | $(B)
 	$(CC) -std=gnu99 -g -O1 -fsanitize=thread -Iocore/include -Iocore/gen -Itests/unit $^ -ljansson -lcurl -lpthread -o $@
 
-test: $(TESTS) $(B)/test_net_tsan
+test: $(TESTS) $(B)/test_net_tsan $(B)/test_ws_tsan
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_rt
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_golden
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_noise $(FIXTURES)/noise-xx-vectors.json $(FIXTURES)/link-v1-transcript.json
@@ -88,6 +96,8 @@ test: $(TESTS) $(B)/test_net_tsan
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_sse tests/fixtures/server-v2.json
 	ASAN_OPTIONS=detect_leaks=1 tests/net/run.sh $(B)/test_net
 	tests/net/run.sh $(B)/test_net_tsan
+	ASAN_OPTIONS=detect_leaks=1 tests/net/run.sh $(B)/test_ws
+	tests/net/run.sh $(B)/test_ws_tsan
 	$(PY) -m unittest discover -s tests/tools -q
 
 $(B)/oclive: tests/live/oclive.c $(CORE_SRC) | $(B)
@@ -137,7 +147,7 @@ ACFLAGS  := -D_XOPEN_SOURCE=600 -D__BSD_VISIBLE=1 -Iocore/include -Iocore/gen
 ALIBS    := -L$$AROS_DEPS/lib -ljansson -lcrypto -lz -lmiami -lnet
 AOBJ     := $(A)/obj
 LIBOCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c ocore/src/oc_aros_tls.c ocore/src/oc_store.c \
-                ocore/src/oc_sse.c ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_local.c ocore/src/ocore.c $(GEN_SRC)
+                ocore/src/oc_sse.c ocore/src/oc_net.c ocore/src/oc_ws.c ocore/src/oc_sys.c ocore/src/oc_local.c ocore/src/ocore.c $(GEN_SRC)
 
 # The Dell runs an SMP master kernel whose struct Task has no tc_SpinLock; build its binaries
 # against build/sdk-dell (ci/sdk-freeze-dell.sh), output in build/aros-dell.

@@ -26,6 +26,8 @@ void     oc_task_join(oc_task *t);
 void     oc_task_wake(oc_task *t);
 /* On the task itself: waits for curl socket activity, a wake, or timeout_ms. */
 int      oc_task_wait(oc_task *t, CURLM *multi, long timeout_ms);
+/* The same for one socket: readable (or writable when `write`), a wake, or timeout_ms. */
+int      oc_task_wait_fd(oc_task *t, curl_socket_t fd, int write, long timeout_ms);
 
 int64_t  oc_now_ms(void);           /* monotonic milliseconds */
 
