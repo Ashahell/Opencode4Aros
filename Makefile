@@ -27,7 +27,7 @@ OCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c
 GEN_SRC  := ocore/gen/oc_types.c ocore/gen/oc_api.c
 GOLDEN   := tests/ocgen/golden
 
-TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_net $(B)/test_ws $(B)/test_view $(B)/test_diff $(B)/test_h2_tree $(B)/test_h2_oc $(B)/test_h2_prompts $(B)/test_h2_core
+TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_net $(B)/test_ws $(B)/test_view $(B)/test_diff $(B)/test_h2_tree $(B)/test_h2_oc $(B)/test_h2_prompts $(B)/test_h2_core $(B)/test_h2_select
 FOLDS    := $(UPSTREAM)/packages/cli-rs/parity/fixtures/F.7/folds.json
 NET_SRC  := ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_sse.c ocore/src/oc_ws.c
 CORE_SRC := ocore/src/ocore.c ocore/src/oc_local.c ocore/src/oc_store.c $(NET_SRC) $(GEN_SRC) ocore/src/oc_rt.c
@@ -98,13 +98,24 @@ $(B)/test_h2_oc: tests/unit/test_h2_oc.c h2/h2_oc.c h2/h2_tree.c | $(B)
 $(B)/test_h2_prompts: tests/unit/test_h2_prompts.c h2/h2_prompts.c h2/h2_prompts_text.c h2/h2_util.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -o $@
 
-$(B)/test_h2_core: tests/unit/test_h2_core.c h2/h2_ledger.c h2/h2_context.c h2/h2_oc.c h2/h2_tree.c h2/h2_prompts_text.c h2/h2_util.c | $(B)
+# the Harness² modules the session programs share
+H2LIB    := h2/h2_seq.c h2/h2_select.c h2/h2_lbench.c h2/h2_stage.c h2/h2_proposer.c h2/h2_srv.c h2/h2_context.c \
+            h2/h2_diff.c h2/h2_ledger.c h2/h2_prompts.c h2/h2_prompts_text.c h2/h2_util.c h2/h2_oc.c h2/h2_tree.c
+H2CORE   := h2/h2_ledger.c h2/h2_context.c h2/h2_diff.c h2/h2_oc.c h2/h2_tree.c h2/h2_prompts_text.c h2/h2_util.c
+
+$(B)/test_h2_core: tests/unit/test_h2_core.c $(H2CORE) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -o $@
 
 $(B)/h2run: h2/h2run.c h2/h2_srv.c h2/h2_oc.c h2/h2_tree.c $(NET_SRC) ocore/src/oc_rt.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lcurl -lpthread -o $@
 
-$(B)/h2prop: h2/h2prop.c h2/h2_stage.c h2/h2_proposer.c h2/h2_srv.c h2/h2_context.c h2/h2_ledger.c h2/h2_prompts.c h2/h2_prompts_text.c h2/h2_util.c h2/h2_oc.c h2/h2_tree.c $(NET_SRC) ocore/src/oc_rt.c | $(B)
+$(B)/test_h2_select: tests/unit/test_h2_select.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include -Itests/unit $^ $(HOSTLIBS) -lcurl -lpthread -o $@
+
+$(B)/h2prop: h2/h2prop.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lcurl -lpthread -o $@
+
+$(B)/h2seq: h2/h2seq.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lcurl -lpthread -o $@
 
 $(B)/test_ws: tests/net/test_ws.c $(WS_SRC) | $(B)
@@ -133,6 +144,7 @@ test: $(TESTS) $(B)/test_net_tsan $(B)/test_ws_tsan
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_h2_oc
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_h2_prompts
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_h2_core
+	ASAN_OPTIONS=detect_leaks=1 $(B)/test_h2_select
 	$(PY) -m unittest discover -s tests/tools -q
 
 $(B)/oclive: tests/live/oclive.c $(CORE_SRC) | $(B)
@@ -208,8 +220,10 @@ aros:
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_oc.c h2/h2_oc.c h2/h2_tree.c $(ALIBS) -o $(A)/tests/test_h2_oc; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -I$$AROS_DEPS/include h2/h2run.c h2/h2_srv.c h2/h2_oc.c h2/h2_tree.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/h2run; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_prompts.c h2/h2_prompts.c h2/h2_prompts_text.c h2/h2_util.c $(ALIBS) -o $(A)/tests/test_h2_prompts; \
-	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_core.c h2/h2_ledger.c h2/h2_context.c h2/h2_oc.c h2/h2_tree.c h2/h2_prompts_text.c h2/h2_util.c $(ALIBS) -o $(A)/tests/test_h2_core; \
-	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -I$$AROS_DEPS/include h2/h2prop.c h2/h2_stage.c h2/h2_proposer.c h2/h2_srv.c h2/h2_context.c h2/h2_ledger.c h2/h2_prompts.c h2/h2_prompts_text.c h2/h2_util.c h2/h2_oc.c h2/h2_tree.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/h2prop; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_core.c $(H2CORE) $(ALIBS) -o $(A)/tests/test_h2_core; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -I$$AROS_DEPS/include h2/h2prop.c $(H2LIB) -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/h2prop; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -I$$AROS_DEPS/include h2/h2seq.c $(H2LIB) -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/h2seq; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_select.c $(H2LIB) -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/test_h2_select; \
 	$$AROS_CC $$AROS_CFLAGS -Wno-pointer-sign tests/aros/ocrexx.c -lrexxsyslib -o $(A)/tests/ocrexx; \
 	mkdir -p $(A)/app; \
 	$$AROS_CC $$AROS_CFLAGS -Wno-pointer-sign $(ACFLAGS) -Iapp -Iapp/aros -I$$AROS_DEPS/include app/aros/opencode.c app/aros/transcript.c \

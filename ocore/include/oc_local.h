@@ -18,5 +18,9 @@ void    oc_local_set_server(json_t *doc, const char *name, const char *base,
                             const char *user, const char *password);   /* add or replace */
 int     oc_local_remove_server(json_t *doc, const char *name);   /* 1 when removed */
 
+/* picks: {base: {"model": "providerID/modelID", "agent": name}}, the last pick per server */
+const char *oc_local_pick(json_t *doc, const char *base, const char *kind);   /* borrowed; "" when none */
+void    oc_local_set_pick(json_t *doc, const char *base, const char *kind, const char *value);
+
 const char *oc_local_path(void);              /* where load/save go (for messages) */
 #endif

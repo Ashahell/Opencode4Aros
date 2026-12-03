@@ -100,10 +100,13 @@ int           oc_app_mcp(oc_app *a, const char *server, int connect);
  * fetched on every connect, OC_APP_CATALOG when it arrives. */
 const char   *oc_app_default_model(oc_app *a, const char **name);
 
-/* Agent and model ("providerID/modelID") for the selected session, or for the next new
- * session when none is selected. */
+/* Agent and model ("providerID/modelID") for the selected session, if any, and for every new
+ * session from now on: a pick stays until the next pick. */
 int oc_app_set_agent(oc_app *a, const char *agent);
 int oc_app_set_model(oc_app *a, const char *model);
+/* The last pick ("" when none): what a new session gets. */
+const char *oc_app_chosen_agent(oc_app *a);
+const char *oc_app_chosen_model(oc_app *a);
 
 /* A prompt, or "/name args" for a known command. */
 int oc_app_submit(oc_app *a, const char *text);

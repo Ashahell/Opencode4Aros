@@ -77,6 +77,8 @@ json_t *h2_tree_from_files(const h2_surface *s, const json_t *files, json_t *rej
 json_t *h2_tree_files(const h2_surface *s, const json_t *tree, int stubs);
 /* Makes dir hold exactly this tree on the surface (other files stay), always-on files present
  * (empty when missing) and, with stubs, the README stubs. 0, or -1. */
+/* mkdir -p (AROS volume names kept) */
+int     h2_mkdirs(const char *path);
 int     h2_write_tree(const h2_surface *s, const json_t *tree, const char *dir, int stubs);
 
 #endif

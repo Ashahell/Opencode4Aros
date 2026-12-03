@@ -4,9 +4,8 @@
  *
  *   task.md, source/<rel>, decisions/<label>.md, rollouts/<label>.md,
  *   deliverables/<label>.md (or deliverables/<label>/INDEX.md + <file>.txt), harness/<rel>,
- *   library/<rel>
+ *   pool/<label>/{harness/<rel>, harness.diff, rollout.md, produced.md}, library/<rel>
  *
- * Candidate pools (pool/<label>/, aggregate and select stages) come with the recursion (H4).
  * Deliverables are served as contents ("names" mode is not ported). */
 #ifndef H2_CONTEXT_H
 #define H2_CONTEXT_H
@@ -22,11 +21,14 @@ typedef struct h2_ctx_in {
     const json_t *harness;          /* the tree being edited, or NULL */
     const json_t *library;          /* rel -> text, or NULL */
     const json_t *leak_globs;       /* array of fnmatch patterns, or NULL */
+    /* candidates, or NULL: [{label, harness?{rel: text as written}, trajectory?, deliverable?,
+     * error?}]; trajectory (or error: the rollout could not be read) only when it was rolled */
+    const json_t *pool;
 } h2_ctx_in;
 
 typedef struct h2_ctx {
     json_t *files;                  /* rel -> text */
-    json_t *rollouts, *deliverables, *failed;   /* arrays of strings */
+    json_t *rollouts, *deliverables, *failed, *pool;   /* arrays of strings */
     long harness_files, source_files, decisions;
     int library;
 } h2_ctx;

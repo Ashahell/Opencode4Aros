@@ -34,7 +34,7 @@ Copy writes FTXT to clipboard unit 0 through iffparse and reads it back. Menus c
 
 ## Model shown and prompt box
 
-The model picker shows what a session really ran with: the session's own choice, else the model on its newest reply, else "default: <name>" from `/api/model/default` (asked again every 3 s while a fresh server has none). The prompt field sits in a frame titled "Ask OpenCode" with a bold "Prompt" label and has keyboard focus when the window opens.
+A model or agent pick stays until the next pick: it goes to the open session and to every new session, and it is saved per server in the client settings, so it also holds after a restart. The model picker shows what a session really ran with: the session's own choice, else the model on its newest reply, else the pick, else "default: <name>" from `/api/model/default` (asked again every 3 s while a fresh server has none). The main window opens filling the screen. Below the prompt, each drop-down is sized to its values: Agent narrow, Model widest, and "/", "@" and History wide enough for their lists (a pop-up list is only as wide as its button). A drop-down closes when the focus moves elsewhere (Zune closes a pop-up only on a choice, its button or its close request). The prompt field sits in a frame titled "Ask OpenCode" with a bold "Prompt" label and has keyboard focus when the window opens.
 
 ## Results
 

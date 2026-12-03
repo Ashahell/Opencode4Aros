@@ -151,6 +151,15 @@ static int agent_is_plan(void)
     return s && !strcmp(json_string_value(json_object_get(s, "agent")) ? json_string_value(json_object_get(s, "agent")) : "", "plan");
 }
 
+static char picked[160];
+static int model_is_picked(void)
+{
+    json_t *s = oc_store_session(oc_core_store(oc_app_core(A)), oc_app_selected(A));
+    char agent[64], model[160];
+    oc_view_session_choice(s, agent, sizeof agent, model, sizeof model);
+    return !strcmp(model, picked);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 3) { fprintf(stderr, "usage: test_app BASE PASSWORD\n"); return 2; }
@@ -234,6 +243,12 @@ int main(int argc, char **argv)
         seen = 0;
         CHECK(oc_app_set_model(A, it[0].id) == 0, "switch model sent (%s)", it[0].id);
         CHECK(until(idle, 10000) && !noticed(), "switch model accepted (%s)", oc_app_notice(A));
+        snprintf(picked, sizeof picked, "%s", it[nm - 1].id);
+        seen = 0;
+        CHECK(oc_app_set_model(A, picked) == 0 && until(idle, 10000) && until(model_is_picked, 10000),
+              "the session's model is the pick (%s)", picked);
+        /* the pick stays for sessions made later, not only the one that was open */
+        CHECK(!strcmp(oc_app_chosen_model(A), picked), "the pick is kept for new sessions");
     }
     CHECK(oc_app_set_model(A, "nomodel") == -1, "model without provider refused");
 

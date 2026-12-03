@@ -10,6 +10,7 @@ typedef struct h2_sb { char *p; size_t len, cap; } h2_sb;
 void  h2_sb_putn(h2_sb *b, const char *s, size_t n);
 void  h2_sb_put(h2_sb *b, const char *s);
 void  h2_sb_printf(h2_sb *b, const char *fmt, ...);
+void  h2_sb_thousands(h2_sb *b, long n);          /* f"{n:,}" */
 char *h2_sb_take(h2_sb *b);                       /* the text (malloc'd, never NULL) */
 
 /* str.strip() (Unicode whitespace), malloc'd */

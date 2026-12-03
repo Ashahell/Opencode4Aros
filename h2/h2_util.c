@@ -122,3 +122,15 @@ char *h2_tidy(char *text)
     free(s);
     return h2_sb_take(&o);
 }
+
+void h2_sb_thousands(h2_sb *b, long n)
+{
+    char t[32];
+    snprintf(t, sizeof t, "%ld", n < 0 ? -n : n);
+    if (n < 0) h2_sb_put(b, "-");
+    size_t l = strlen(t);
+    for (size_t i = 0; i < l; i++) {
+        if (i && (l - i) % 3 == 0) h2_sb_put(b, ",");
+        h2_sb_putn(b, t + i, 1);
+    }
+}

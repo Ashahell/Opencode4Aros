@@ -219,3 +219,47 @@ int h2_srv_wait(oc_net *n, const char *sid, long secs, json_t **out)
     else json_decref(ms);
     return ok;
 }
+
+int h2_srv_shell(oc_net *n, const char *ws, const char *command, long secs, char **output)
+{
+    if (output) *output = NULL;
+    char *sid = h2_srv_session(n, ws, "check", NULL);
+    if (!sid) return -1;
+    oc_buf q = { 0 };
+    oc_buf_put(&q, "/api/session/");
+    oc_buf_put_escaped(&q, sid);
+    oc_buf_put(&q, "/shell");
+    json_t *b = json_pack("{s:s}", "command", command);
+    char *body = json_dumps(b, JSON_COMPACT);
+    json_decref(b);
+    json_t *j = h2_srv_call(n, "POST", q.p, "application/json", body, body ? strlen(body) : 0, NULL);
+    free(body);
+    oc_buf_free(&q);
+    int rc = -1;
+    if (j) {
+        int64_t until = oc_now_ms() + secs * 1000;
+        for (int done = 0; !done;) {
+            json_t *ms = h2_srv_messages(n, sid), *m;
+            size_t i;
+            json_array_foreach(ms, i, m) {
+                const char *st = json_string_value(json_object_get(m, "status"));
+                if (strcmp(json_string_value(json_object_get(m, "type")) ? json_string_value(json_object_get(m, "type")) : "", "shell") ||
+                    !st || !strcmp(st, "running"))
+                    continue;
+                json_t *ex = json_object_get(m, "exit");
+                rc = json_is_number(ex) ? (int)json_number_value(ex) : 255;
+                if (output) {
+                    const char *o = json_string_value(json_object_get(json_object_get(m, "output"), "output"));
+                    *output = strdup(o ? o : "");
+                }
+                done = 1;
+            }
+            json_decref(ms);
+            if (!done && oc_now_ms() >= until) break;
+            if (!done) h2_nap(500);
+        }
+    }
+    json_decref(j);
+    free(sid);
+    return rc;
+}

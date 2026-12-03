@@ -1,8 +1,10 @@
 /* h2_context.c - see h2_context.h. Derived from Harness² (Copyright 2026 Google LLC), Apache
  * License 2.0. */
 #include "h2_context.h"
+#include "h2_diff.h"
 #include "h2_oc.h"
 #include "h2_prompts.h"
+#include "h2_tree.h"
 #include "h2_util.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -300,18 +302,6 @@ static int dropped(const char *rel)
     return in_pycache(rel) || (n >= 4 && !strcmp(rel + n - 4, ".pyc"));
 }
 
-/* f"{n:,}" */
-static void thousands(h2_sb *b, long n)
-{
-    char t[32];
-    snprintf(t, sizeof t, "%ld", n);
-    size_t l = strlen(t);
-    for (size_t i = 0; i < l; i++) {
-        if (i && (l - i) % 3 == 0) h2_sb_put(b, ",");
-        h2_sb_putn(b, t + i, 1);
-    }
-}
-
 static char *prefixed(const char *prefix, const char *rel)
 {
     h2_sb b = { 0 };
@@ -375,7 +365,7 @@ static void write_rollout(h2_ctx *c, const json_t *r)
         if (!first) h2_sb_put(&index, "\n");
         first = 0;
         h2_sb_printf(&index, "- `%s`  (", name);
-        thousands(&index, cps(text, strlen(text)));
+        h2_sb_thousands(&index, cps(text, strlen(text)));
         h2_sb_put(&index, " chars extracted)");
         free(safe.p);
         free(rel2.p);
@@ -393,6 +383,93 @@ static void write_rollout(h2_ctx *c, const json_t *r)
     free(index.p);
 }
 
+/* the harness as read back from a written directory, __pycache__ and .pyc left out */
+static json_t *read_back(const json_t *files)
+{
+    json_t *m = json_object(), *rej = json_array(), *v;
+    const char *rel;
+    json_object_foreach((json_t *)files, rel, v)
+        if (!dropped(rel)) json_object_set(m, rel, v);
+    json_t *t = h2_tree_from_files(&h2_opencode_surface, m, rej);
+    json_decref(m);
+    json_decref(rej);
+    return t;
+}
+
+/* _write_pool; NULL or the leak problem */
+static char *write_pool(h2_ctx *c, const h2_ctx_in *in)
+{
+    size_t i;
+    json_t *p;
+    json_t *reference = NULL;
+    json_array_foreach(in->pool, i, p) {
+        const char *label = json_string_value(json_object_get(p, "label"));
+        const json_t *h = json_object_get(p, "harness");
+        if (!label) label = "";
+        if (h) {
+            char *e = h2_leak_problem(h, in->leak_globs);
+            if (e) { json_decref(reference); return e; }
+            const char *rel;
+            json_t *v;
+            json_object_foreach((json_t *)h, rel, v) {
+                if (dropped(rel)) continue;
+                h2_sb r = { 0 };
+                h2_sb_printf(&r, "pool/%s/harness/%s", label, rel);
+                put(c->files, h2_sb_take(&r), json_string_value(v));
+                free(r.p);
+            }
+            if (!reference) reference = in->harness ? read_back(in->harness) : json_object();
+            json_t *cand = read_back(h);
+            /* sorted(reference.keys() | candidate.keys()) */
+            json_t *all = json_object();
+            json_object_update(all, reference);
+            json_object_update(all, cand);
+            size_t n;
+            const char **k = keys(all, &n, cmp_str);
+            h2_sb d = { 0 };
+            for (size_t j = 0; j < n; j++) {
+                const char *a = json_string_value(json_object_get(reference, k[j]));
+                const char *b = json_string_value(json_object_get(cand, k[j]));
+                h2_sb from = { 0 }, to = { 0 };
+                h2_sb_printf(&from, "current/%s", k[j]);
+                h2_sb_printf(&to, "%s/%s", label, k[j]);
+                h2_unified_diff(&d, a ? a : "", b ? b : "", h2_sb_take(&from), h2_sb_take(&to));
+                free(from.p);
+                free(to.p);
+            }
+            free(k);
+            h2_sb r = { 0 };
+            h2_sb_printf(&r, "pool/%s/harness.diff", label);
+            put(c->files, h2_sb_take(&r), h2_sb_take(&d));
+            free(r.p);
+            free(d.p);
+            json_decref(all);
+            json_decref(cand);
+        }
+        const char *traj = json_string_value(json_object_get(p, "trajectory"));
+        const char *perr = json_string_value(json_object_get(p, "error"));
+        if (traj || perr) {
+            h2_sb r = { 0 }, t = { 0 };
+            h2_sb_printf(&r, "pool/%s/rollout.md", label);
+            if (perr) h2_sb_printf(&t, "(unavailable: %s)", perr);
+            else h2_sb_put(&t, traj);
+            put(c->files, h2_sb_take(&r), h2_sb_take(&t));
+            free(r.p);
+            free(t.p);
+            if (!perr) {
+                const char *dv = json_string_value(json_object_get(p, "deliverable"));
+                h2_sb r2 = { 0 };
+                h2_sb_printf(&r2, "pool/%s/produced.md", label);
+                put(c->files, h2_sb_take(&r2), dv && *dv ? dv : "(nothing produced)");
+                free(r2.p);
+            }
+        }
+        json_array_append_new(c->pool, json_string(label));
+    }
+    json_decref(reference);
+    return NULL;
+}
+
 static h2_ctx *fail(h2_ctx *c, char **err, char *msg)
 {
     if (err) { free(*err); *err = msg; } else free(msg);
@@ -408,6 +485,7 @@ h2_ctx *h2_context_build(const h2_ctx_in *in, char **err)
     c->rollouts = json_array();
     c->deliverables = json_array();
     c->failed = json_array();
+    c->pool = json_array();
     put(c->files, "task.md", in->task);
 
     /* source/, answer-key paths left out */
@@ -450,6 +528,11 @@ h2_ctx *h2_context_build(const h2_ctx_in *in, char **err)
         }
     }
 
+    if (in->pool) {
+        char *e = write_pool(c, in);
+        if (e) return fail(c, err, e);
+    }
+
     if (json_object_size(in->library)) {
         char *e = h2_leak_problem(in->library, in->leak_globs);
         if (e) return fail(c, err, e);
@@ -487,6 +570,7 @@ void h2_context_free(h2_ctx *c)
     json_decref(c->rollouts);
     json_decref(c->deliverables);
     json_decref(c->failed);
+    json_decref(c->pool);
     free(c);
 }
 
@@ -510,6 +594,9 @@ char *h2_context_layout(const h2_ctx *c)
                       "one per artifact (browse INDEX.md for the set)");
     if (c->harness_files)
         h2_sb_printf(&b, "\ncontext/harness/                the harness you are editing (%ld files)", c->harness_files);
+    if (json_array_size(c->pool))
+        h2_sb_printf(&b, "\ncontext/pool/                   %zu candidates, each with its harness and its rollout",
+                     json_array_size(c->pool));
     if (c->library)
         h2_sb_put(&b, "\ncontext/library/                earlier tasks in this "
                       "area -- browse INDEX.md first, then open what looks relevant");

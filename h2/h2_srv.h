@@ -25,6 +25,10 @@ int     h2_srv_prompt(oc_net *n, const char *sid, const char *text);
 json_t *h2_srv_messages(oc_net *n, const char *sid);
 /* An idle message after the last user message. */
 int     h2_srv_finished(const json_t *messages);
+/* Runs command in a shell located in ws (POST /api/session/{id}/shell on a fresh session) and
+ * polls until it exits or secs pass. The exit status (>= 0), -1 when it did not finish or the
+ * server failed; the output (malloc'd) in *output when given. */
+int     h2_srv_shell(oc_net *n, const char *ws, const char *command, long secs, char **output);
 /* Polls until finished or secs pass; the last messages (owned) in *out. 1 finished, 0 not. */
 int     h2_srv_wait(oc_net *n, const char *sid, long secs, json_t **out);
 void    h2_nap(long ms);

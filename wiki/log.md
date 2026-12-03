@@ -150,3 +150,17 @@
 ## [2026-12-03] ingest | Harness² on AROS (H3: prompts, context, ledger, proposer)
 - Disposition: Update
 - Raw: raw/harness2/2026-12-03-h3-proposer-log.md
+
+## [2026-12-03] ingest | Harness² on AROS (H4: sequential recursion, selection, judge)
+- Disposition: Update
+- Raw: raw/harness2/2026-12-03-h4-recursion-log.md
+
+## [2026-12-03] ingest | Phase 4 Desktop Parity (sticky model pick)
+- Disposition: Update
+- Raw: raw/port/2026-12-03-phase4-log.md
+
+## [2026-12-03] ingest | Phase 4 Desktop Parity (saved picks, maximized window, drop-downs)
+- Disposition: Update
+- Raw: raw/port/2026-12-03-phase4-log.md; raw/port/2026-12-03-qemu-prompt-row.png
+
+## [2026-12-03] lint | 39 issues found, 0 auto-fixed

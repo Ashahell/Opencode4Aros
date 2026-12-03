@@ -45,7 +45,7 @@ enum { ID_CONNECT = 1, ID_SELECT, ID_NEW, ID_SEND, ID_ABORT, ID_ONCE, ID_ALWAYS,
        ID_LOC, ID_LOCTYPE, ID_SEARCH, ID_DIFF, ID_DSRC, ID_DSIDES, ID_DFILE, ID_DREVERT, ID_DUNDO, ID_DKEEP,
        ID_DCLOSE, ID_FILES, ID_FPICK, ID_FUP, ID_FFIND, ID_FCLOSE,
        ID_STATUS, ID_SREFRESH, ID_SCONNECT, ID_SDISCONNECT, ID_SFILE, ID_SCLOSE,
-       ID_COPYT, ID_COPYR };
+       ID_COPYT, ID_COPYR, ID_POPCLOSE };
 
 #define MAX_ROWS 200
 #define MAX_ITEMS 96
@@ -54,6 +54,7 @@ enum { ID_CONNECT = 1, ID_SELECT, ID_NEW, ID_SEND, ID_ABORT, ID_ONCE, ID_ALWAYS,
 /* A pop-up list: a Text showing the choice, a button, and a list of items. */
 typedef struct pick {
     Object *pop, *text, *list;
+    Object *wnd;                 /* the pop-up window, once it has opened */
     oc_view_item items[MAX_ITEMS];
     int n;                       /* entries in the list (items used) */
     int lead;                    /* entries before items[0] ("All projects") */
@@ -83,6 +84,7 @@ static struct {
     int mcp_mark;
     int rexx_calls, copies;
     char model_shown[200];
+    char base[512];              /* the server this window talks to (picks are saved per server) */
     pick ploc;
     oc_app *oc;
     char *ids[MAX_ROWS];
@@ -120,9 +122,50 @@ static Object *checkmark(BOOL on)
         MUIA_CycleChain, 1, End;
 }
 
+/* Every pop-up list, so a click elsewhere can close the open one: Zune closes a Popobject
+ * only on a choice, its button or Escape, so one left alone stayed open for good. */
+#define MAX_PICKS 16
+static pick *all_picks[MAX_PICKS];
+static int n_picks;
+static struct Hook pick_window_hook;
+
+/* MUIA_Popobject_WindowHook: called with the pop-up window each time it opens; when that
+ * window loses the focus the main loop closes it (ID_POPCLOSE) */
+AROS_UFH3(IPTR, pick_window_entry,
+          AROS_UFHA(struct Hook *, h, A0),
+          AROS_UFHA(Object *, list, A2),
+          AROS_UFHA(Object *, wnd, A1))
+{
+    AROS_USERFUNC_INIT
+    pick *p = NULL;
+    (void)h;
+    for (int i = 0; i < n_picks; i++)
+        if (all_picks[i]->pop && XGET(all_picks[i]->pop, MUIA_Popobject_Object) == (IPTR)list) p = all_picks[i];
+    if (p && p->wnd != wnd) {
+        p->wnd = wnd;
+        DoMethod(wnd, MUIM_Notify, MUIA_Window_Activate, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_POPCLOSE);
+    }
+    return 0;
+    AROS_USERFUNC_EXIT
+}
+
+/* close each pop-up whose window is open but no longer has the focus; a click on a pop-up's
+ * own button has already toggled it shut by the time this runs */
+static void close_idle_picks(void)
+{
+    for (int i = 0; i < n_picks; i++) {
+        pick *p = all_picks[i];
+        if (p->wnd && XGET(p->wnd, MUIA_Window_Open) && !XGET(p->wnd, MUIA_Window_Activate))
+            DoMethod(p->pop, MUIM_Popstring_Close, FALSE);
+    }
+}
+
 static Object *make_pick(pick *p, ULONG id, const char *initial)
 {
+    pick_window_hook.h_Entry = (HOOKFUNC)pick_window_entry;
+    if (n_picks < MAX_PICKS) all_picks[n_picks++] = p;
     p->pop = PopobjectObject,
+        MUIA_Popobject_WindowHook, (IPTR)&pick_window_hook,
         MUIA_Popstring_String, (IPTR)(p->text = TextObject, TextFrame, MUIA_Background, MUII_TextBack,
             MUIA_Text_Contents, (IPTR)initial, End),
         MUIA_Popstring_Button, (IPTR)PopButton(MUII_PopUp),
@@ -180,8 +223,11 @@ static void refresh_choice(void)
     char agent[64] = "", model[160] = "";
     const char *sel = oc_app_selected(G.oc);
     json_t *s = *sel ? oc_store_session(store(), sel) : NULL;
-    /* what the session really ran with, else what the server will use */
+    /* what the session really ran with, else the pick, else what the server will use */
     if (*sel) oc_view_used_choice(s, oc_store_messages(store(), sel), agent, sizeof agent, model, sizeof model);
+    /* no session, or one that has not run yet: the pick it will get, not the server default */
+    if (!*agent) snprintf(agent, sizeof agent, "%s", oc_app_chosen_agent(G.oc));
+    if (!*model) snprintf(model, sizeof model, "%s", oc_app_chosen_model(G.oc));
     const char *dname = NULL, *dmodel = oc_app_default_model(G.oc, &dname);
     char dlabel[200] = "default model";
     if (*dmodel) snprintf(dlabel, sizeof dlabel, "default: %s", *dname ? dname : dmodel);
@@ -1330,17 +1376,24 @@ static Object *make_main_window(void)
                         Child, (IPTR)(babort = SimpleButton("_Abort")),
                     End),
                     Child, (IPTR)(HGroup,
+                        /* widths follow the values: an agent name is one word, a model
+                         * id is long, and a pop-up list is only as wide as its button, so
+                         * commands, files and history get room for their entries */
                         Child, (IPTR)Label1("Agent"),
-                        Child, (IPTR)make_pick(&G.pagent, ID_AGENT, "default agent"),
+                        Child, (IPTR)(HGroup, MUIA_HorizWeight, 12,
+                            Child, (IPTR)make_pick(&G.pagent, ID_AGENT, "default agent"),
+                        End),
                         Child, (IPTR)Label1("Model"),
-                        Child, (IPTR)make_pick(&G.pmodel, ID_MODEL, "default model"),
-                        Child, (IPTR)(HGroup, MUIA_HorizWeight, 0,
+                        Child, (IPTR)(HGroup, MUIA_HorizWeight, 100,
+                            Child, (IPTR)make_pick(&G.pmodel, ID_MODEL, "default model"),
+                        End),
+                        Child, (IPTR)(HGroup, MUIA_HorizWeight, 45,
                             Child, (IPTR)make_pick(&G.pcmd, ID_CMD, "/"),
                         End),
-                        Child, (IPTR)(HGroup, MUIA_HorizWeight, 0,
+                        Child, (IPTR)(HGroup, MUIA_HorizWeight, 45,
                             Child, (IPTR)make_pick(&G.pfile, ID_FILE, "@"),
                         End),
-                        Child, (IPTR)(HGroup, MUIA_HorizWeight, 0,
+                        Child, (IPTR)(HGroup, MUIA_HorizWeight, 60,
                             Child, (IPTR)make_pick(&G.phist, ID_HIST, "History"),
                         End),
                     End),
@@ -1394,6 +1447,17 @@ static Object *make_main_window(void)
     return w;
 }
 
+/* the main window always opens filling the screen below its title bar, whatever size was
+ * saved for it last time */
+static void maximize(Object *win)
+{
+    struct Window *w = (struct Window *)XGET(win, MUIA_Window_Window);
+    if (!w || !w->WScreen) return;
+    struct Screen *scr = w->WScreen;
+    WORD top = scr->BarHeight + 1;
+    ChangeWindowBox(w, 0, top, scr->Width, scr->Height - top);
+}
+
 /* ---------------------------------------------------------------- connect */
 
 static int start(const char *url, const char *pw)
@@ -1401,9 +1465,24 @@ static int start(const char *url, const char *pw)
     oc_core_cfg cfg = { .base = url, .password = pw && *pw ? pw : NULL };
     G.oc = oc_app_new(&cfg);
     if (!G.oc) return -1;
+    /* the last picks for this server, for every new session */
+    snprintf(G.base, sizeof G.base, "%s", url);
+    if (*oc_local_pick(G.local, G.base, "agent")) oc_app_set_agent(G.oc, oc_local_pick(G.local, G.base, "agent"));
+    if (*oc_local_pick(G.local, G.base, "model")) oc_app_set_model(G.oc, oc_local_pick(G.local, G.base, "model"));
     oc_events_signal(oc_app_core(G.oc), FindTask(NULL), G.sigbit);
     if (oc_app_connect(G.oc)) { oc_app_free(G.oc); G.oc = NULL; return -1; }
     return 0;
+}
+
+/* a pick is saved per server, so it also holds after a restart */
+static void keep_pick(const char *kind, const char *id)
+{
+    if (!*G.base) return;
+    char *v = strdup(id);
+    if (!v) return;
+    oc_local_set_pick(G.local, G.base, kind, v);
+    if (oc_local_save(G.local)) printf("OpenCode: could not save %s\n", oc_local_path());
+    free(v);
 }
 
 /* url and pw may point into G.local: copy them before the document changes */
@@ -1466,12 +1545,12 @@ static void act(ULONG id)
     }
     case ID_AGENT: {
         oc_view_item *it = pick_active(&G.pagent);
-        if (it && oc_app_set_agent(G.oc, it->id) == 0) set_text_utf8(G.pagent.text, it->label);
+        if (it && oc_app_set_agent(G.oc, it->id) == 0) { set_text_utf8(G.pagent.text, it->label); keep_pick("agent", it->id); }
         break;
     }
     case ID_MODEL: {
         oc_view_item *it = pick_active(&G.pmodel);
-        if (it && oc_app_set_model(G.oc, it->id) == 0) set_text_utf8(G.pmodel.text, it->label);
+        if (it && oc_app_set_model(G.oc, it->id) == 0) { set_text_utf8(G.pmodel.text, it->label); keep_pick("model", it->id); }
         break;
     }
     case ID_CMD: {
@@ -1488,6 +1567,9 @@ static void act(ULONG id)
     case ID_FIND: start_find(); break;
     case ID_FILE: use_file(); break;
     case ID_FORMCHANGE: case ID_FORMOK: case ID_FORMCANCEL: form_act(id); break;
+    case ID_POPCLOSE:
+        close_idle_picks();
+        break;
     case ID_HIST: {
         oc_view_item *it = pick_active(&G.phist);
         if (!it) break;
@@ -1648,7 +1730,7 @@ int main(void)
                  MUIM_Application_ReturnID, ID_CONNECT);
         set(G.cwin, MUIA_Window_Open, TRUE);
     }
-    if (connected) { set(G.win, MUIA_Window_Open, TRUE); refresh_transcript(); refresh_status(); }
+    if (connected) { set(G.win, MUIA_Window_Open, TRUE); maximize(G.win); refresh_transcript(); refresh_status(); }
 
     ULONG t0 = now_s(), sigs = 0;
     int prompted = 0;
@@ -1675,6 +1757,7 @@ int main(void)
                 if (XGET(G.csave, MUIA_Selected)) remember(u, p);
                 set(G.cwin, MUIA_Window_Open, FALSE);
                 set(G.win, MUIA_Window_Open, TRUE);
+                maximize(G.win);
                 refresh_transcript(); refresh_status();
                 connected = 1;
             } else set(G.cmsg, MUIA_Text_Contents, (IPTR)"Could not start the connection.");

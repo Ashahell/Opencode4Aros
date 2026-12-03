@@ -57,12 +57,18 @@ int main(int argc, char **argv)
     oc_local_set_server(l, "home", "http://h:4096", NULL, "secret");
     oc_local_set_server(l, "lab", "http://l:4096", "me", NULL);
     oc_local_set_server(l, "home", "http://h2:4096", NULL, "s2");
+    oc_local_set_pick(l, "http://h2:4096", "model", "nvidia/minimaxai/minimax-m3.1-flash");
+    oc_local_set_pick(l, "http://h2:4096", "model", "opencode/big-pickle");
+    oc_local_set_pick(l, "http://l:4096", "agent", "plan");
     CHECK(oc_local_save(l) == 0, "save %s", oc_local_path());
     json_decref(l);
     l = oc_local_load();
     json_t *h = oc_local_server(l, "home");
     CHECK(json_array_size(json_object_get(l, "servers")) == 2 && h &&
           !strcmp(json_string_value(json_object_get(h, "base")), "http://h2:4096"), "reload");
+    CHECK(!strcmp(oc_local_pick(l, "http://h2:4096", "model"), "opencode/big-pickle") &&
+          !strcmp(oc_local_pick(l, "http://l:4096", "agent"), "plan") && !*oc_local_pick(l, "http://l:4096", "model") &&
+          !*oc_local_pick(l, "http://x", "model"), "picks per server survive a reload");
     CHECK(oc_local_remove_server(l, "lab") && !oc_local_server(l, "lab"), "remove");
     json_decref(l);
     remove(oc_local_path());

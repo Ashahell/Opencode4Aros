@@ -706,7 +706,8 @@ const char *oc_app_file(oc_app *a, const char **path, size_t *len)
 int oc_app_set_agent(oc_app *a, const char *agent)
 {
     if (!agent || !*agent) return -1;
-    if (!*a->selected) { snprintf(a->agent, sizeof a->agent, "%s", agent); return 0; }
+    snprintf(a->agent, sizeof a->agent, "%s", agent);       /* kept for the next new session */
+    if (!*a->selected) return 0;
     char path[256];
     session_path(path, sizeof path, a->selected, "/agent");
     json_t *b = json_pack("{s:s}", "agent", agent);
@@ -715,11 +716,15 @@ int oc_app_set_agent(oc_app *a, const char *agent)
     return rc;
 }
 
+const char *oc_app_chosen_agent(oc_app *a) { return a->agent; }
+const char *oc_app_chosen_model(oc_app *a) { return a->model; }
+
 int oc_app_set_model(oc_app *a, const char *model)
 {
     json_t *m = model ? model_ref(model) : NULL;
     if (!m) return -1;
-    if (!*a->selected) { snprintf(a->model, sizeof a->model, "%s", model); json_decref(m); return 0; }
+    snprintf(a->model, sizeof a->model, "%s", model);       /* kept for the next new session */
+    if (!*a->selected) { json_decref(m); return 0; }
     char path[256];
     session_path(path, sizeof path, a->selected, "/model");
     json_t *b = json_object();

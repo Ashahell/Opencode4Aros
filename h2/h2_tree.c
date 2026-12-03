@@ -803,7 +803,7 @@ json_t *h2_tree_files(const h2_surface *s, const json_t *tree, int stubs)
     return o;
 }
 
-static int mkdirs(const char *path)
+int h2_mkdirs(const char *path)
 {
     char *p = strdup(path);
     if (!p) return -1;
@@ -822,7 +822,7 @@ static int write_file(const char *root, const char *rel, const char *text)
 {
     char *p = join(root, rel);
     char *slash = strrchr(p, '/');
-    if (slash) { *slash = 0; mkdirs(p); *slash = '/'; }
+    if (slash) { *slash = 0; h2_mkdirs(p); *slash = '/'; }
     FILE *f = fopen(p, "wb");
     int rc = -1;
     if (f) { size_t n = strlen(text); rc = fwrite(text, 1, n, f) == n ? 0 : -1; if (fclose(f)) rc = -1; }
@@ -840,7 +840,7 @@ static void collect(void *c, const char *rel, const char *path)
 
 int h2_write_tree(const h2_surface *s, const json_t *tree, const char *dir, int stubs)
 {
-    if (mkdirs(dir)) return -1;
+    if (h2_mkdirs(dir)) return -1;
     delctx x = { s, json_array() };
     walk(dir, "", collect, &x);
     size_t i;

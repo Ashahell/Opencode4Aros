@@ -104,6 +104,22 @@ void oc_local_set_server(json_t *doc, const char *name, const char *base, const 
     json_array_append_new(arr, s);
 }
 
+const char *oc_local_pick(json_t *doc, const char *base, const char *kind)
+{
+    const char *v = json_string_value(json_object_get(json_object_get(json_object_get(doc, "picks"), base ? base : ""), kind));
+    return v ? v : "";
+}
+
+void oc_local_set_pick(json_t *doc, const char *base, const char *kind, const char *value)
+{
+    if (!doc || !base || !kind || !value) return;
+    json_t *p = json_object_get(doc, "picks");
+    if (!json_is_object(p)) { p = json_object(); json_object_set_new(doc, "picks", p); }
+    json_t *b = json_object_get(p, base);
+    if (!json_is_object(b)) { b = json_object(); json_object_set_new(p, base, b); }
+    json_object_set_new(b, kind, json_string(value));
+}
+
 int oc_local_remove_server(json_t *doc, const char *name)
 {
     json_t *arr = json_object_get(doc, "servers"), *s;
