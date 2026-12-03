@@ -32,23 +32,38 @@ static int by_updated(const void *a, const void *b)
     return strcmp(x->id, y->id);
 }
 
-int oc_view_rows(oc_store *s, oc_view_row *rows, int max)
+static int add_row(oc_view_row *tmp, int n, oc_store *s, const char *id, const json_t *info, const char *project)
+{
+    if (json_string_value(json_object_get(info, "parentID"))) return n;
+    if (project && strcmp(jstr(info, "projectID"), project)) return n;
+    if (oc_store_missing(s, id)) return n;
+    if (json_object_get(json_object_get(info, "time"), "archived")) return n;
+    oc_view_row *r = &tmp[n++];
+    r->id = id;
+    r->title = jstr(info, "title");
+    if (!*r->title) r->title = id;
+    r->updated = jnum(json_object_get(info, "time"), "updated");
+    r->running = oc_store_running(s, id);
+    r->children = 0;
+    return n;
+}
+
+int oc_view_rows(oc_store *s, const json_t *listed, const char *project, oc_view_row *rows, int max)
 {
     json_t *all = oc_store_sessions(s);
     const char *id;
     json_t *info;
     int n = 0;
-    size_t cap = json_object_size(all) ? json_object_size(all) : 1;
+    size_t cap = json_object_size(all) + json_object_size(listed) + 1;
     oc_view_row *tmp = calloc(cap, sizeof *tmp);
     if (!tmp) return 0;
+    json_object_foreach((json_t *)listed, id, info) {
+        json_t *mine = json_object_get(all, id);
+        n = add_row(tmp, n, s, id, mine ? mine : info, project);
+    }
     json_object_foreach(all, id, info) {
-        if (json_string_value(json_object_get(info, "parentID"))) continue;
-        oc_view_row *r = &tmp[n++];
-        r->id = id;
-        r->title = jstr(info, "title");
-        if (!*r->title) r->title = id;
-        r->updated = jnum(json_object_get(info, "time"), "updated");
-        r->running = oc_store_running(s, id);
+        if (json_object_get(listed, id)) continue;
+        n = add_row(tmp, n, s, id, info, project);
     }
     json_object_foreach(all, id, info) {
         const char *parent = json_string_value(json_object_get(info, "parentID"));
@@ -59,6 +74,120 @@ int oc_view_rows(oc_store *s, oc_view_row *rows, int max)
     memcpy(rows, tmp, sizeof *tmp * (size_t)(n < max ? n : max));
     free(tmp);
     return n;
+}
+
+/* ---------------------------------------------------------------- pickers */
+
+static void item(oc_view_item *it, const char *id, const char *label)
+{
+    snprintf(it->id, sizeof it->id, "%s", id);
+    snprintf(it->label, sizeof it->label, "%s", *label ? label : id);
+}
+
+int oc_view_agents(oc_store *s, oc_view_item *items, int max)
+{
+    size_t i;
+    json_t *a;
+    int n = 0;
+    json_array_foreach(oc_store_catalog(s, OC_CAT_AGENT), i, a) {
+        if (json_is_true(json_object_get(a, "hidden")) || !strcmp(jstr(a, "mode"), "subagent")) continue;
+        if (n < max) item(&items[n], jstr(a, "id"), jstr(a, "name"));
+        n++;
+    }
+    return n;
+}
+
+int oc_view_models(oc_store *s, oc_view_item *items, int max)
+{
+    size_t i;
+    json_t *m;
+    int n = 0;
+    json_array_foreach(oc_store_catalog(s, OC_CAT_MODEL), i, m) {
+        if (*jstr(m, "type") && strcmp(jstr(m, "type"), "chat")) continue;
+        if (n < max) {
+            char id[160], label[160];
+            snprintf(id, sizeof id, "%s/%s", jstr(m, "providerID"), jstr(m, "id"));
+            snprintf(label, sizeof label, "%s (%s)", *jstr(m, "name") ? jstr(m, "name") : jstr(m, "id"), jstr(m, "providerID"));
+            item(&items[n], id, label);
+        }
+        n++;
+    }
+    return n;
+}
+
+int oc_view_projects(oc_store *s, oc_view_item *items, int max)
+{
+    const char *id;
+    json_t *p;
+    int n = 0;
+    json_object_foreach(oc_store_projects(s), id, p) {
+        if (n < max) {
+            const char *name = jstr(p, "name");
+            if (!*name) {
+                const char *c = jstr(p, "canonical"), *slash = strrchr(c, '/');
+                name = slash && slash[1] ? slash + 1 : c;
+            }
+            item(&items[n], id, name);
+        }
+        n++;
+    }
+    return n;
+}
+
+int oc_view_commands(oc_store *s, oc_view_item *items, int max)
+{
+    size_t i;
+    json_t *c;
+    int n = 0;
+    json_array_foreach(oc_store_catalog(s, OC_CAT_COMMAND), i, c) {
+        if (n < max) {
+            char label[160];
+            snprintf(label, sizeof label, "/%s%s%s", jstr(c, "name"), *jstr(c, "description") ? " - " : "", jstr(c, "description"));
+            item(&items[n], jstr(c, "name"), label);
+        }
+        n++;
+    }
+    return n;
+}
+
+void oc_view_session_choice(const json_t *session, char *agent, size_t an, char *model, size_t mn)
+{
+    snprintf(agent, an, "%s", jstr(session, "agent"));
+    json_t *m = json_object_get(session, "model");
+    if (m && *jstr(m, "id")) snprintf(model, mn, "%s/%s", jstr(m, "providerID"), jstr(m, "id"));
+    else if (mn) *model = 0;
+}
+
+int oc_view_parse_command(oc_store *s, const char *text, char *name, size_t n, const char **args)
+{
+    if (!text || text[0] != '/' || !n) return 0;
+    size_t len = strcspn(text + 1, " \t\n");
+    if (!len || len >= n) return 0;
+    size_t i;
+    json_t *c;
+    json_array_foreach(oc_store_catalog(s, OC_CAT_COMMAND), i, c) {
+        const char *cn = jstr(c, "name");
+        if (strlen(cn) == len && !strncmp(cn, text + 1, len)) {
+            memcpy(name, text + 1, len);
+            name[len] = 0;
+            const char *a = text + 1 + len;
+            while (*a == ' ' || *a == '\t') a++;
+            *args = a;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void oc_view_history_push(json_t *doc, const char *text, int max)
+{
+    if (!doc || !text || !*text) return;
+    json_t *h = json_object_get(doc, "history");
+    if (!json_is_array(h)) { h = json_array(); json_object_set_new(doc, "history", h); }
+    size_t n = json_array_size(h);
+    if (n && !strcmp(json_string_value(json_array_get(h, n - 1)) ? json_string_value(json_array_get(h, n - 1)) : "", text)) return;
+    json_array_append_new(h, json_string(text));
+    while ((int)json_array_size(h) > max) json_array_remove(h, 0);
 }
 
 /* ---------------------------------------------------------------- transcript */

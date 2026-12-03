@@ -23,7 +23,7 @@ static void rows(void)
         NULL };
     for (int i = 0; ev[i]; i++) { json_t *e = J(ev[i]); oc_store_apply(s, e); json_decref(e); }
     oc_view_row r[8];
-    int n = oc_view_rows(s, r, 8);
+    int n = oc_view_rows(s, NULL, NULL, r, 8);
     if (n == 0) {
         /* the store may want the event in another envelope; say so rather than pass */
         CHECK(0, "no rows from session.created events (sessions=%zu)", json_object_size(oc_store_sessions(s)));
@@ -35,8 +35,91 @@ static void rows(void)
     CHECK(n >= 3 && r[1].children == 1 && r[0].children == 0, "child counted under its parent");
     CHECK(n >= 3 && !strcmp(r[2].title, "ses_d"), "untitled shows its id (%s)", n >= 3 ? r[2].title : "");
     oc_view_row one[1];
-    CHECK(oc_view_rows(s, one, 1) == 3 && !strcmp(one[0].title, "newer"), "max respected, total returned");
+    CHECK(oc_view_rows(s, NULL, NULL, one, 1) == 3 && !strcmp(one[0].title, "newer"), "max respected, total returned");
+
+    /* the server's list: older sessions the store has not seen, one with a stale title,
+     * one archived, one in another project */
+    json_t *listed = J("{\"ses_b\":{\"id\":\"ses_b\",\"title\":\"stale\",\"projectID\":\"p1\",\"time\":{\"updated\":20}},"
+                       " \"ses_x\":{\"id\":\"ses_x\",\"title\":\"listed only\",\"projectID\":\"p1\",\"time\":{\"updated\":1}},"
+                       " \"ses_y\":{\"id\":\"ses_y\",\"title\":\"archived\",\"projectID\":\"p1\",\"time\":{\"updated\":2,\"archived\":3}},"
+                       " \"ses_z\":{\"id\":\"ses_z\",\"title\":\"other\",\"projectID\":\"p2\",\"time\":{\"updated\":4}}}");
+    n = oc_view_rows(s, listed, NULL, r, 8);
+    CHECK(n == 5, "store + listed, archived left out (%d)", n);
+    int stale = 0, only = 0;
+    for (int i = 0; i < n && i < 8; i++) { if (!strcmp(r[i].title, "stale")) stale = 1; if (!strcmp(r[i].title, "listed only")) only = 1; }
+    CHECK(!stale && only, "the store's title wins; listed-only sessions shown");
+    n = oc_view_rows(s, listed, "p1", r, 8);
+    CHECK(n == 1 && !strcmp(r[0].title, "listed only"), "project filter (%d)", n);
+    json_decref(listed);
     oc_store_free(s);
+}
+
+static void pickers(void)
+{
+    oc_store *s = oc_store_new("/w");
+    oc_store_req rq;
+    oc_store_sync_catalog(s, OC_CAT_AGENT);
+    oc_store_sync_catalog(s, OC_CAT_MODEL);
+    oc_store_sync_catalog(s, OC_CAT_COMMAND);
+    const char *bodies[] = {
+        "{\"data\":[{\"id\":\"build\",\"name\":\"Build\",\"mode\":\"primary\"},{\"id\":\"explore\",\"name\":\"Explore\",\"mode\":\"subagent\"},"
+        "{\"id\":\"plan\",\"name\":\"Plan\",\"mode\":\"all\"},{\"id\":\"title\",\"name\":\"\",\"mode\":\"primary\",\"hidden\":true}]}",
+        "{\"data\":[{\"id\":\"big-pickle\",\"providerID\":\"opencode\",\"name\":\"Big Pickle\",\"type\":\"chat\"},"
+        "{\"id\":\"emb\",\"providerID\":\"x\",\"type\":\"embedding\"},{\"id\":\"a/b\",\"providerID\":\"p\"}]}",
+        "{\"data\":[{\"name\":\"init\",\"description\":\"guided AGENTS.md setup\"},{\"name\":\"review\"}]}",
+    };
+    for (int i = 0; i < 3 && oc_store_take_request(s, &rq); i++) {
+        json_t *b = J(bodies[rq.catalog == OC_CAT_AGENT ? 0 : rq.catalog == OC_CAT_MODEL ? 1 : 2]);
+        oc_store_complete(s, &rq, 200, b);
+        json_decref(b);
+    }
+    oc_view_item it[8];
+    int n = oc_view_agents(s, it, 8);
+    CHECK(n == 2 && !strcmp(it[0].id, "build") && !strcmp(it[0].label, "Build") && !strcmp(it[1].id, "plan"),
+          "agents: primary and all, not subagent or hidden (%d)", n);
+    n = oc_view_models(s, it, 8);
+    CHECK(n == 2 && !strcmp(it[0].id, "opencode/big-pickle") && !strcmp(it[0].label, "Big Pickle (opencode)")
+          && !strcmp(it[1].id, "p/a/b") && !strcmp(it[1].label, "a/b (p)"), "models: chat only, id provider/model (%d)", n);
+    n = oc_view_commands(s, it, 8);
+    CHECK(n == 2 && !strcmp(it[0].label, "/init - guided AGENTS.md setup") && !strcmp(it[1].label, "/review"), "commands (%d)", n);
+    CHECK(oc_view_agents(s, it, 1) == 2, "count past max");
+
+    char name[32];
+    const char *args = NULL;
+    CHECK(oc_view_parse_command(s, "/init  make it short", name, sizeof name, &args) && !strcmp(name, "init")
+          && !strcmp(args, "make it short"), "command parsed");
+    CHECK(oc_view_parse_command(s, "/review", name, sizeof name, &args) && !strcmp(name, "review") && !*args, "bare command");
+    CHECK(!oc_view_parse_command(s, "/nope x", name, sizeof name, &args), "unknown command is a prompt");
+    CHECK(!oc_view_parse_command(s, "init", name, sizeof name, &args) && !oc_view_parse_command(s, "/", name, sizeof name, &args),
+          "no slash, or slash alone");
+    char tiny[4];
+    CHECK(!oc_view_parse_command(s, "/review", tiny, sizeof tiny, &args), "name buffer too small");
+
+    json_t *sess = J("{\"agent\":\"plan\",\"model\":{\"id\":\"big-pickle\",\"providerID\":\"opencode\"}}");
+    char ag[32], mo[64];
+    oc_view_session_choice(sess, ag, sizeof ag, mo, sizeof mo);
+    CHECK(!strcmp(ag, "plan") && !strcmp(mo, "opencode/big-pickle"), "session choice: %s %s", ag, mo);
+    json_decref(sess);
+    sess = J("{}");
+    oc_view_session_choice(sess, ag, sizeof ag, mo, sizeof mo);
+    CHECK(!*ag && !*mo, "no choice");
+    json_decref(sess);
+    oc_store_free(s);
+}
+
+static void history(void)
+{
+    json_t *doc = J("{\"servers\":[]}");
+    oc_view_history_push(doc, "a", 3);
+    oc_view_history_push(doc, "a", 3);
+    oc_view_history_push(doc, "b", 3);
+    oc_view_history_push(doc, "", 3);
+    oc_view_history_push(doc, "c", 3);
+    oc_view_history_push(doc, "d", 3);
+    char *t = json_dumps(json_object_get(doc, "history"), JSON_COMPACT);
+    CHECK(t && !strcmp(t, "[\"b\",\"c\",\"d\"]"), "history: %s", t ? t : "");
+    free(t);
+    json_decref(doc);
 }
 
 static const char *TRANSCRIPT =
@@ -136,6 +219,8 @@ static void misc(void)
 int main(void)
 {
     rows();
+    pickers();
+    history();
     transcript();
     misc();
     return t_done("view");

@@ -22,6 +22,7 @@ enum oc_app_what {
     OC_APP_PERMS      = 1 << 3,   /* the selected session's permission requests */
     OC_APP_NOTICE     = 1 << 4,   /* a new notice (error or information) */
     OC_APP_SELECTED   = 1 << 5,   /* a different session is selected */
+    OC_APP_CATALOG    = 1 << 6,   /* agents, models, commands or projects */
 };
 
 oc_app     *oc_app_new(const oc_core_cfg *cfg);
@@ -32,6 +33,23 @@ unsigned    oc_app_pump(oc_app *a);
 
 void        oc_app_select(oc_app *a, const char *session);   /* NULL: none */
 const char *oc_app_selected(oc_app *a);                       /* "" when none */
+
+/* The server's session list (object id -> Session.Info), read on connect, on reconnect, on
+ * a project change and by oc_app_relist(). */
+const json_t *oc_app_listed(oc_app *a);
+void        oc_app_relist(oc_app *a);
+/* Shows only one project's sessions (NULL: all); new sessions go to the server's default. */
+void        oc_app_set_project(oc_app *a, const char *project);
+const char *oc_app_project(oc_app *a);                        /* "" for all */
+
+/* Agent and model ("providerID/modelID") for the selected session, or for the next new
+ * session when none is selected. */
+int oc_app_set_agent(oc_app *a, const char *agent);
+int oc_app_set_model(oc_app *a, const char *model);
+
+/* A prompt, or "/name args" for a known command. */
+int oc_app_submit(oc_app *a, const char *text);
+int oc_app_command(oc_app *a, const char *name, const char *args);
 
 /* Creates a session; it is selected when the server answers. */
 int oc_app_new_session(oc_app *a, const char *title);

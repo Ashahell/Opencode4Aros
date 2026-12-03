@@ -1,16 +1,18 @@
 /* oc_app.c - see oc_app.h. */
 #include "oc_app.h"
+#include "oc_view.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-enum { RQ_CREATE, RQ_PROMPT, RQ_ABORT, RQ_PERMIT };
+enum { RQ_CREATE, RQ_PROMPT, RQ_ABORT, RQ_PERMIT, RQ_LIST, RQ_AGENT, RQ_MODEL, RQ_COMMAND };
 
 typedef struct pending {
     oc_app *a;
     int kind;
     char *text;               /* RQ_CREATE: a prompt to send once the session exists */
     char session[96];
+    uint64_t gen;
 } pending;
 
 struct oc_app {
@@ -20,7 +22,12 @@ struct oc_app {
     unsigned extra;           /* bits raised by replies, returned by the next pump */
     int busy;
     int conn_seen;
+    int was_connected;
     char notice[256];
+    json_t *listed;           /* id -> Session.Info from GET /api/session */
+    uint64_t list_gen;        /* only the newest list answer counts */
+    char project[96];
+    char agent[64], model[160];   /* for the next new session */
 };
 
 static void note(oc_app *a, const char *fmt, const char *arg)
@@ -36,6 +43,7 @@ oc_app *oc_app_new(const oc_core_cfg *cfg)
     a->core = oc_init(cfg);
     if (!a->core) { free(a); return NULL; }
     a->conn_seen = -1;
+    a->listed = json_object();
     return a;
 }
 
@@ -43,6 +51,7 @@ void oc_app_free(oc_app *a)
 {
     if (!a) return;
     oc_free(a->core);   /* stops the task; unanswered requests are dropped with it */
+    json_decref(a->listed);
     free(a);
 }
 
@@ -70,6 +79,7 @@ static void on_change(void *ctx, const oc_store_change *c)
 {
     seen *s = ctx;
     if (c->what & OC_TOUCH_SESSION) s->bits |= OC_APP_ROWS;
+    if (c->what & (OC_TOUCH_LOCATION | OC_TOUCH_PROJECTS)) s->bits |= OC_APP_CATALOG;
     int mine = *s->sel && (!*c->session || !strcmp(c->session, s->sel));
     if (mine && (c->what & OC_TOUCH_MESSAGES)) s->bits |= OC_APP_TRANSCRIPT;
     if (mine && (c->what & (OC_TOUCH_SESSION | OC_TOUCH_STATUS))) s->bits |= OC_APP_STATUS;
@@ -93,6 +103,16 @@ unsigned oc_app_pump(oc_app *a)
     oc_net_state_get(oc_core_net(a->core), &ns);
     int conn = ns.stream * 2 + !!ns.auth_failed;
     if (conn != a->conn_seen) { a->conn_seen = conn; s.bits |= OC_APP_STATUS; }
+    if (ns.stream == OC_CONN_CONNECTED && !a->was_connected) {
+        /* first connect and every reconnect: the list and the pickers may be stale */
+        a->was_connected = 1;
+        if (st) {
+            oc_store_sync_catalog(st, OC_CAT_AGENT);
+            oc_store_sync_catalog(st, OC_CAT_MODEL);
+            oc_store_sync_catalog(st, OC_CAT_COMMAND);
+        }
+        oc_app_relist(a);
+    } else if (ns.stream != OC_CONN_CONNECTED) a->was_connected = 0;
     unsigned bits = s.bits | a->extra;
     a->extra = 0;
     return bits;
@@ -136,11 +156,25 @@ static void done(void *ctx, const oc_net_reply *r)
     a->busy--;
     int ok = r->err == OC_NET_OK && r->status >= 200 && r->status < 300;
     char why[200];
-    static const char *const what[] = { "new session", "prompt", "abort", "permission" };
+    static const char *const what[] = { "new session", "prompt", "abort", "permission", "session list",
+                                        "agent", "model", "command" };
     if (!ok) {
         char m[240];
         snprintf(m, sizeof m, "%s failed: %s", what[p->kind], reply_error(r, why, sizeof why));
         note(a, "%s", m);
+    } else if (p->kind == RQ_LIST) {
+        if (p->gen == a->list_gen) {
+            json_t *j = json_loadb(r->body, r->len, 0, NULL);
+            size_t i;
+            json_t *info;
+            json_object_clear(a->listed);
+            json_array_foreach(json_object_get(j, "data"), i, info) {
+                const char *id = json_string_value(json_object_get(info, "id"));
+                if (id) json_object_set(a->listed, id, info);
+            }
+            json_decref(j);
+            a->extra |= OC_APP_ROWS;
+        }
     } else if (p->kind == RQ_CREATE) {
         json_t *j = json_loadb(r->body, r->len, 0, NULL);
         json_t *info = json_object_get(j, "data");
@@ -172,6 +206,7 @@ static int enqueue(oc_app *a, int kind, const char *method, const char *path, js
     p->a = a; p->kind = kind;
     snprintf(p->session, sizeof p->session, "%s", session ? session : "");
     if (text && !(p->text = strdup(text))) { free(p); return -1; }
+    if (kind == RQ_LIST) p->gen = a->list_gen;
     if (!oc_send(a->core, method, path, body, done, p)) { free(p->text); free(p); return -1; }
     a->busy++;
     a->extra |= OC_APP_STATUS;
@@ -186,9 +221,29 @@ static void session_path(char *buf, size_t n, const char *id, const char *tail)
     oc_buf_free(&e);
 }
 
+static json_t *model_ref(const char *model)
+{
+    const char *slash = strchr(model, '/');
+    if (!slash || slash == model || !slash[1]) return NULL;
+    json_t *m = json_object();
+    json_object_set_new(m, "providerID", json_stringn(model, (size_t)(slash - model)));
+    json_object_set_new(m, "id", json_string(slash + 1));
+    return m;
+}
+
+static json_t *create_body(oc_app *a, const char *title)
+{
+    json_t *b = json_object();
+    if (title && *title) json_object_set_new(b, "title", json_string(title));
+    if (*a->agent) json_object_set_new(b, "agent", json_string(a->agent));
+    json_t *m = *a->model ? model_ref(a->model) : NULL;
+    if (m) json_object_set_new(b, "model", m);
+    return b;
+}
+
 int oc_app_new_session(oc_app *a, const char *title)
 {
-    json_t *b = title && *title ? json_pack("{s:s}", "title", title) : json_object();
+    json_t *b = create_body(a, title);
     int rc = enqueue(a, RQ_CREATE, "POST", "/api/session", b, NULL, NULL);
     json_decref(b);
     return rc;
@@ -198,7 +253,7 @@ int oc_app_prompt(oc_app *a, const char *text)
 {
     if (!text || !*text) return -1;
     if (!*a->selected) {
-        json_t *b = json_object();
+        json_t *b = create_body(a, NULL);
         int rc = enqueue(a, RQ_CREATE, "POST", "/api/session", b, NULL, text);
         json_decref(b);
         return rc;
@@ -233,4 +288,80 @@ int oc_app_permit(oc_app *a, const char *request, const char *decision)
     int rc = enqueue(a, RQ_PERMIT, "POST", path, b, a->selected, NULL);
     json_decref(b);
     return rc;
+}
+
+/* ---------------------------------------------------------------- list, project, choices */
+
+const json_t *oc_app_listed(oc_app *a) { return a->listed; }
+const char *oc_app_project(oc_app *a) { return a->project; }
+
+void oc_app_relist(oc_app *a)
+{
+    oc_buf q = { 0 };
+    int first = 1;
+    oc_buf_put(&q, "/api/session");
+    oc_buf_query(&q, &first, "limit", "200");
+    oc_buf_query(&q, &first, "order", "desc");
+    oc_buf_query(&q, &first, "parentID", "null");
+    oc_buf_query(&q, &first, "archived", "false");
+    if (*a->project) oc_buf_query(&q, &first, "project", a->project);
+    a->list_gen++;
+    enqueue(a, RQ_LIST, "GET", q.p, NULL, NULL, NULL);
+    oc_buf_free(&q);
+}
+
+void oc_app_set_project(oc_app *a, const char *project)
+{
+    const char *p = project ? project : "";
+    if (!strcmp(p, a->project)) return;
+    snprintf(a->project, sizeof a->project, "%s", p);
+    json_object_clear(a->listed);
+    a->extra |= OC_APP_ROWS;
+    oc_app_relist(a);
+}
+
+int oc_app_set_agent(oc_app *a, const char *agent)
+{
+    if (!agent || !*agent) return -1;
+    if (!*a->selected) { snprintf(a->agent, sizeof a->agent, "%s", agent); return 0; }
+    char path[256];
+    session_path(path, sizeof path, a->selected, "/agent");
+    json_t *b = json_pack("{s:s}", "agent", agent);
+    int rc = enqueue(a, RQ_AGENT, "POST", path, b, a->selected, NULL);
+    json_decref(b);
+    return rc;
+}
+
+int oc_app_set_model(oc_app *a, const char *model)
+{
+    json_t *m = model ? model_ref(model) : NULL;
+    if (!m) return -1;
+    if (!*a->selected) { snprintf(a->model, sizeof a->model, "%s", model); json_decref(m); return 0; }
+    char path[256];
+    session_path(path, sizeof path, a->selected, "/model");
+    json_t *b = json_object();
+    json_object_set_new(b, "model", m);
+    int rc = enqueue(a, RQ_MODEL, "POST", path, b, a->selected, NULL);
+    json_decref(b);
+    return rc;
+}
+
+int oc_app_command(oc_app *a, const char *name, const char *args)
+{
+    if (!*a->selected || !name || !*name) return -1;
+    char path[256];
+    session_path(path, sizeof path, a->selected, "/command");
+    json_t *b = json_pack("{s:s,s:s}", "name", name, "text", args ? args : "");
+    int rc = enqueue(a, RQ_COMMAND, "POST", path, b, a->selected, NULL);
+    json_decref(b);
+    return rc;
+}
+
+int oc_app_submit(oc_app *a, const char *text)
+{
+    char name[64];
+    const char *args = NULL;
+    oc_store *st = oc_core_store(a->core);
+    if (*a->selected && st && oc_view_parse_command(st, text, name, sizeof name, &args)) return oc_app_command(a, name, args);
+    return oc_app_prompt(a, text);
 }

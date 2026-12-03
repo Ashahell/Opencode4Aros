@@ -49,11 +49,23 @@ static int has_prompt(void)
 static int rows_with(const char *title)
 {
     oc_view_row r[64];
-    int n = oc_view_rows(oc_core_store(oc_app_core(A)), r, 64);
+    int n = oc_view_rows(oc_core_store(oc_app_core(A)), oc_app_listed(A), NULL, r, 64);
     for (int i = 0; i < n && i < 64; i++) if (!strcmp(r[i].title, title)) return 1;
     return 0;
 }
 static int has_row(void) { return rows_with("desk test"); }
+
+static int catalogs(void)
+{
+    oc_store *st = oc_core_store(oc_app_core(A));
+    return oc_store_catalog(st, OC_CAT_AGENT) && oc_store_catalog(st, OC_CAT_MODEL);
+}
+
+static int agent_is_plan(void)
+{
+    json_t *s = oc_store_session(oc_core_store(oc_app_core(A)), oc_app_selected(A));
+    return s && !strcmp(json_string_value(json_object_get(s, "agent")) ? json_string_value(json_object_get(s, "agent")) : "", "plan");
+}
 
 int main(int argc, char **argv)
 {
@@ -66,7 +78,7 @@ int main(int argc, char **argv)
     CHECK(until(connected, 10000), "connected (%s)", oc_app_connection(A));
     CHECK(seen & OC_APP_STATUS, "status bit on connect");
 
-    CHECK(oc_app_new_session(A, "desk test") == 0 && oc_app_busy(A) == 1, "new session sent, busy");
+    CHECK(oc_app_new_session(A, "desk test") == 0 && oc_app_busy(A) >= 1, "new session sent, busy");
     CHECK(until(selected, 10000), "new session selected");
     CHECK(seen & OC_APP_SELECTED, "selected bit");
     CHECK(until(has_row, 10000), "it shows in the rows");
@@ -96,6 +108,48 @@ int main(int argc, char **argv)
     CHECK(until(noticed, 10000), "unknown permission -> notice");
     CHECK(strstr(oc_app_notice(A), "permission failed: HTTP 4") != NULL, "notice text: %s", oc_app_notice(A));
     CHECK(oc_app_permit(A, "per_x", "maybe") == -1, "bad decision refused");
+
+    /* the session list from the server holds the new session */
+    seen = 0;
+    oc_app_relist(A);
+    CHECK(until(idle, 10000) && json_object_get(oc_app_listed(A), first), "listed from the server");
+
+    /* pickers: catalogs arrive after connect */
+    CHECK(until(catalogs, 15000), "agents and models read");
+    oc_view_item it[64];
+    int na = oc_view_agents(oc_core_store(oc_app_core(A)), it, 64);
+    int plan = -1;
+    for (int i = 0; i < na && i < 64; i++) if (!strcmp(it[i].id, "plan")) plan = i;
+    CHECK(plan >= 0, "plan agent offered (%d agents)", na);
+    seen = 0;
+    CHECK(oc_app_set_agent(A, "plan") == 0, "switch agent sent");
+    CHECK(until(idle, 10000) && !noticed(), "switch agent accepted (%s)", oc_app_notice(A));
+    CHECK(until(agent_is_plan, 10000), "the session's agent is plan");
+    int nm = oc_view_models(oc_core_store(oc_app_core(A)), it, 64);
+    if (nm > 0) {
+        seen = 0;
+        CHECK(oc_app_set_model(A, it[0].id) == 0, "switch model sent (%s)", it[0].id);
+        CHECK(until(idle, 10000) && !noticed(), "switch model accepted (%s)", oc_app_notice(A));
+    }
+    CHECK(oc_app_set_model(A, "nomodel") == -1, "model without provider refused");
+
+    seen = 0;
+    CHECK(oc_app_command(A, "no-such-command", "") == 0, "command sent");
+    CHECK(until(noticed, 10000) && strstr(oc_app_notice(A), "command failed"), "unknown command -> notice (%s)", oc_app_notice(A));
+
+    /* project filter: the session's project keeps it, a made-up one drops it */
+    const char *proj = json_string_value(json_object_get(oc_store_session(oc_core_store(oc_app_core(A)), first), "projectID"));
+    CHECK(proj != NULL, "session has a project");
+    if (proj) {
+        char pid[96];
+        snprintf(pid, sizeof pid, "%s", proj);
+        oc_app_set_project(A, pid);
+        CHECK(until(idle, 10000) && json_object_get(oc_app_listed(A), first), "listed in its project");
+        oc_app_set_project(A, "nothere");
+        CHECK(until(idle, 10000) && json_object_size(oc_app_listed(A)) == 0, "made-up project lists nothing");
+        oc_app_set_project(A, NULL);
+        until(idle, 10000);
+    }
 
     seen = 0;
     oc_app_select(A, NULL);

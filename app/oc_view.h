@@ -23,8 +23,27 @@ typedef struct oc_view_row {
     int children;               /* sub-sessions (agents) under this one */
 } oc_view_row;
 
-/* Fills up to max rows; returns how many sessions there are (may be > max). */
-int  oc_view_rows(oc_store *s, oc_view_row *rows, int max);
+/* Fills up to max rows; returns how many sessions there are (may be > max). `listed` is the
+ * server's session list (object id -> Session.Info, may be NULL); the store's copy of a
+ * session wins, and sessions the store knows that the list does not are added. A non-NULL
+ * `project` keeps only that project's sessions. */
+int  oc_view_rows(oc_store *s, const json_t *listed, const char *project, oc_view_row *rows, int max);
+
+/* Picker entries: id (what the server wants) and label (what the user sees). */
+typedef struct oc_view_item { char id[160]; char label[160]; } oc_view_item;
+int  oc_view_agents(oc_store *s, oc_view_item *items, int max);     /* primary, not hidden */
+int  oc_view_models(oc_store *s, oc_view_item *items, int max);     /* id "providerID/modelID" */
+int  oc_view_projects(oc_store *s, oc_view_item *items, int max);   /* label: name or last path part */
+int  oc_view_commands(oc_store *s, oc_view_item *items, int max);   /* id: name; label "/name - description" */
+/* The session's agent id and model id ("providerID/modelID"), "" when not set. */
+void oc_view_session_choice(const json_t *session, char *agent, size_t an, char *model, size_t mn);
+
+/* "/name args" where name is a known command: 1, with name and a pointer to the args. */
+int  oc_view_parse_command(oc_store *s, const char *text, char *name, size_t n, const char **args);
+
+/* Prompt history in the local settings document: doc.history, newest last, at most max,
+ * no two equal neighbours. */
+void oc_view_history_push(json_t *doc, const char *text, int max);
 
 enum {
     OC_VIEW_TOOLS_FULL = 1 << 0,     /* whole tool output instead of the first lines */
