@@ -1,0 +1,273 @@
+/* oc_view.c - see oc_view.h. */
+#include "oc_view.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static const char *jstr(const json_t *o, const char *k)
+{
+    const char *v = json_string_value(json_object_get(o, k));
+    return v ? v : "";
+}
+
+static double jnum(const json_t *o, const char *k)
+{
+    json_t *v = json_object_get(o, k);
+    return json_is_number(v) ? json_number_value(v) : 0;
+}
+
+void oc_view_count(double v, char *buf, size_t n)
+{
+    if (v >= 1e6) snprintf(buf, n, "%.1fM", v / 1e6);
+    else if (v >= 1e3) snprintf(buf, n, "%.1fK", v / 1e3);
+    else snprintf(buf, n, "%.0f", v);
+}
+
+/* ---------------------------------------------------------------- rows */
+
+static int by_updated(const void *a, const void *b)
+{
+    const oc_view_row *x = a, *y = b;
+    if (x->updated != y->updated) return x->updated < y->updated ? 1 : -1;
+    return strcmp(x->id, y->id);
+}
+
+int oc_view_rows(oc_store *s, oc_view_row *rows, int max)
+{
+    json_t *all = oc_store_sessions(s);
+    const char *id;
+    json_t *info;
+    int n = 0;
+    size_t cap = json_object_size(all) ? json_object_size(all) : 1;
+    oc_view_row *tmp = calloc(cap, sizeof *tmp);
+    if (!tmp) return 0;
+    json_object_foreach(all, id, info) {
+        if (json_string_value(json_object_get(info, "parentID"))) continue;
+        oc_view_row *r = &tmp[n++];
+        r->id = id;
+        r->title = jstr(info, "title");
+        if (!*r->title) r->title = id;
+        r->updated = jnum(json_object_get(info, "time"), "updated");
+        r->running = oc_store_running(s, id);
+    }
+    json_object_foreach(all, id, info) {
+        const char *parent = json_string_value(json_object_get(info, "parentID"));
+        if (!parent) continue;
+        for (int i = 0; i < n; i++) if (!strcmp(tmp[i].id, parent)) { tmp[i].children++; break; }
+    }
+    qsort(tmp, n, sizeof *tmp, by_updated);
+    memcpy(rows, tmp, sizeof *tmp * (size_t)(n < max ? n : max));
+    free(tmp);
+    return n;
+}
+
+/* ---------------------------------------------------------------- transcript */
+
+/* Text as paragraphs; a line that starts like Markdown we do not mean stays as it is. */
+static void put_text(oc_buf *o, const char *t)
+{
+    if (!*t) return;
+    oc_buf_put(o, t);
+    if (t[strlen(t) - 1] != '\n') oc_buf_put(o, "\n");
+    oc_buf_put(o, "\n");
+}
+
+/* At most `lines` lines of t inside a ``` block; a note says how many were left out. */
+static void put_block(oc_buf *o, const char *t, int lines)
+{
+    if (!*t) return;
+    oc_buf_put(o, "```\n");
+    const char *p = t;
+    int shown = 0, total = 0;
+    while (*p) {
+        const char *e = strchr(p, '\n');
+        size_t len = e ? (size_t)(e - p) : strlen(p);
+        total++;
+        if (lines <= 0 || shown < lines) {
+            /* a fence inside the output would end the block early */
+            if (len >= 3 && !strncmp(p, "```", 3)) oc_buf_put(o, " ");
+            oc_buf_putn(o, p, len);
+            oc_buf_put(o, "\n");
+            shown++;
+        }
+        p = e ? e + 1 : p + len;
+    }
+    oc_buf_put(o, "```\n");
+    if (shown < total) {
+        char note[64];
+        snprintf(note, sizeof note, "(%d more lines)\n", total - shown);
+        oc_buf_put(o, note);
+    }
+    oc_buf_put(o, "\n");
+}
+
+static void first_line(const char *t, char *buf, size_t n)
+{
+    size_t len = strcspn(t, "\n");
+    if (len >= n) len = n - 1;
+    memcpy(buf, t, len);
+    buf[len] = 0;
+}
+
+void oc_view_tool_summary(const json_t *tool, char *buf, size_t n)
+{
+    static const char *const keys[] = { "filePath", "path", "command", "pattern", "url", "query", "description", NULL };
+    const char *name = jstr(tool, "name");
+    json_t *input = json_object_get(json_object_get(tool, "state"), "input");
+    const char *arg = NULL;
+    for (int i = 0; keys[i] && !arg; i++) {
+        const char *v = json_string_value(json_object_get(input, keys[i]));
+        if (v && *v) arg = v;
+    }
+    if (!arg) {
+        const char *k;
+        json_t *v;
+        json_object_foreach(input, k, v) if (json_is_string(v) && *json_string_value(v)) { arg = json_string_value(v); break; }
+    }
+    char one[160];
+    first_line(arg ? arg : "", one, sizeof one);
+    snprintf(buf, n, "%s%s%s", *name ? name : "tool", *one ? " " : "", one);
+}
+
+static void tool_output(const json_t *state, oc_buf *out)
+{
+    json_t *content = json_object_get(state, "content");
+    size_t i;
+    json_t *c;
+    json_array_foreach(content, i, c) {
+        if (strcmp(jstr(c, "type"), "text")) continue;
+        oc_buf_put(out, jstr(c, "text"));
+        if (out->len && out->p[out->len - 1] != '\n') oc_buf_put(out, "\n");
+    }
+}
+
+void oc_view_tool(const json_t *tool, unsigned flags, oc_buf *out)
+{
+    char sum[200];
+    oc_view_tool_summary(tool, sum, sizeof sum);
+    json_t *state = json_object_get(tool, "state");
+    const char *status = jstr(state, "status");
+    oc_buf_put(out, "- **");
+    oc_buf_put(out, *status ? status : "pending");
+    oc_buf_put(out, "** `");
+    for (char *p = sum; *p; p++) if (*p == '`') *p = '\'';
+    oc_buf_put(out, sum);
+    oc_buf_put(out, "`\n\n");
+    if (!strcmp(status, "error")) {
+        const char *m = jstr(json_object_get(state, "error"), "message");
+        put_block(out, *m ? m : "failed", OC_VIEW_TOOL_LINES);
+        return;
+    }
+    if (strcmp(status, "completed")) return;
+    oc_buf text = { 0 };
+    tool_output(state, &text);
+    if (text.p) put_block(out, text.p, flags & OC_VIEW_TOOLS_FULL ? 0 : OC_VIEW_TOOL_LINES);
+    oc_buf_free(&text);
+}
+
+static void assistant(const json_t *m, unsigned flags, oc_buf *out)
+{
+    size_t i;
+    json_t *c;
+    json_array_foreach(json_object_get(m, "content"), i, c) {
+        const char *type = jstr(c, "type");
+        if (!strcmp(type, "text")) put_text(out, jstr(c, "text"));
+        else if (!strcmp(type, "tool")) oc_view_tool(c, flags, out);
+        else if (!strcmp(type, "reasoning")) {
+            const char *t = jstr(c, "text");
+            if (!*t) continue;
+            if (flags & OC_VIEW_REASONING) { oc_buf_put(out, "- **thinking**\n\n"); put_text(out, t); }
+            else {
+                char line[96], n[16];
+                first_line(t, line, sizeof line);
+                oc_view_count((double)strlen(t), n, sizeof n);
+                oc_buf_put(out, "- **thinking** ");
+                oc_buf_put(out, line);
+                oc_buf_put(out, " (");
+                oc_buf_put(out, n);
+                oc_buf_put(out, " chars)\n\n");
+            }
+        }
+    }
+    json_t *err = json_object_get(m, "error");
+    if (err) {
+        oc_buf_put(out, "- **error** ");
+        oc_buf_put(out, jstr(err, "message"));
+        oc_buf_put(out, "\n\n");
+    }
+}
+
+static void shell(const json_t *m, oc_buf *out)
+{
+    oc_buf b = { 0 };
+    oc_buf_put(&b, "$ ");
+    oc_buf_put(&b, jstr(m, "command"));
+    oc_buf_put(&b, "\n");
+    oc_buf_put(&b, jstr(json_object_get(m, "output"), "output"));
+    oc_buf_put(out, "## Shell\n\n");
+    put_block(out, b.p, OC_VIEW_TOOL_LINES * 2);
+    oc_buf_free(&b);
+}
+
+void oc_view_transcript(const json_t *messages, unsigned flags, oc_buf *out)
+{
+    size_t i;
+    json_t *m;
+    const char *prev = "";
+    json_array_foreach(messages, i, m) {
+        const char *type = jstr(m, "type");
+        if (!strcmp(type, "user")) {
+            oc_buf_put(out, "## You\n\n");
+            put_text(out, jstr(m, "text"));
+        } else if (!strcmp(type, "assistant")) {
+            if (strcmp(prev, "assistant")) oc_buf_put(out, "## OpenCode\n\n");
+            assistant(m, flags, out);
+        } else if (!strcmp(type, "synthetic")) {
+            oc_buf_put(out, "- **note** ");
+            char line[200];
+            first_line(*jstr(m, "description") ? jstr(m, "description") : jstr(m, "text"), line, sizeof line);
+            oc_buf_put(out, line);
+            oc_buf_put(out, "\n\n");
+        } else if (!strcmp(type, "shell")) {
+            shell(m, out);
+        } else if (!strcmp(type, "compaction")) {
+            oc_buf_put(out, "- **compacted** earlier messages were summarised\n\n");
+        } else if (!strcmp(type, "agent-switched")) {
+            /* rare; shown so a switch is visible */
+            oc_buf_put(out, "- **agent** ");
+            oc_buf_put(out, jstr(m, "agent"));
+            oc_buf_put(out, "\n\n");
+        } else if (!strcmp(type, "idle") && strcmp(jstr(m, "outcome"), "succeeded")) {
+            oc_buf_put(out, "- **");
+            oc_buf_put(out, jstr(m, "outcome"));
+            oc_buf_put(out, "** ");
+            oc_buf_put(out, jstr(json_object_get(m, "error"), "message"));
+            oc_buf_put(out, "\n\n");
+        } else {
+            continue;   /* model/location switches, system: not part of the conversation */
+        }
+        prev = type;
+    }
+}
+
+/* ---------------------------------------------------------------- status, permissions */
+
+void oc_view_status(const json_t *session, int running, char *buf, size_t n)
+{
+    json_t *tok = json_object_get(session, "tokens");
+    char in[16], outc[16];
+    oc_view_count(jnum(tok, "input") + jnum(json_object_get(tok, "cache"), "read"), in, sizeof in);
+    oc_view_count(jnum(tok, "output") + jnum(tok, "reasoning"), outc, sizeof outc);
+    snprintf(buf, n, "%s in, %s out, $%.4f%s", in, outc, jnum(session, "cost"), running ? ", running" : "");
+}
+
+void oc_view_permission(const json_t *req, char *buf, size_t n)
+{
+    size_t used = (size_t)snprintf(buf, n, "%s:", jstr(req, "action"));
+    size_t i;
+    json_t *r;
+    json_array_foreach(json_object_get(req, "resources"), i, r) {
+        if (used >= n) break;
+        used += (size_t)snprintf(buf + used, n - used, "%s%s", i ? ", " : " ", json_string_value(r) ? json_string_value(r) : "");
+    }
+}

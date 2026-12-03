@@ -109,6 +109,13 @@ void oc_buf_put(oc_buf *b, const char *s)
     b->len += n; b->p[b->len] = 0;
 }
 
+void oc_buf_putn(oc_buf *b, const char *s, size_t n)
+{
+    buf_grow(b, n);
+    memcpy(b->p + b->len, s, n);
+    b->len += n; b->p[b->len] = 0;
+}
+
 void oc_buf_put_escaped(oc_buf *b, const char *s)
 {
     static const char hex[] = "0123456789ABCDEF";

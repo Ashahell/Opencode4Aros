@@ -85,6 +85,7 @@ json_t *oc_enc_number(double d);            /* integral values stay JSON integer
 /* Path building with percent-encoding of parameter values. */
 typedef struct oc_buf { char *p; size_t len, cap; } oc_buf;
 void oc_buf_put(oc_buf *b, const char *s);
+void oc_buf_putn(oc_buf *b, const char *s, size_t n);
 void oc_buf_put_escaped(oc_buf *b, const char *s);
 void oc_buf_query(oc_buf *b, int *first, const char *name, const char *value);
 void oc_buf_free(oc_buf *b);

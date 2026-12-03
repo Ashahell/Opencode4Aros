@@ -119,6 +119,7 @@ Build rules for every C object (revised after Phase 0): clang 20 via `ci/x86_64-
 | Permission + form requests | modal Window |
 | Status: connection, tokens, cost | Text + Busy |
 - **Exit**: full coding session from AROS against a host server on QEMU and real hardware.
+- Progress (2026-12-03): first slice done (connect, session list, transcript with tool cards, prompt, abort, permissions) on QEMU and the Dell; see `wiki/port/phase3-desktop.md`.
 
 ### Phase 4 — Desktop parity (≈8 weeks)
 - Diff viewer (`OCDiff.mcc`, unified/side-by-side, accept/revert), file browser, search.

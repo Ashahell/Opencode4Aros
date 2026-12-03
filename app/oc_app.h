@@ -1,0 +1,51 @@
+/* oc_app.h - the desktop's controller, free of any UI toolkit. It owns the oc_core, knows
+ * the selected session and turns user actions into non-blocking requests. The Zune front
+ * end calls oc_app_pump() when the core signals and redraws what the returned bits name.
+ *
+ *   oc_app *a = oc_app_new(&cfg);          // cfg as for oc_init()
+ *   oc_app_connect(a);
+ *   for (;;) { wait; unsigned w = oc_app_pump(a); if (w & OC_APP_ROWS) ...; }
+ *
+ * Every action runs on the owner's task and returns at once; failures arrive as a notice
+ * (OC_APP_NOTICE, oc_app_notice()). */
+#ifndef OC_APP_H
+#define OC_APP_H
+
+#include "ocore.h"
+
+typedef struct oc_app oc_app;
+
+enum oc_app_what {
+    OC_APP_ROWS       = 1 << 0,   /* the session list */
+    OC_APP_TRANSCRIPT = 1 << 1,   /* the selected session's messages */
+    OC_APP_STATUS     = 1 << 2,   /* tokens, cost, running, connection */
+    OC_APP_PERMS      = 1 << 3,   /* the selected session's permission requests */
+    OC_APP_NOTICE     = 1 << 4,   /* a new notice (error or information) */
+    OC_APP_SELECTED   = 1 << 5,   /* a different session is selected */
+};
+
+oc_app     *oc_app_new(const oc_core_cfg *cfg);
+void        oc_app_free(oc_app *a);
+int         oc_app_connect(oc_app *a);      /* 0, or -1 */
+oc_core    *oc_app_core(oc_app *a);
+unsigned    oc_app_pump(oc_app *a);
+
+void        oc_app_select(oc_app *a, const char *session);   /* NULL: none */
+const char *oc_app_selected(oc_app *a);                       /* "" when none */
+
+/* Creates a session; it is selected when the server answers. */
+int oc_app_new_session(oc_app *a, const char *title);
+/* Sends a prompt to the selected session; with none selected, makes one first. */
+int oc_app_prompt(oc_app *a, const char *text);
+/* Interrupts the selected session's run. */
+int oc_app_abort(oc_app *a);
+/* Answers a permission request of the selected session: "once", "always" or "reject". */
+int oc_app_permit(oc_app *a, const char *request, const char *decision);
+
+/* The connection as one word: "connecting", "connected", "reconnecting", "password", ... */
+const char *oc_app_connection(oc_app *a);
+const char *oc_app_notice(oc_app *a);
+/* Requests sent and not yet answered (the UI shows Busy while > 0). */
+int         oc_app_busy(oc_app *a);
+
+#endif

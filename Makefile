@@ -27,7 +27,7 @@ OCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c
 GEN_SRC  := ocore/gen/oc_types.c ocore/gen/oc_api.c
 GOLDEN   := tests/ocgen/golden
 
-TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_net $(B)/test_ws
+TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_net $(B)/test_ws $(B)/test_view
 FOLDS    := $(UPSTREAM)/packages/cli-rs/parity/fixtures/F.7/folds.json
 NET_SRC  := ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_sse.c ocore/src/oc_ws.c
 CORE_SRC := ocore/src/ocore.c ocore/src/oc_local.c ocore/src/oc_store.c $(NET_SRC) $(GEN_SRC) ocore/src/oc_rt.c
@@ -78,6 +78,14 @@ $(B)/test_core: tests/net/test_core.c $(CORE_SRC) | $(B)
 
 WS_SRC   := ocore/src/oc_ws.c ocore/src/oc_sys.c
 
+APP_SRC  := app/oc_app.c app/oc_view.c
+
+$(B)/test_app: tests/live/test_app.c $(APP_SRC) $(CORE_SRC) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Iapp -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
+
+$(B)/test_view: tests/unit/test_view.c app/oc_view.c ocore/src/oc_store.c ocore/src/oc_rt.c | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iapp -Itests/unit $^ $(HOSTLIBS) -o $@
+
 $(B)/test_ws: tests/net/test_ws.c $(WS_SRC) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -lcurl -lpthread -o $@
 
@@ -98,14 +106,16 @@ test: $(TESTS) $(B)/test_net_tsan $(B)/test_ws_tsan
 	tests/net/run.sh $(B)/test_net_tsan
 	ASAN_OPTIONS=detect_leaks=1 tests/net/run.sh $(B)/test_ws
 	tests/net/run.sh $(B)/test_ws_tsan
+	ASAN_OPTIONS=detect_leaks=1 $(B)/test_view
 	$(PY) -m unittest discover -s tests/tools -q
 
 $(B)/oclive: tests/live/oclive.c $(CORE_SRC) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
 
 # make test-live: ocore against a throwaway local `opencode serve` (needs opencode on PATH)
-test-live: $(B)/test_core $(B)/oclive
+test-live: $(B)/test_core $(B)/oclive $(B)/test_app
 	tests/live/with-server.sh $(B)/test_core @BASE pw
+	ASAN_OPTIONS=detect_leaks=1 tests/live/with-server.sh $(B)/test_app @BASE pw
 	tests/live/with-server.sh sh -c '$(PY) -I tests/live/drive.py @BASE pw 40 & $(B)/oclive @BASE pw 45 http://127.0.0.1:9; s=$$?; wait; exit $$s'
 
 # make apidiff OLD=path/to/old/openapi.json [NEW=...]: report against tools/apidiff/bound.txt
@@ -155,7 +165,7 @@ aros-dell:
 	AROS_SDKROOT=$(CURDIR)/build/sdk-dell $(MAKE) aros A=build/aros-dell
 
 aros:
-	@mkdir -p $(AOBJ) $(A)/tests
+	@mkdir -p $(AOBJ) $(A)/tests $(A)/app
 	@$(AROS_ENV) set -e; objs=""; \
 	for s in $(LIBOCORE_SRC); do o=$(AOBJ)/$$(basename $$s .c).o; \
 	  $$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -I$$AROS_DEPS/include -c $$s -o $$o; objs="$$objs $$o"; done; \
@@ -168,7 +178,10 @@ aros:
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Itests/unit -I$$AROS_DEPS/include tests/unit/test_store.c -L$(A) -locore $(ALIBS) -o $(A)/tests/test_store; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Itests/unit -I$$AROS_DEPS/include tests/unit/test_sse.c -L$(A) -locore $(ALIBS) -o $(A)/tests/test_sse; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -I$$AROS_DEPS/include tests/live/oclive.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/oclive; \
-	ci/aros-gates.sh $(A)/libocore.a $(A)/tests/*
+	mkdir -p $(A)/app; \
+	$$AROS_CC $$AROS_CFLAGS -Wno-pointer-sign $(ACFLAGS) -Iapp -Iapp/aros -I$$AROS_DEPS/include app/aros/opencode.c app/aros/transcript.c \
+	  app/aros/cs.c $(APP_SRC) -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/app/OpenCode; \
+	ci/aros-gates.sh $(A)/libocore.a $(A)/tests/* $(A)/app/OpenCode
 	@ls -l $(A)/libocore.a $(A)/tests
 
 lha: aros

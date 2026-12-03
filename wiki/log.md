@@ -95,3 +95,7 @@
 - Disposition: New
 - Raw: raw/port/2026-12-02-phase2-log.md
 - Updated: Phase 2 Core
+
+## [2026-12-03] ingest | Phase 3 Desktop
+- Disposition: New
+- Raw: raw/port/2026-12-03-phase3-log.md
