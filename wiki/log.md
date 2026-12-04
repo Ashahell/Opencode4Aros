@@ -255,3 +255,9 @@
 ## [2026-12-04] ingest | Phase 6 Updater and Release Pipeline (Aminet packages)
 - Disposition: Update
 - Raw: raw/port/2026-12-04-phase6-first-release.md
+
+## [2026-12-04] ingest | Packaging a Program for AROS Contrib
+- Disposition: New
+- Raw: raw/port/2026-12-04-phase6-contrib-recipe.md
+- Updated: Phase 6 Updater and Release Pipeline
+- Updated: AROS-contrib Components

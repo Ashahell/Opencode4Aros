@@ -1,7 +1,7 @@
 # Phase 6 Updater and Release Pipeline
 
 > Sources: project work log, 2026-12-04
-> Raw: [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2: host range, lh5, upstream job, Aminet](../../raw/port/2026-12-04-phase6-slice2.md); [Phase 6: first release and upstream timer](../../raw/port/2026-12-04-phase6-first-release.md)
+> Raw: [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2: host range, lh5, upstream job, Aminet](../../raw/port/2026-12-04-phase6-slice2.md); [Phase 6: first release and upstream timer](../../raw/port/2026-12-04-phase6-first-release.md); [Phase 6: an AROS contrib recipe](../../raw/port/2026-12-04-phase6-contrib-recipe.md)
 > Updated: 2026-12-04
 
 ## Overview
@@ -100,10 +100,12 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
 - The build follows upstream v2.4.4 (moved with `ci/upstream.sh`).
 - Aminet packages: `ci/aminet.sh 0.8.1` writes `OpenCode.lha` (aros-x86_64) and `OpenCode-smp.lha` (aros-x86_64-dell) with their `.readme`, from the signed release archives; it checks Aminet's rules (names at most 30 characters, Short: at most 40, lines at most 78). Aminet lists no x86-64 AROS architecture value; the readme says `x86_64-aros`.
 - Uploading to Aminet (FTP to ftp://main.aminet.net/new) or AROS Archives is manual and needs the uploader's name and address (`OC_UPLOADER`).
+- Distribution through AROS contrib (the owner's choice): `dist/contrib/Networking/Apps/OpenCode/mmakefile.src` builds OpenCode, ocworker and OCUpdate from the release's `OpenCode-<V>-src.tar.gz` with `-DOC_UPDATE_CHECK=0`. It points at 0.8.2, which is not released yet; it has not been built in an AROS tree. See [Packaging a Program for AROS Contrib](../aros/contrib-packaging.md).
 
 ## See Also
 
 - [Upstream Tracking](upstream-tracking.md)
 - [LHA Archives for AROS](../aros/lha-archives.md)
+- [Packaging a Program for AROS Contrib](../aros/contrib-packaging.md)
 - [Update Feeds and Release Channels](../opencode/update-and-release-channels.md)
 - [Phase 5 Machine Worker](phase5-worker.md)

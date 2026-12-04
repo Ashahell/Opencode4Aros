@@ -18,7 +18,7 @@ MSG_NEW_SESSION_BTN
 _Neue Sitzung
 ;
 MSG_CHANGES_BTN
-Ã„_nderungen
+Ä_nderungen
 ;
 MSG_FILES_BTN
 _Dateien
@@ -69,10 +69,10 @@ MSG_FULL_OUTPUT
 Volle Ausgabe
 ;
 MSG_CLOSE_TAB_BTN
-Tab schlieÃŸen
+Tab schließen
 ;
 MSG_WELCOME
-# OpenCode\n\nWÃ¤hle links eine Sitzung, oder tippe unten eine Frage, um eine zu beginnen.\n
+# OpenCode\n\nWähle links eine Sitzung, oder tippe unten eine Frage, um eine zu beginnen.\n
 ;
 MSG_LOADING
 Lade...
@@ -96,7 +96,7 @@ MSG_MENU_NEW
 Neue Sitzung
 ;
 MSG_MENU_CHANGES
-Ã„nderungen...
+Änderungen...
 ;
 MSG_MENU_FILES
 Dateien...
@@ -126,13 +126,13 @@ MSG_MENU_FIND
 Datei suchen (@)...
 ;
 MSG_MENU_NEXTTAB
-NÃ¤chster Tab
+Nächster Tab
 ;
 MSG_MENU_PREVTAB
 Voriger Tab
 ;
 MSG_MENU_CLOSETAB
-Tab schlieÃŸen
+Tab schließen
 ;
 MSG_COPY_FAILED
 Kopieren fehlgeschlagen.
@@ -144,7 +144,7 @@ MSG_TRANSCRIPT_COPIED
 Verlauf kopiert.
 ;
 MSG_DIFF_TITLE
-OpenCode - Ã„nderungen
+OpenCode - Änderungen
 ;
 MSG_LAST_TURN
 Letzter Zug
@@ -156,19 +156,19 @@ MSG_SIDE_BY_SIDE
 Nebeneinander
 ;
 MSG_REVERT_TURN
-Zug _zurÃ¼cknehmen
+Zug _zurücknehmen
 ;
 MSG_UNDO_REVERT
-ZurÃ¼cknahme _aufheben
+Zurücknahme _aufheben
 ;
 MSG_KEEP_REVERT
-ZurÃ¼cknahme _behalten
+Zurücknahme _behalten
 ;
 MSG_CLOSE
-_SchlieÃŸen
+_Schließen
 ;
 MSG_REVERTED_FMT
-ZurÃ¼ckgesetzt auf vor %s: Aufheben, oder Behalten, um es endgÃ¼ltig zu machen
+Zurückgesetzt auf vor %s: Aufheben, oder Behalten, um es endgültig zu machen
 ;
 MSG_FILES_FMT
 %d Datei(en)
@@ -189,13 +189,13 @@ MSG_SEARCH_RESULTS
 Suchergebnisse
 ;
 MSG_BINARY_FMT
-(BinÃ¤rdatei, %lu Bytes)
+(Binärdatei, %lu Bytes)
 ;
 MSG_STATUS_TITLE
 OpenCode - Status
 ;
 MSG_PAGE_OVERVIEW
-Ãœbersicht
+Übersicht
 ;
 MSG_PAGE_PROVIDERS
 Anbieter
@@ -216,7 +216,7 @@ MSG_DISCONNECT
 _Trennen
 ;
 MSG_CHANGED_FILES
-GeÃ¤nderte Dateien (Doppelklick: Unterschiede)
+Geänderte Dateien (Doppelklick: Unterschiede)
 ;
 MSG_PROVIDERS
 Anbieter in Gebrauch
@@ -231,7 +231,7 @@ MSG_NO_MCP
 Keine MCP-Server
 ;
 MSG_NO_CHANGES
-Keine Ã„nderungen
+Keine Änderungen
 ;
 MSG_NO_PROVIDERS
 Keine Anbieter
@@ -246,13 +246,13 @@ MSG_USAGE_WAIT
 Nutzung: ...
 ;
 MSG_KEYS
-SchlÃ¼ssel der Anbieter
+Schlüssel der Anbieter
 ;
 MSG_SET_KEY
-_SchlÃ¼ssel setzen...
+_Schlüssel setzen...
 ;
 MSG_REMOVE_KEY
-SchlÃ¼ssel _entfernen
+Schlüssel _entfernen
 ;
 MSG_CHECK_UPDATES
 Nach _Updates suchen
@@ -273,25 +273,25 @@ MSG_WT_REMOVE
 _Entfernen
 ;
 MSG_WT_OPEN
-Als Ordner Ã¶_ffnen
+Als Ordner ö_ffnen
 ;
 MSG_NO_WORKTREES
 Keine Worktrees
 ;
 MSG_NO_KEY_METHOD
-%s nimmt keinen SchlÃ¼ssel; verbinde es auf dem Server.
+%s nimmt keinen Schlüssel; verbinde es auf dem Server.
 ;
 MSG_NO_KEY_STORED
-FÃ¼r %s ist kein SchlÃ¼ssel gespeichert.
+Für %s ist kein Schlüssel gespeichert.
 ;
 MSG_KEY_TITLE
-OpenCode - SchlÃ¼ssel des Anbieters
+OpenCode - Schlüssel des Anbieters
 ;
 MSG_KEY_FOR_FMT
-SchlÃ¼ssel fÃ¼r %s
+Schlüssel für %s
 ;
 MSG_KEY
-SchlÃ¼ssel
+Schlüssel
 ;
 MSG_KEY_LABEL
 Bezeichnung
@@ -303,7 +303,7 @@ MSG_CANCEL
 _Abbrechen
 ;
 MSG_KEY_NOTE
-Der SchlÃ¼ssel wird auf dem Server gespeichert, nicht auf diesem Rechner.
+Der Schlüssel wird auf dem Server gespeichert, nicht auf diesem Rechner.
 ;
 MSG_CONNECT_TITLE
 OpenCode - verbinden
@@ -330,7 +330,7 @@ MSG_NONE
 (keiner)
 ;
 MSG_CANT_START
-Die Verbindung lieÃŸ sich nicht starten.
+Die Verbindung ließ sich nicht starten.
 ;
 MSG_PAIR_FAILED
 Kopplung fehlgeschlagen.
@@ -342,19 +342,19 @@ MSG_SUBMIT
 _Senden
 ;
 MSG_OPEN_BROWSER_FMT
-%s (in einem Browser Ã¶ffnen)
+%s (in einem Browser öffnen)
 ;
 MSG_DROPPED_FMT
-%s angehÃ¤ngt.
+%s angehängt.
 ;
 MSG_DROP_TOO_BIG_FMT
-%s ist zu groÃŸ zum AnhÃ¤ngen (hÃ¶chstens 4 MB).
+%s ist zu groß zum Anhängen (höchstens 4 MB).
 ;
 MSG_DROP_FOLDER_FMT
 %s ist ein Ordner; Dateien ablegen.
 ;
 MSG_DROP_UNREADABLE_FMT
-%s lieÃŸ sich nicht lesen.
+%s ließ sich nicht lesen.
 ;
 MSG_ALERT_FINISHED
 Lauf beendet.
@@ -393,16 +393,16 @@ MSG_UPDATE_TITLE
 OpenCode-Update
 ;
 MSG_UPDATE_AVAILABLE
-OpenCode %s ist verfÃ¼gbar (installiert: %s).\n\n%s\n\nJetzt herunterladen?
+OpenCode %s ist verfügbar (installiert: %s).\n\n%s\n\nJetzt herunterladen?
 ;
 MSG_UPDATE_GET
-_Herunterladen|_SpÃ¤ter
+_Herunterladen|_Später
 ;
 MSG_UPDATE_READY
-OpenCode %s ist heruntergeladen und geprÃ¼ft.\nOpenCode jetzt neu starten, um es zu installieren?\nSonst wird es beim nÃ¤chsten Start installiert.
+OpenCode %s ist heruntergeladen und geprüft.\nOpenCode jetzt neu starten, um es zu installieren?\nSonst wird es beim nächsten Start installiert.
 ;
 MSG_UPDATE_RESTART
-_Neu starten|_SpÃ¤ter
+_Neu starten|_Später
 ;
 MSG_UPDATE_NONE
 OpenCode %s ist aktuell (Kanal %s).
@@ -414,11 +414,11 @@ MSG_UPDATE_OK
 _OK
 ;
 MSG_HOST_OLD
-Der OpenCode-Server lÃ¤uft mit Version %s.\nDieses Programm braucht %s oder neuer.\n\nAktualisieren Sie OpenCode auf dem Host.
+Der OpenCode-Server läuft mit Version %s.\nDieses Programm braucht %s oder neuer.\n\nAktualisieren Sie OpenCode auf dem Host.
 ;
 MSG_HOST_NEW
-Der OpenCode-Server lÃ¤uft mit Version %s.\nDieses Programm wurde fÃ¼r Versionen vor %s gemacht,\neinige Teile funktionieren daher vielleicht nicht.\n\nSuchen Sie mit "Nach Updates suchen..." im MenÃ¼ Projekt nach einem Update.
+Der OpenCode-Server läuft mit Version %s.\nDieses Programm wurde für Versionen vor %s gemacht,\neinige Teile funktionieren daher vielleicht nicht.\n\nSuchen Sie mit "Nach Updates suchen..." im Menü Projekt nach einem Update.
 ;
 MSG_UPDATE_HOST
-OpenCode %s ist verfÃ¼gbar, braucht aber\nOpenCode %s oder neuer auf dem Host; dort lÃ¤uft %s.\n\nAktualisieren Sie zuerst OpenCode auf dem Host.
+OpenCode %s ist verfügbar, braucht aber\nOpenCode %s oder neuer auf dem Host; dort läuft %s.\n\nAktualisieren Sie zuerst OpenCode auf dem Host.
 ;

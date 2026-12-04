@@ -1,0 +1,25 @@
+OpenCode for AROS
+=================
+
+A native AROS client for OpenCode (https://opencode.ai), the open source AI
+coding agent. The agent runs as "opencode serve" on another computer; this
+program talks to it over the network.
+
+  OpenCode     the desktop client (Zune): sessions, prompts, permissions,
+               questions, changes, files, MCP servers, providers, worktrees,
+               ARexx port OPENCODE.1
+  ocworker     makes this AROS machine a "machine" of the OpenCode server, so
+               the agent can read and write files and run commands here
+  OCUpdate     checks, fetches, installs and rolls back updates
+  Catalogs/    Deutsch and Nederlands
+
+Start OpenCode and enter the server's address (http://host:4096) and its
+password. On the server computer:
+
+  opencode serve --hostname 0.0.0.0 --port 4096
+
+This copy was built with AROS and is updated with it: it does not look for
+updates by itself. "check=1" in ENVARC:OpenCode/update turns the checks on;
+they install the project's own build for AROS x86-64 ABI v1.
+
+Source and licence: https://github.com/Ashahell/Opencode4Aros (MIT licence).

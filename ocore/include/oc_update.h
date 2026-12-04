@@ -31,7 +31,8 @@ typedef struct oc_update {
 
 /* Settings: ENV:OpenCode/update on AROS (else ENVARC:OpenCode/update), ~/.config/opencode/update on the host, "key=value"
  * lines: channel=stable|beta|dev, feed=URL with {channel} and {target}, ca=PEM bundle,
- * check=0 (the app does not look for updates by itself). */
+ * check=0 (the app does not look for updates by itself; the default is OC_UPDATE_CHECK, 1 unless the
+ * build says otherwise). */
 #define OC_UPDATE_DEFAULT_FEED "https://github.com/Ashahell/Opencode4Aros/releases/download/feed-{channel}/{target}.json"
 typedef struct oc_update_cfg { char channel[32], feed[512], ca[512]; int check; } oc_update_cfg;
 void oc_update_cfg_load(oc_update_cfg *c);                  /* defaults, then the settings file */

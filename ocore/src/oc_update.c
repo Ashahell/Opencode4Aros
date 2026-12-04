@@ -120,6 +120,13 @@ static int spit(const char *path, const char *text)
 
 /* ---------------------------------------------------------------- settings */
 
+/* Whether the app looks for updates by itself when the settings do not say. Builds made by the
+ * AROS contrib tree pass -DOC_UPDATE_CHECK=0: AROS updates them, and the feed's targets are the
+ * project's own builds (aros-x86_64, aros-x86_64-dell), which may not match that system. */
+#ifndef OC_UPDATE_CHECK
+#define OC_UPDATE_CHECK 1
+#endif
+
 int oc_update_cfg_set(oc_update_cfg *c, const char *k, const char *v)
 {
     if (!strcmp(k, "channel")) snprintf(c->channel, sizeof c->channel, "%s", v);
@@ -135,7 +142,7 @@ void oc_update_cfg_load(oc_update_cfg *c)
     memset(c, 0, sizeof *c);
     snprintf(c->channel, sizeof c->channel, "stable");
     snprintf(c->feed, sizeof c->feed, "%s", OC_UPDATE_DEFAULT_FEED);
-    c->check = 1;
+    c->check = OC_UPDATE_CHECK;
     char p[512];
 #ifdef __AROS__
     /* ENV: (this boot, "SetEnv OpenCode/update ..."), else ENVARC: (kept; copied to ENV: at boot) */

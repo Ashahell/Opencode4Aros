@@ -111,10 +111,10 @@ MSG_MENU_EDIT
 Bewerken
 ;
 MSG_MENU_COPYT
-Gesprek kopiÃ«ren
+Gesprek kopiëren
 ;
 MSG_MENU_COPYR
-Laatste antwoord kopiÃ«ren
+Laatste antwoord kopiëren
 ;
 MSG_MENU_SESSION
 Sessie
@@ -135,7 +135,7 @@ MSG_MENU_CLOSETAB
 Tab sluiten
 ;
 MSG_COPY_FAILED
-KopiÃ«ren mislukt.
+Kopiëren mislukt.
 ;
 MSG_REPLY_COPIED
 Laatste antwoord gekopieerd.
@@ -168,7 +168,7 @@ MSG_CLOSE
 _Sluiten
 ;
 MSG_REVERTED_FMT
-Teruggezet tot vÃ³Ã³r %s: Ongedaan, of Houden om het definitief te maken
+Teruggezet tot vóór %s: Ongedaan, of Houden om het definitief te maken
 ;
 MSG_FILES_FMT
 %d bestand(en)
@@ -393,13 +393,13 @@ MSG_UPDATE_TITLE
 OpenCode-update
 ;
 MSG_UPDATE_AVAILABLE
-OpenCode %s is beschikbaar (geÃ¯nstalleerd: %s).\n\n%s\n\nNu downloaden?
+OpenCode %s is beschikbaar (geïnstalleerd: %s).\n\n%s\n\nNu downloaden?
 ;
 MSG_UPDATE_GET
 _Downloaden|_Later
 ;
 MSG_UPDATE_READY
-OpenCode %s is gedownload en gecontroleerd.\nOpenCode nu herstarten om de update te installeren?\nAnders wordt hij bij de volgende start geÃ¯nstalleerd.
+OpenCode %s is gedownload en gecontroleerd.\nOpenCode nu herstarten om de update te installeren?\nAnders wordt hij bij de volgende start geïnstalleerd.
 ;
 MSG_UPDATE_RESTART
 _Herstarten|_Later
@@ -408,7 +408,7 @@ MSG_UPDATE_NONE
 OpenCode %s is bijgewerkt (kanaal %s).
 ;
 MSG_UPDATE_FAILED
-Er is geen update geÃ¯nstalleerd:\n%s
+Er is geen update geïnstalleerd:\n%s
 ;
 MSG_UPDATE_OK
 _OK
@@ -417,7 +417,7 @@ MSG_HOST_OLD
 De OpenCode-server draait versie %s.\nDit programma heeft %s of nieuwer nodig.\n\nWerk OpenCode op de host bij.
 ;
 MSG_HOST_NEW
-De OpenCode-server draait versie %s.\nDit programma is gemaakt voor versies vÃ³Ã³r %s,\ndus sommige onderdelen werken misschien niet.\n\nZoek een update met "Zoeken naar updates..." in het menu Project.
+De OpenCode-server draait versie %s.\nDit programma is gemaakt voor versies vóór %s,\ndus sommige onderdelen werken misschien niet.\n\nZoek een update met "Zoeken naar updates..." in het menu Project.
 ;
 MSG_UPDATE_HOST
 OpenCode %s is beschikbaar, maar heeft\nOpenCode %s of nieuwer op de host nodig; daar draait %s.\n\nWerk eerst OpenCode op de host bij.

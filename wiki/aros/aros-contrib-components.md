@@ -39,3 +39,4 @@ AROS-contrib already ships every protocol-level building block an OpenCode clien
 - [AROS Rust toolchain](aros-rust-toolchain.md)
 - [AROS core Zune and libs](aros-core-zune-and-libs.md)
 - [Porting strategy](../port/porting-strategy.md)
+- [Packaging a Program for AROS Contrib](contrib-packaging.md)

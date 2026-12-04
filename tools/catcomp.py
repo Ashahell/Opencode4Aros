@@ -37,8 +37,18 @@ def unescape(s):
     return "".join(out)
 
 
+def read_text(path):
+    """.cd and .ct files are ISO-8859-1, as AROS's FlexCat expects for "## codeset 0" (it copies the
+    bytes into the catalog); UTF-8 is still read."""
+    data = open(path, "rb").read()
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data.decode("iso-8859-1")
+
+
 def read_cd(path):
-    entries, lines = [], open(path, encoding="utf-8").read().split("\n")
+    entries, lines = [], read_text(path).split("\n")
     i = 0
     while i < len(lines):
         ln = lines[i]
@@ -55,7 +65,7 @@ def read_cd(path):
 
 
 def read_ct(path):
-    meta, tr, lines = {}, {}, open(path, encoding="utf-8").read().split("\n")
+    meta, tr, lines = {}, {}, read_text(path).split("\n")
     i = 0
     while i < len(lines):
         ln = lines[i]
