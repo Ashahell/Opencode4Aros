@@ -1,0 +1,144 @@
+--- a/libiberty/pex-unix.c
++++ b/libiberty/pex-unix.c
+@@ -369,7 +369,125 @@
+ 
+ /* Execute a child.  */
+ 
+-#if defined(HAVE_SPAWNVE) && defined(HAVE_SPAWNVPE)
++#if defined(__AROS__)
++
++/* AROS: run the child through the shell with SystemTags, synchronously.
++   posixc's vfork() child faults at PC 0 on some kernels (the Dell's SMP
++   kernel) once the program it ran ends, and the parent then waits forever.
++   The child gets the error stream explicitly (by default its stderr is lost).
++   Only the parent's own stdin, stdout and stderr can be given to the child,
++   which is all the gcc driver needs without -pipe.  The exit code is kept
++   under a made-up pid for pex_unix_wait.  */
++#include <proto/dos.h>
++#include <dos/dostags.h>
++#include <dos/dosextens.h>
++#include <proto/exec.h>
++
++#define AROS_PEX_MAX 64
++static int aros_pex_status[AROS_PEX_MAX];
++static pid_t aros_pex_next = 1;
++
++static pid_t
++pex_unix_exec_child (struct pex_obj *obj ATTRIBUTE_UNUSED,
++		     int flags ATTRIBUTE_UNUSED, const char *executable,
++		     char * const * argv, char * const * env ATTRIBUTE_UNUSED,
++                     int in, int out, int errdes,
++		     int toclose ATTRIBUTE_UNUSED, const char **errmsg,
++		     int *err)
++{
++  size_t len = strlen (executable) + 3;
++  char *line, *o;
++  int i;
++  LONG rc;
++  pid_t pid;
++
++  if (in != STDIN_FILE_NO || out != STDOUT_FILE_NO
++      || (errdes != STDERR_FILE_NO && errdes != STDOUT_FILE_NO))
++    {
++      *err = ENOSYS;
++      *errmsg = "redirected child (use no -pipe on AROS)";
++      return (pid_t) -1;
++    }
++  for (i = 1; argv[i]; i++)
++    len += 2 * strlen (argv[i]) + 3;
++  if (len > 400)
++    {
++      /* The shell cuts command lines at about 512 bytes: pass the arguments
++	 in a response file (cc1, as and collect-aros all read @file).  */
++      char *rsp = make_temp_file (NULL);
++      FILE *f = rsp ? fopen (rsp, "w") : NULL;
++      if (f == NULL || writeargv (argv + 1, f) != 0)
++	{
++	  if (f)
++	    fclose (f);
++	  *err = errno;
++	  *errmsg = "response file";
++	  return (pid_t) -1;
++	}
++      fclose (f);
++      line = (char *) malloc (strlen (executable) + strlen (rsp) + 3);
++      if (line == NULL)
++	{
++	  *err = ENOMEM;
++	  *errmsg = "malloc";
++	  return (pid_t) -1;
++	}
++      sprintf (line, "%s @%s", executable, rsp);
++      rc = SystemTags ((CONST_STRPTR) line, SYS_Error,
++		       (IPTR) ((struct Process *) FindTask (NULL))->pr_CES,
++		       TAG_END);
++      free (line);
++      remove (rsp);
++      free (rsp);
++      goto ran;
++    }
++  line = (char *) malloc (len);
++  if (line == NULL)
++    {
++      *err = ENOMEM;
++      *errmsg = "malloc";
++      return (pid_t) -1;
++    }
++  o = line;
++  strcpy (o, executable);
++  o += strlen (o);
++  for (i = 1; argv[i]; i++)
++    {
++      const char *c;
++      *o++ = ' ';
++      *o++ = '"';
++      for (c = argv[i]; *c; c++)
++	{
++	  if (*c == '"' || *c == '*')
++	    *o++ = '*';
++	  if (*c == '\n')
++	    {
++	      *o++ = '*';
++	      *o++ = 'N';
++	      continue;
++	    }
++	  *o++ = *c;
++	}
++      *o++ = '"';
++    }
++  *o = '\0';
++  rc = SystemTags ((CONST_STRPTR) line, SYS_Error,
++		       (IPTR) ((struct Process *) FindTask (NULL))->pr_CES,
++		       TAG_END);
++  free (line);
++ ran:
++  if (rc == -1)
++    {
++      *err = ENOENT;
++      *errmsg = "SystemTags";
++      return (pid_t) -1;
++    }
++  pid = aros_pex_next++;
++  aros_pex_status[pid % AROS_PEX_MAX] = (int) (rc & 0xff);
++  return pid;
++}
++
++#elif defined(HAVE_SPAWNVE) && defined(HAVE_SPAWNVPE)
+ /* Implementation of pex->exec_child using the Cygwin spawn operation.  */
+ 
+ /* Subroutine of pex_unix_exec_child.  Move OLD_FD to a new file descriptor
+@@ -941,6 +1059,14 @@
+ 	       struct pex_time *time, int done, const char **errmsg,
+ 	       int *err)
+ {
++#ifdef __AROS__
++  /* The child already ran to its end in pex_unix_exec_child.  */
++  (void) obj; (void) done; (void) errmsg; (void) err;
++  *status = aros_pex_status[pid % AROS_PEX_MAX];
++  if (time != NULL)
++    memset (time, 0, sizeof *time);
++  return 0;
++#endif
+   /* If we are cleaning up when the caller didn't retrieve process
+      status for some reason, encourage the process to go away.  */
+   if (done)

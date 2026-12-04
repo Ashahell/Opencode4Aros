@@ -1,7 +1,7 @@
 # Phase 5 Machine Worker
 
 > Sources: project work log, 2026-12-04
-> Raw: [Phase 5 worker log](../../raw/port/2026-12-04-phase5-worker-log.md); [Phase 5 processes log](../../raw/port/2026-12-04-phase5-processes-log.md)
+> Raw: [Phase 5 worker log](../../raw/port/2026-12-04-phase5-worker-log.md); [Phase 5 processes log](../../raw/port/2026-12-04-phase5-processes-log.md); [Native gcc log](../../raw/port/2026-12-04-native-gcc-log.md)
 > Updated: 2026-12-04
 
 ## Summary
@@ -44,10 +44,11 @@ Not yet proven live: a message from the home in more than one piece (a write ove
 
 ## Still to do in Phase 5
 
-The identity in `ENVARC:OpenCode/machine.key`, GNU tool defaults, the `S:User-Startup` autostart, and the exit run: a host session edits and builds an AROS C project on AROS. Neither the QEMU image nor the Dell has a native C compiler yet (`Which gcc` returns 5, `Development:` is not assigned).
+The identity in `ENVARC:OpenCode/machine.key`, GNU tool defaults, the `S:User-Startup` autostart, and the exit run: a host session edits and builds an AROS C project on AROS. Neither machine had a native C compiler (`Which gcc` returned 5); gcc 16.2.0 is now installed in `SYS:Developer` on both (see [Native gcc Toolchain on AROS](../aros/native-gcc-toolchain.md)).
 
 ## See Also
 
 - [Machine Link Protocol](../opencode/machine-link-protocol.md)
+- [Native gcc Toolchain on AROS](../aros/native-gcc-toolchain.md)
 - [Phase 4 Desktop Parity](phase4-parity.md)
 - [Phase 0 Results](phase0-results.md)

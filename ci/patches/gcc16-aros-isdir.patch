@@ -1,0 +1,21 @@
+--- a/gcc/gcc.cc.orig
++++ b/gcc/gcc.cc
+@@ -8113,10 +8113,18 @@
+   path = (char *) alloca (3 + len1);
+   memcpy (path, path1, len1);
+   cp = path + len1;
++#ifdef __AROS__
++  /* AROS has no "." entry: stat the folder itself, without a trailing '/'
++     (a '/' after ':' or another '/' would name the parent).  */
++  if (len1 > 1 && cp[-1] == '/' && cp[-2] != ':' && cp[-2] != '/')
++    cp--;
++  *cp = '\0';
++#else
+   if (!IS_DIR_SEPARATOR (cp[-1]))
+     *cp++ = DIR_SEPARATOR;
+   *cp++ = '.';
+   *cp = '\0';
++#endif
+ 
+   return (stat (path, &st) >= 0 && S_ISDIR (st.st_mode));
+ }

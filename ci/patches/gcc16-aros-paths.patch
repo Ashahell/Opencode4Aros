@@ -1,0 +1,83 @@
+--- a/gcc/system.h
++++ b/gcc/system.h
+@@ -688,8 +688,13 @@
+ 
+ /* By default, colon separates directories in a path.  */
+ #ifndef PATH_SEPARATOR
++#ifdef __AROS__
++/* AROS paths start with "Volume:", so ':' cannot separate list entries.  */
++#define PATH_SEPARATOR ';'
++#else
+ #define PATH_SEPARATOR ':'
+ #endif
++#endif
+ 
+ /* Filename handling macros.  */
+ #include "filenames.h"
+--- a/libiberty/make-relative-prefix.c
++++ b/libiberty/make-relative-prefix.c
+@@ -85,6 +85,9 @@
+ #    define DIR_SEPARATOR_2 '\\'
+ #  endif
+ #  define PATH_SEPARATOR ';'
++#elif defined (__AROS__)
++/* AROS paths start with "Volume:", so ':' cannot separate list entries.  */
++#  define PATH_SEPARATOR ';'
+ #else
+ #  define PATH_SEPARATOR ':'
+ #endif
+@@ -385,12 +388,24 @@
+ 
+   /* Now build up the ..'s.  */
+   ptr = ret + strlen(ret);
++#ifdef __AROS__
++  /* AROS has no ".." (the parent is an empty path part), so drop one trailing
++     directory per level instead, stopping at the volume's ':'.  */
++  for (i = common; i < bin_num; i++)
++    {
++      if (ptr > ret && ptr[-1] == '/')
++	ptr--;
++      while (ptr > ret && ptr[-1] != '/' && ptr[-1] != ':')
++	ptr--;
++    }
++#else
+   for (i = common; i < bin_num; i++)
+     {
+       strcpy (ptr, DIR_UP);
+       ptr += sizeof (DIR_UP) - 1;
+       *(ptr++) = DIR_SEPARATOR;
+     }
++#endif
+   *ptr = '\0';
+ 
+   /* Put in directories to move over to prefix.  */
+--- a/libiberty/make-temp-file.c
++++ b/libiberty/make-temp-file.c
+@@ -154,6 +154,12 @@
+       len = strlen (base);
+       tmpdir = XNEWVEC (char, len + 2);
+       strcpy (tmpdir, base);
++#ifdef __AROS__
++      /* "T:" already ends in a separator; "T:/" would mean T:'s parent.  */
++      if (len > 0 && (base[len-1] == ':' || base[len-1] == '/'))
++	tmpdir[len] = '\0';
++      else
++#endif
+       tmpdir[len] = DIR_SEPARATOR;
+       tmpdir[len+1] = '\0';
+       memoized_tmpdir = tmpdir;
+--- a/libiberty/lrealpath.c
++++ b/libiberty/lrealpath.c
+@@ -202,6 +202,12 @@
+ char *
+ lrealpath (const char *filename)
+ {
++#ifdef __AROS__
++  /* AROS's realpath faults inside readlink for some paths (seen as a crash in
++     strlen before ld's main work), and AROS paths need no canonicalising here.  */
++  return strdup (filename);
++#endif
++
+   /* Method 1: The system has a compile time upper bound on a filename
+      path.  Use that and realpath() to canonicalize the name.  This is
+      the most common case.  Note that, if there isn't a compile time

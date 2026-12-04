@@ -1,0 +1,71 @@
+--- a/tools/collect-aros/docommand-exec.c
++++ b/tools/collect-aros/docommand-exec.c
+@@ -9,10 +9,60 @@
+ #include <sys/wait.h>
+ #include <fcntl.h>
+ #include <sys/param.h>
++#include <stdio.h>
+ 
+ #include "docommand.h"
+ #include "misc.h"
+ 
++#ifdef __AROS__
++#include <proto/dos.h>
++#include <dos/dostags.h>
++#include <dos/dosextens.h>
++#include <proto/exec.h>
++
++/* On AROS, run the tool through the shell with SystemTags instead of vfork():
++   on the Dell's SMP kernel the vfork() child of a finished tool never ends
++   and collect-aros waits forever.  Each argument is quoted, with '"', '*'
++   and newlines escaped the AROS shell way.  */
++static void _docommandv(const char *command, char *argv[], int do_path)
++{
++    size_t len = strlen(command) + 3;
++    for (int i = 1; argv[i]; i++)
++        len += 2 * strlen(argv[i]) + 3;
++    char *line = malloc(len), *o = line;
++    if (!line)
++        fatal("malloc()", strerror(ENOMEM));
++    (void)do_path;
++    o += sprintf(o, "%s", command);
++    for (int i = 1; argv[i]; i++)
++    {
++        *o++ = ' ';
++        *o++ = '"';
++        for (const char *c = argv[i]; *c; c++)
++        {
++            if (*c == '"' || *c == '*')
++                *o++ = '*';
++            if (*c == '\n')
++            {
++                *o++ = '*';
++                *o++ = 'N';
++                continue;
++            }
++            *o++ = *c;
++        }
++        *o++ = '"';
++    }
++    *o = '\0';
++    /* the error stream given explicitly: by default the tool's stderr is lost */
++    LONG rc = SystemTags((CONST_STRPTR)line, SYS_Error,
++                         (IPTR)((struct Process *)FindTask(NULL))->pr_CES, TAG_END);
++    if (rc == -1)
++        fatal(command, "cannot run");
++    free(line);
++    if (rc != 0)
++        exit(EXIT_FAILURE);
++}
++#else
+ static void _docommandv(const char *command, char *argv[], int do_path)
+ {
+     pid_t pid = vfork();
+@@ -34,6 +84,7 @@
+     if (WEXITSTATUS(status) != 0)
+         exit(EXIT_FAILURE);
+ }
++#endif
+ 
+ void docommandv(const char *command, char *argv[])
+ {

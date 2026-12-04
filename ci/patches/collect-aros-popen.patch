@@ -1,0 +1,55 @@
+--- a/tools/collect-aros/backend-generic.c
++++ b/tools/collect-aros/backend-generic.c
+@@ -11,6 +11,38 @@
+ 
+ #include "env.h"
+ 
++#ifdef __AROS__
++#include <proto/dos.h>
++#include <dos/dostags.h>
++#include <dos/dosextens.h>
++#include <proto/exec.h>
++#include "misc.h"
++
++static char *aros_tmp;
++
++static FILE *aros_popen(const char *command)
++{
++    aros_tmp = make_temp_file(NULL);
++    BPTR out = Open((CONST_STRPTR)aros_tmp, MODE_NEWFILE);
++    if (!out)
++        return NULL;
++    LONG rc = SystemTags((CONST_STRPTR)command, SYS_Output, (IPTR)out, SYS_Error,
++                         (IPTR)((struct Process *)FindTask(NULL))->pr_CES, TAG_END);
++    Close(out);
++    if (rc != 0)
++        return NULL;
++    return fopen(aros_tmp, "r");
++}
++
++static int aros_pclose(FILE *f)
++{
++    fclose(f);
++    remove(aros_tmp);
++    return 0;
++}
++#define pclose aros_pclose
++#endif
++
+ static FILE *my_popen(const char *command, const char *file)
+ {
+     static char command_buf[MAXPATHLEN];
+@@ -33,7 +65,13 @@
+ 
+     set_compiler_path();
+ 
++#ifdef __AROS__
++    /* posixc popen() fails here (NULL, errno 0): run the command with its
++       output in a temp file and read that instead (see aros_pclose).  */
++    pipe = aros_popen(command_buf);
++#else
+     pipe = popen(command_buf, "r");
++#endif
+     if (pipe == NULL)
+         fatal(command_buf, strerror(errno));
+ 

@@ -184,3 +184,12 @@
 ## [2026-12-04] ingest | Phase 5 Machine Worker (processes)
 - Disposition: Update
 - Raw: raw/port/2026-12-04-phase5-processes-log.md
+
+## [2026-12-04] ingest | Native gcc Toolchain on AROS
+- Disposition: New; Update
+- Raw: raw/port/2026-12-04-native-gcc-log.md
+- Updated: Phase 5 Machine Worker
+
+## [2026-12-04] ingest | Native gcc Toolchain on AROS (Dell run)
+- Disposition: Update
+- Raw: raw/port/2026-12-04-native-gcc-dell-run.md

@@ -1,0 +1,20 @@
+--- a/gcc/config/i386/aros64.h
++++ b/gcc/config/i386/aros64.h
+@@ -32,3 +32,17 @@
+ #define LINK_SPEC "%{!m32:-m elf_x86_64} %{m32:-m elf_i386} -L %R/lib" 
+ 
+ /* FIXME: AROS doesn't support dw2 unwinding yet.  */
++
++/* AROS loads code anywhere in the 64-bit space and runs interrupts on the task's
++   stack: default to the large code model and no red zone, as AROS's own build does. */
++#undef CC1_SPEC
++#define CC1_SPEC "%{profile:-p} %{!mcmodel=*:-mcmodel=large} %{!mred-zone:-mno-red-zone}"
++
++/* A gcc that itself runs on AROS: the system root is the folder holding include/ and lib/.
++   configure only takes an absolute POSIX path; joined with "/include" a volume root
++   ("Developer:") would read as its parent ("Developer:/include"), so use the folder. */
++#if defined(__AROS__) && defined(TARGET_SYSTEM_ROOT)
++#undef TARGET_SYSTEM_ROOT
++#define TARGET_SYSTEM_ROOT "SYS:Developer"
++#undef TARGET_SYSTEM_ROOT_RELOCATABLE
++#endif

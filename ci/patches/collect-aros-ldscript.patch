@@ -1,0 +1,29 @@
+--- a/tools/collect-aros/collect-aros.c
++++ b/tools/collect-aros/collect-aros.c
+@@ -346,8 +346,10 @@
+         if
+         (
+             !(tempoutput   = make_temp_file(NULL))     ||
+-            !(ldscriptname = make_temp_file(NULL))     ||
+-            !(ldscriptfile = fopen(ldscriptname, "w"))
++            !(ldscriptname = make_temp_file(NULL))
++#ifndef __AROS__
++            || !(ldscriptfile = fopen(ldscriptname, "w"))
++#endif
+         )
+         {
+             fatal(ldscriptname ? ldscriptname : "make_temp_file()", strerror(errno));
+@@ -395,6 +397,13 @@
+     collect_sets(tempoutput, &setlist);
+     collect_extra(tempoutput, &extralist);
+     collect_libs(tempoutput, &liblist);
++#ifdef __AROS__
++    /* Opened only now: on AROS the tools run by the collect_* scans share this
++       program's C library state, and their exit closes its open files, so a
++       script file opened earlier is closed under us and stays empty.  */
++    if (!(ldscriptfile = fopen(ldscriptname, "w")))
++        fatal(ldscriptname, strerror(errno));
++#endif
+ 
+     if (linkAddress != NULL)
+         fprintf(ldscriptfile, "ENTRY(_start)\n");
