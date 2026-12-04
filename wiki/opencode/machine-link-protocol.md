@@ -1,8 +1,8 @@
 # Machine Link Protocol (remote tool execution)
 
-> Sources: anomalyco/opencode packages/core/src/machine and protocol/groups/machine @ 2.4.3, 2026-12-02
-> Raw: [machine link sources](../../raw/opencode/machine-link-protocol-sources.md)
-> Updated: 2026-12-02
+> Sources: anomalyco/opencode packages/core/src/machine and protocol/groups/machine @ 2.4.3, 2026-12-02; project work log, 2026-12-04
+> Raw: [machine link sources](../../raw/opencode/machine-link-protocol-sources.md); [Phase 5 worker log](../../raw/port/2026-12-04-phase5-worker-log.md)
+> Updated: 2026-12-04
 
 ## Overview
 
@@ -28,6 +28,14 @@ OpenCode 2.x lets the home server drive other "machines": a worker dials the ser
 - Processes: `start` {argv, cwd, env, stdin}, `stdin`, `attach`, `kill`, `release`; replies `started`, `failed`, `output`, `exit`.
 - Peer tunnels: `peer-accept`, `peer-connect`, `peer-send`, `peer-receive`, `peer-allow`, `peer-forward`, `peer-revoke`, `peer-close` (optional for AROS v1).
 
+## Home-side rules found while porting
+
+- The handshake has a 10-second deadline, and a refusal closes the carrier without a reason.
+- A join string is spent on the first try, success or not, and expires after about 5 minutes.
+- The home pings each link every 30 seconds and drops one it has not heard from for a whole interval; any pong, ping or message counts.
+- The server's file routes take only local locations; a machine's files are reached by the agent's tools with `name:/path` paths.
+- File calls follow upstream's local environment: write makes parent folders, remove is recursive and quiet, mkdir makes parents, stat does not follow a final symlink.
+
 ## AROS mapping notes
 
 - Paths: worker must present POSIX-style paths to the home and map them to AROS `VOL:dir/file` (never `/` right after a colon).
@@ -36,5 +44,6 @@ OpenCode 2.x lets the home server drive other "machines": a worker dials the ser
 
 ## See Also
 
+- [Phase 5 Machine Worker](../port/phase5-worker.md)
 - [Porting strategy](../port/porting-strategy.md)
 - [AROS core Zune and libs](../aros/aros-core-zune-and-libs.md)

@@ -147,6 +147,7 @@ Build rules for every C object (revised after Phase 0): clang 20 via `ci/x86_64-
 - Tooling defaults from contrib `gnu/` (coreutils, grep, sed, diffutils, patch, findutils, abc-shell).
 - Autostart snippet in `S:User-Startup` (`Run <>NIL:`), `pr_WindowPtr = -1` to suppress requesters.
 - **Exit**: host session edits and builds an AROS C project on AROS.
+- Progress (2026-12-04): slice 1 done: `ocworker` joins, sends the hello and serves every file call (`ocore/src/oc_mfs.c`, POSIX to AROS paths); a model read and wrote files on the worker's disk on the host, QEMU and the Dell. Processes and peer links are refused for now (`parity/deviations/AR08`). See `wiki/port/phase5-worker.md`.
 
 ### Phase 6 — Updater and release pipeline (≈3 weeks)
 - Feed `…/update/<channel>/aros-x86_64.json` {version, upstream_version, host_min, host_max, url, sha512, size, date, notes, sig}.

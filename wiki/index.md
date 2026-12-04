@@ -9,7 +9,7 @@ Upstream OpenCode 2.x: architecture, protocol, clients, update feeds.
 | [OpenCode 2.x Architecture](opencode/opencode-2-architecture.md) | Shared background service, package map, why the engine stays off AROS | 2026-12-02 |
 | [HTTP API and Event Stream](opencode/http-api-and-event-stream.md) | openapi.json (162 paths), SSE `/api/event`, Basic auth, pairing, compat rules | 2026-12-04 |
 | [Native Rust Client (cli-rs)](opencode/native-rust-client-cli-rs.md) | Upstream Rust client; behavioural reference for ocore-c (reuse dropped) | 2026-12-04 |
-| [Machine Link Protocol](opencode/machine-link-protocol.md) | Noise XX worker protocol for remote fs/process tools | 2026-12-02 |
+| [Machine Link Protocol](opencode/machine-link-protocol.md) | Noise XX worker protocol for remote fs/process tools | 2026-12-04 |
 | [Update Feeds and Release Channels](opencode/update-and-release-channels.md) | opencode.ai/update Worker, channels, manifest format | 2026-12-02 |
 
 ## aros
@@ -32,6 +32,7 @@ Decisions, process and risks for the AROS port.
 | [Phase 2 Core](port/phase2-core.md) | ocore-c: store (oracle exact), SSE, network task, ocore.h, oc_local; AROSTCP window bug; store rename race; 1 h soaks clean on rtl8139 and fixed e1000 (R14); Dell crash from struct Task layout (R15); oc_ws WebSocket; G2 passed | 2026-12-03 |
 | [Phase 3 Desktop](port/phase3-desktop.md) | Zune desktop: portable view and controller, transcript class, session list, prompt, abort, permissions, pickers, commands, history, forms, @files, pairing, click-to-toggle tool cards, incremental layout, folders; complete; exit run passed on the Dell and QEMU | 2026-12-03 |
 | [Phase 4 Desktop Parity](port/phase4-parity.md) | Changes viewer (unified/side by side) with revert, file browser, session search, status window (MCP, providers, plugins, usage, git), ARexx port, menus, clipboard, real model shown, framed prompt box, model and agent picks saved per server, maximized window, drop-downs sized and closing on focus loss, keys, plugin updates, worktrees, session tabs, application.library notifications, file drop, Dutch and German catalogs, Zune theming, deviation notes; complete on QEMU and Dell | 2026-12-04 |
+| [Phase 5 Machine Worker](port/phase5-worker.md) | AROS machine worker `ocworker`: Noise link, hello, file calls with POSIX to AROS paths, keepalive; a model read and wrote files on QEMU and Dell; processes still to do | 2026-12-04 |
 | [Harness² on AROS](port/harness2-aros.md) | Port plan for Harness² (recursive harness improvement) in C on the OpenCode client; tree, substrate, prompts, context, ledger, proposer, sequential recursion, selection and judge done, golden-tested and run end to end from AROS | 2026-12-03 |
 | [Gate G2 Report](port/gate-g2-report.md) | G2 passed: 1 h soaks on QEMU and the Dell, 674 checks 0 failed, ws all echoed; Dell Avail slope matches idle | 2026-12-03 |
 | [Gate G0 Report](port/gate-g0-report.md) | G0 passed with conditions; spike evidence, size, carry-over items | 2026-12-02 |

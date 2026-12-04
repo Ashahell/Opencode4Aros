@@ -175,3 +175,8 @@
 - Updated: OpenCode HTTP API and Event Stream
 - Updated: Native Rust Client (cli-rs / opencode-native)
 - Updated: Phase 4 Desktop Parity
+
+## [2026-12-04] ingest | Phase 5 Machine Worker
+- Disposition: New; Update
+- Raw: raw/port/2026-12-04-phase5-worker-log.md
+- Updated: Machine Link Protocol (remote tool execution)

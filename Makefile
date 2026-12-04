@@ -27,7 +27,7 @@ OCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c
 GEN_SRC  := ocore/gen/oc_types.c ocore/gen/oc_api.c
 GOLDEN   := tests/ocgen/golden
 
-TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_net $(B)/test_ws $(B)/test_view $(B)/test_diff $(B)/test_h2_tree $(B)/test_h2_oc $(B)/test_h2_prompts $(B)/test_h2_core $(B)/test_h2_select
+TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_net $(B)/test_ws $(B)/test_view $(B)/test_diff $(B)/test_h2_tree $(B)/test_h2_oc $(B)/test_h2_prompts $(B)/test_h2_core $(B)/test_h2_select $(B)/test_mfs
 FOLDS    := $(UPSTREAM)/packages/cli-rs/parity/fixtures/F.7/folds.json
 NET_SRC  := ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_sse.c ocore/src/oc_ws.c
 CORE_SRC := ocore/src/ocore.c ocore/src/oc_local.c ocore/src/oc_store.c $(NET_SRC) $(GEN_SRC) ocore/src/oc_rt.c
@@ -63,6 +63,12 @@ $(B)/test_noise: tests/unit/test_noise.c ocore/src/oc_noise.c | $(B)
 
 $(B)/test_replay: tests/unit/test_replay.c $(GEN_SRC) ocore/src/oc_rt.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Itests/unit $^ $(HOSTLIBS) -o $@
+
+$(B)/test_mfs: tests/unit/test_mfs.c ocore/src/oc_mfs.c | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ $(HOSTLIBS) -o $@
+
+$(B)/ocworker: worker/ocworker.c ocore/src/oc_mfs.c ocore/src/oc_noise.c | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include $^ $(HOSTLIBS) -lcurl -o $@
 
 $(B)/test_store: tests/unit/test_store.c ocore/src/oc_store.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -ljansson -o $@
@@ -133,6 +139,7 @@ test: $(TESTS) $(B)/test_net_tsan $(B)/test_ws_tsan
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_golden
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_noise $(FIXTURES)/noise-xx-vectors.json $(FIXTURES)/link-v1-transcript.json
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_replay tests/fixtures/*.json
+	ASAN_OPTIONS=detect_leaks=1 $(B)/test_mfs
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_store $(FOLDS)
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_sse tests/fixtures/server-v2.json
 	ASAN_OPTIONS=detect_leaks=1 tests/net/run.sh $(B)/test_net
@@ -195,7 +202,7 @@ AROS_ENV := . ci/aros-env.sh &&
 ACFLAGS  := -D_XOPEN_SOURCE=600 -D__BSD_VISIBLE=1 -Iocore/include -Iocore/gen
 ALIBS    := -L$$AROS_DEPS/lib -ljansson -lcrypto -lz -lmiami -lnet
 AOBJ     := $(A)/obj
-LIBOCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c ocore/src/oc_aros_tls.c ocore/src/oc_store.c \
+LIBOCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c ocore/src/oc_mfs.c ocore/src/oc_aros_tls.c ocore/src/oc_store.c \
                 ocore/src/oc_sse.c ocore/src/oc_net.c ocore/src/oc_ws.c ocore/src/oc_sys.c ocore/src/oc_local.c ocore/src/ocore.c $(GEN_SRC)
 
 # The Dell runs an SMP master kernel whose struct Task has no tc_SpinLock; build its binaries
@@ -214,6 +221,7 @@ aros:
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Itests/unit -I$$AROS_DEPS/include tests/unit/test_replay.c -L$(A) -locore $(ALIBS) -o $(A)/tests/test_replay; \
 	$$AROS_CC $$AROS_CFLAGS -Iocore/include -I$(GOLDEN) -Itests/unit -I$$AROS_DEPS/include tests/unit/test_golden.c \
 	  $(GOLDEN)/oc_types.c $(GOLDEN)/oc_api.c ocore/src/oc_rt.c $(ALIBS) -o $(A)/tests/test_golden; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Itests/unit -I$$AROS_DEPS/include tests/unit/test_mfs.c -L$(A) -locore $(ALIBS) -o $(A)/tests/test_mfs; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Itests/unit -I$$AROS_DEPS/include tests/unit/test_store.c -L$(A) -locore $(ALIBS) -o $(A)/tests/test_store; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Itests/unit -I$$AROS_DEPS/include tests/unit/test_sse.c -L$(A) -locore $(ALIBS) -o $(A)/tests/test_sse; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -I$$AROS_DEPS/include tests/live/oclive.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/oclive; \
@@ -225,6 +233,7 @@ aros:
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -I$$AROS_DEPS/include h2/h2prop.c $(H2LIB) -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/h2prop; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -I$$AROS_DEPS/include h2/h2seq.c $(H2LIB) -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/h2seq; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_select.c $(H2LIB) -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/test_h2_select; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -I$$AROS_DEPS/include worker/ocworker.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/app/ocworker; \
 	$$AROS_CC $$AROS_CFLAGS -Wno-pointer-sign tests/aros/ocrexx.c -lrexxsyslib -o $(A)/tests/ocrexx; \
 	mkdir -p $(A)/app; \
 	$(PY) tools/catcomp.py header app/aros/catalogs/OpenCode.cd app/aros/strings.h; \
@@ -232,7 +241,7 @@ aros:
 	  $(PY) tools/catcomp.py catalog app/aros/catalogs/OpenCode.cd $$ct $(A)/app/Catalogs/$$l/OpenCode.catalog; done; \
 	$$AROS_CC $$AROS_CFLAGS -Wno-pointer-sign $(ACFLAGS) -Iapp -Iapp/aros -I$$AROS_DEPS/include app/aros/opencode.c app/aros/transcript.c \
 	  app/aros/diffview.c app/aros/cs.c $(APP_SRC) -L$(A) -locore -lcurl -lssl $(ALIBS) -liffparse -llocale -o $(A)/app/OpenCode; \
-	ci/aros-gates.sh $(A)/libocore.a $(A)/tests/* $(A)/app/OpenCode
+	ci/aros-gates.sh $(A)/libocore.a $(A)/tests/* $(A)/app/OpenCode $(A)/app/ocworker
 	@ls -l $(A)/libocore.a $(A)/tests
 
 lha: aros
