@@ -21,6 +21,19 @@ class MkLha(unittest.TestCase):
                 self.assertEqual(open(os.path.join(x, 'Pkg', os.path.basename(p)), 'rb').read(), open(p, 'rb').read())
             self.assertTrue(os.stat(os.path.join(x, 'Pkg', 'bin')).st_mode & 0o100)
 
+    def test_tree(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, 'src'); os.makedirs(os.path.join(src, 'Catalogs', 'deutsch'))
+            open(os.path.join(src, 'top'), 'wb').write(b'top\n')
+            open(os.path.join(src, 'Catalogs', 'deutsch', 'x.catalog'), 'wb').write(b'nested\n')
+            out = os.path.join(d, 't.lha')
+            subprocess.run([sys.executable, os.path.join(ROOT, 'tools/lha/mklha.py'), out, '--root', 'OpenCode', '--tree', src],
+                           check=True, capture_output=True)
+            x = os.path.join(d, 'x'); os.mkdir(x)
+            subprocess.run(['bsdtar', '-xf', out, '-C', x], check=True)
+            self.assertEqual(open(os.path.join(x, 'OpenCode', 'top'), 'rb').read(), b'top\n')
+            self.assertEqual(open(os.path.join(x, 'OpenCode', 'Catalogs', 'deutsch', 'x.catalog'), 'rb').read(), b'nested\n')
+
 
 if __name__ == '__main__':
     unittest.main()

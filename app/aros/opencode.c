@@ -30,6 +30,8 @@
 #include <libraries/application.h>
 #include <proto/application.h>
 #include <proto/graphics.h>
+#include <dos/dostags.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,8 +67,12 @@ static void open_catalog(const char *language)
     catalog = OpenCatalogA(NULL, (CONST_STRPTR)"OpenCode.catalog", t);
 }
 
-#define VERSION "0.8.0"
-static const char vers[] __attribute__((used)) = "$VER: OpenCode " VERSION " (03.12.2026)";
+#include "oc_version.h"
+#include "oc_update.h"
+#include "oc_sys.h"
+#include "update_key.h"
+#define VERSION OC_APP_VERSION
+static const char vers[] __attribute__((used)) = "$VER: OpenCode " VERSION " (" OC_APP_DATE ")";
 
 enum { ID_CONNECT = 1, ID_SELECT, ID_NEW, ID_SEND, ID_ABORT, ID_ONCE, ID_ALWAYS, ID_REJECT, ID_TOOLS,
        ID_PROJECT, ID_AGENT, ID_MODEL, ID_CMD, ID_HIST, ID_SRV, ID_FIND, ID_FILE,
@@ -76,7 +82,7 @@ enum { ID_CONNECT = 1, ID_SELECT, ID_NEW, ID_SEND, ID_ABORT, ID_ONCE, ID_ALWAYS,
        ID_STATUS, ID_SREFRESH, ID_SCONNECT, ID_SDISCONNECT, ID_SFILE, ID_SCLOSE,
        ID_COPYT, ID_COPYR, ID_POPCLOSE,
        ID_TABCLOSE, ID_TABNEXT, ID_TABPREV, ID_SETKEY, ID_KEYSAVE, ID_KEYCANCEL, ID_REMOVEKEY,
-       ID_PLUGCHECK, ID_PLUGUPDATE, ID_WTCREATE, ID_WTREMOVE, ID_WTOPEN,
+       ID_PLUGCHECK, ID_PLUGUPDATE, ID_WTCREATE, ID_WTREMOVE, ID_WTOPEN, ID_UPDATE,
        ID_TAB0 = 200 };   /* ID_TAB0 + i: the i-th tab */
 
 #define MAX_ROWS 200
@@ -1783,6 +1789,7 @@ static Object *make_menus(void)
             MUIA_Family_Child, (IPTR)menu_item(T(MSG_MENU_CHANGES), "D", ID_DIFF),
             MUIA_Family_Child, (IPTR)menu_item(T(MSG_MENU_FILES), "F", ID_FILES),
             MUIA_Family_Child, (IPTR)menu_item(T(MSG_MENU_STATUS), "T", ID_STATUS),
+            MUIA_Family_Child, (IPTR)menu_item(T(MSG_MENU_UPDATE), NULL, ID_UPDATE),
             MUIA_Family_Child, (IPTR)(MenuitemObject, MUIA_Menuitem_Title, (IPTR)NM_BARLABEL, End),
             MUIA_Family_Child, (IPTR)menu_item(T(MSG_MENU_QUIT), "Q", MUIV_Application_ReturnID_Quit),
         End),
@@ -2187,13 +2194,129 @@ static ULONG now_s(void)
     return ds.ds_Days * 86400 + ds.ds_Minute * 60 + ds.ds_Tick / 50;
 }
 
+/* ---------------------------------------------------------------- self-update (oc_update.h)
+ * The check and the download run on their own task (curl blocks); when it ends it signals the
+ * main loop through G.sigbit and upd_poll() asks the user. Installing is OCUpdate's job: it runs
+ * after this program has ended (APPLY WAIT RUN) and starts the new version. */
+#ifndef OC_UPDATE_TARGET
+#define OC_UPDATE_TARGET "aros-x86_64"
+#endif
+static char UPD_DIR[512] = "PROGDIR:";   /* the program's folder by name (main), for OCUpdate */
+#define UPD_EVERY (24 * 60 * 60)
+
+static struct {
+    oc_update_cfg cfg;
+    oc_task *task;
+    struct Task *main;
+    volatile int done;
+    int stage;                  /* 1 check, 2 download */
+    int manual, autotest;       /* asked from the menu; UPDATE/S answers the requesters itself */
+    int rc;
+    oc_update u;
+    char err[512];
+    ULONG last;
+    char result[160];
+} U;
+
+static void upd_run(oc_task *self, void *arg)
+{
+    (void)arg;
+    oc_task_ready(self);
+    char url[1024], ca[600];
+    const char *cafile = oc_update_cafile(&U.cfg, UPD_DIR, ca, sizeof ca);
+    if (U.stage == 1) {
+        oc_update_feed_url(&U.cfg, OC_UPDATE_TARGET, url, sizeof url);
+        U.rc = oc_update_check(url, cafile, oc_update_pubkey, U.cfg.channel, OC_UPDATE_TARGET, OC_APP_VERSION,
+                               &U.u, U.err, sizeof U.err);
+    } else {
+        U.rc = oc_update_fetch(&U.u, cafile, UPD_DIR, U.err, sizeof U.err);
+    }
+    U.done = 1;
+    Signal(U.main, 1UL << G.sigbit);
+}
+
+static void upd_start(int stage)
+{
+    if (U.task) return;
+    U.stage = stage;
+    U.done = 0;
+    U.err[0] = 0;
+    U.task = oc_task_start("OpenCode update", upd_run, NULL);
+    if (!U.task) { U.rc = -1; snprintf(U.err, sizeof U.err, "no task"); U.done = 1; }
+}
+
+static LONG upd_ask(const char *gadgets, const char *fmt, ...)
+{
+    if (U.autotest) return 1;
+    char text[2400];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(text, sizeof text, fmt, ap);
+    va_end(ap);
+    Object *w = XGET(G.win, MUIA_Window_Open) ? G.win : NULL;
+    return MUI_RequestA(G.app, w, 0, (STRPTR)T(MSG_UPDATE_TITLE), (STRPTR)gadgets, (STRPTR)"%s", (APTR)&(IPTR){ (IPTR)text });
+}
+
+/* start OCUpdate to install the ready update once this program has ended */
+static int upd_install(void)
+{
+    char exe[600], cmd[1300];
+    snprintf(exe, sizeof exe, "%s", UPD_DIR);
+    AddPart((STRPTR)exe, (CONST_STRPTR)"OCUpdate", sizeof exe);
+    snprintf(cmd, sizeof cmd, "\"%s\" APPLY WAIT RUN \"DIR=%s\"", exe, UPD_DIR);
+    BPTR in = Open((CONST_STRPTR)"NIL:", MODE_OLDFILE), out = Open((CONST_STRPTR)"NIL:", MODE_NEWFILE);
+    LONG r = SystemTags((CONST_STRPTR)cmd, SYS_Input, (IPTR)in, SYS_Output, (IPTR)out, SYS_Asynch, TRUE, TAG_END);
+    if (r == -1) { Close(in); Close(out); return -1; }
+    return 0;
+}
+
+/* after a G.sigbit wake: 1 when the program should end (the user chose to restart) */
+static int upd_poll(void)
+{
+    if (!U.task || !U.done) return 0;
+    oc_task_join(U.task);
+    U.task = NULL;
+    U.last = now_s();
+    if (U.stage == 1) {
+        if (U.rc == 1) {
+            char notes[1500];
+            snprintf(notes, sizeof notes, "%s", U.u.notes ? U.u.notes : "");
+            snprintf(U.result, sizeof U.result, "found %s", U.u.version);
+            if (upd_ask(T(MSG_UPDATE_GET), T(MSG_UPDATE_AVAILABLE), U.u.version, OC_APP_VERSION, notes) == 1) upd_start(2);
+            else oc_update_clear(&U.u);
+        } else {
+            if (U.rc == 0) snprintf(U.result, sizeof U.result, "up to date");
+            else snprintf(U.result, sizeof U.result, "check failed: %.120s", U.err);
+            if (U.manual && U.rc == 0) upd_ask(T(MSG_UPDATE_OK), T(MSG_UPDATE_NONE), OC_APP_VERSION, U.cfg.channel);
+            else if (U.manual) upd_ask(T(MSG_UPDATE_OK), T(MSG_UPDATE_FAILED), U.err);
+            U.manual = 0;
+        }
+        return 0;
+    }
+    char ver[32];
+    snprintf(ver, sizeof ver, "%s", U.u.version);
+    oc_update_clear(&U.u);
+    U.manual = 0;
+    if (U.rc) {
+        snprintf(U.result, sizeof U.result, "download failed: %.120s", U.err);
+        upd_ask(T(MSG_UPDATE_OK), T(MSG_UPDATE_FAILED), U.err);
+        return 0;
+    }
+    snprintf(U.result, sizeof U.result, "%s ready", ver);
+    if (upd_ask(T(MSG_UPDATE_RESTART), T(MSG_UPDATE_READY), ver) == 1 && upd_install() == 0) {
+        snprintf(U.result, sizeof U.result, "%s ready, restarting", ver);
+        return 1;
+    }
+    return 0;
+}
+
 int main(void)
 {
     /* URL, PASSWORD, SECS, PROMPT, SAVE, AUTOFORM, FIND, TOGGLE, FOLDER, DIFF, REVERT, FILE, SEARCH, STATUS, MCP,
-     * LANG (15), DROP (16), ALERTS (17), KEYTEST (18), WORKTREE (19), PLUGINS (20), TABS (21) */
-    IPTR args[22] = { 0 };
+     * LANG (15), DROP (16), ALERTS (17), KEYTEST (18), WORKTREE (19), PLUGINS (20), TABS (21), UPDATE (22) */
+    IPTR args[23] = { 0 };
     struct RDArgs *rda = ReadArgs("URL,PASSWORD/K,SECS/K/N,PROMPT/K,SAVE/S,AUTOFORM/S,FIND/K,TOGGLE/S,FOLDER/K,DIFF/K,REVERT/S,FILE/K,SEARCH/K,STATUS/S,MCP/K,"
-                                  "LANG/K,DROP/K,ALERTS/S,KEYTEST/K,WORKTREE/K,PLUGINS/S,TABS/S",
+                                  "LANG/K,DROP/K,ALERTS/S,KEYTEST/K,WORKTREE/K,PLUGINS/S,TABS/S,UPDATE/S",
                                   (IPTR *)args, NULL);
     if (!rda) { PrintFault(IoErr(), "OpenCode"); return 10; }
     const char *url = (const char *)args[0], *pw = (const char *)args[1], *prompt = (const char *)args[3];
@@ -2203,6 +2326,15 @@ int main(void)
     G.notify_all = args[17] != 0;
     const char *drop = (const char *)args[16], *keytest = (const char *)args[18], *wtname = (const char *)args[19];
     int statusish = args[13] || args[14] || keytest || wtname || args[20];
+    /* a downloaded update is installed before anything opens: OCUpdate applies it and starts
+     * the new version (without this run's arguments) */
+    if (!NameFromLock(GetProgramDir(), (STRPTR)UPD_DIR, sizeof UPD_DIR)) snprintf(UPD_DIR, sizeof UPD_DIR, "PROGDIR:");
+    char ready[64];
+    if (!secs && oc_update_ready(UPD_DIR, ready, sizeof ready) && upd_install() == 0) {
+        printf("OpenCode: installing %s\n", ready);
+        FreeArgs(rda);
+        return 0;
+    }
     open_catalog((const char *)args[15]);
     G.autotoggle = args[7] != 0;
     G.toggled = json_object();
@@ -2244,6 +2376,10 @@ int main(void)
     DoMethod(G.app, OM_ADDMEMBER, (IPTR)G.fwin);
     DoMethod(G.app, OM_ADDMEMBER, (IPTR)G.swin);
     refresh_history();
+    U.main = FindTask(NULL);
+    oc_update_cfg_load(&U.cfg);
+    U.autotest = args[22] != 0;
+    if ((U.cfg.check && !secs) || U.autotest) upd_start(1);
 
     int connected = 0, folder_done = 0;
     if (url && *url && start(url, pw) == 0) {
@@ -2272,7 +2408,10 @@ int main(void)
     for (;;) {
         ULONG id = DoMethod(G.app, MUIM_Application_NewInput, (IPTR)&sigs);
         if (id == MUIV_Application_ReturnID_Quit) break;
-        if (id == ID_SRV && G.cwin) use_server();
+        if (upd_poll()) break;
+        if (U.cfg.check && !secs && !U.task && U.last && now_s() - U.last >= UPD_EVERY) upd_start(1);
+        if (id == ID_UPDATE) { U.manual = 1; upd_start(1); }
+        else if (id == ID_SRV && G.cwin) use_server();
         else if (id == ID_CONNECT && G.cwin) {
             const char *u = (const char *)XGET(G.curl, MUIA_String_Contents);
             const char *p = (const char *)XGET(G.cpw, MUIA_String_Contents);
@@ -2350,7 +2489,7 @@ int main(void)
             oc_app_info_refresh(G.oc);
             G.autostatus = 1;
         }
-        int info_full = json_object_size(oc_app_info(G.oc)) == 9 && oc_app_busy(G.oc) == 0;
+        int info_full = live && json_object_size(oc_app_info(G.oc)) == 9 && oc_app_busy(G.oc) == 0;
         if (live && args[14] && !G.automcp && info_full) {
             /* MCP=name: flip that server, connected -> disconnect, anything else -> connect */
             char *u = cs_to_utf8((const char *)args[14]);
@@ -2485,7 +2624,7 @@ int main(void)
                  && (!args[13] || json_object_size(oc_app_info(G.oc)) == 9) && (!args[14] || G.automcp == 2)
                  && (!keytest || G.autokey == 3) && (!wtname || G.autowt == 4) && (!args[20] || G.autoplug == 2)
                  && (!drop || (G.drops && drop_seen)) && (!args[21] || (tabstage == 6 && tabprev_ok))
-                 && (!args[17] || G.notified > 0);
+                 && (!args[17] || G.notified > 0) && (!U.autotest || strstr(U.result, "ready"));
         char tog[1000] = "";
         if (args[7]) snprintf(tog, sizeof tog, ", toggles %d (%ld -> %ld bytes)", G.toggles, G.toggle_before, G.toggle_after);
         if (args[9]) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", changes %d files %d rows",
@@ -2529,6 +2668,7 @@ int main(void)
                                (int)json_array_size(oc_app_tabs(G.oc)), G.ntabbtn);
         if (args[17]) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", alerts %d shown %d (%s, %s)", G.alerts, G.notified,
                                ApplicationBase ? "application.library" : "no application.library", *G.last_alert ? G.last_alert : "none");
+        if (U.autotest) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", update %s", *U.result ? U.result : "no answer");
         if (args[15]) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", lang %s: %s", catalog ? (const char *)args[15] : "built-in",
                                T(MSG_NEW_SESSION_BTN));
         if (args[8]) {
@@ -2552,6 +2692,8 @@ int main(void)
         rc = ok ? 0 : 5;
     }
 out:
+    if (U.task) oc_task_join(U.task);
+    oc_update_clear(&U.u);
     app_unregister();
     json_decref(F.form);
     json_decref(G.toggled);

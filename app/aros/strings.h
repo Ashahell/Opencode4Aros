@@ -130,8 +130,17 @@
 #define MSG_CONN_RECONNECTING 126
 #define MSG_CONN_PASSWORD 127
 #define MSG_SENDING 128
+#define MSG_MENU_UPDATE 129
+#define MSG_UPDATE_TITLE 130
+#define MSG_UPDATE_AVAILABLE 131
+#define MSG_UPDATE_GET 132
+#define MSG_UPDATE_READY 133
+#define MSG_UPDATE_RESTART 134
+#define MSG_UPDATE_NONE 135
+#define MSG_UPDATE_FAILED 136
+#define MSG_UPDATE_OK 137
 
-#define OC_STRINGS_COUNT 128
+#define OC_STRINGS_COUNT 137
 
 /* the built-in (English) text of each id, in id order */
 static const struct { long id; const char *text; } oc_strings[] = {
@@ -263,6 +272,15 @@ static const struct { long id; const char *text; } oc_strings[] = {
     { MSG_CONN_RECONNECTING, "reconnecting" },
     { MSG_CONN_PASSWORD, "wrong password" },
     { MSG_SENDING, ", sending" },
+    { MSG_MENU_UPDATE, "Check for updates..." },
+    { MSG_UPDATE_TITLE, "OpenCode update" },
+    { MSG_UPDATE_AVAILABLE, "OpenCode %s is available (installed: %s).\n\n%s\n\nDownload it now?" },
+    { MSG_UPDATE_GET, "_Download|_Later" },
+    { MSG_UPDATE_READY, "OpenCode %s is downloaded and checked.\nRestart OpenCode now to install it?\nOtherwise it is installed at the next start." },
+    { MSG_UPDATE_RESTART, "_Restart|_Later" },
+    { MSG_UPDATE_NONE, "OpenCode %s is up to date (%s channel)." },
+    { MSG_UPDATE_FAILED, "No update was installed:\n%s" },
+    { MSG_UPDATE_OK, "_OK" },
 };
 
 #endif

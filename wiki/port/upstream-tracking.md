@@ -1,8 +1,8 @@
 # Upstream Tracking: Keeping the AROS Desktop Current
 
 > Sources: [Update and release channels](../opencode/update-and-release-channels.md); [Native Rust client](../opencode/native-rust-client-cli-rs.md); [HTTP API](../opencode/http-api-and-event-stream.md)
-> Raw: [C client inputs](../../raw/opencode/c-client-inputs.md); [update service README](../../raw/opencode/update-service-readme.md); [cli-rs architecture](../../raw/opencode/cli-rs-native-client-architecture.md)
-> Updated: 2026-12-02
+> Raw: [C client inputs](../../raw/opencode/c-client-inputs.md); [update service README](../../raw/opencode/update-service-readme.md); [cli-rs architecture](../../raw/opencode/cli-rs-native-client-architecture.md); [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md)
+> Updated: 2026-12-04
 
 ## Overview
 
@@ -21,8 +21,11 @@ The project requirement — the desktop stays updatable as mainline changes — 
 ## Delivery loop (on AROS)
 
 - `OpenCode` checks the port feed at start and daily; shows release notes; downloads via the core HTTP stack; verifies SHA-512 + signature; unpacks to `OpenCode:Update/`; a tiny launcher swaps directories on next start (running binaries/libraries stay resident — never hot-swap a `.library`).
+> **Status: Outdated (2026-12-04)** — as built, the app downloads with curl on its own task, unpacks a stored LHA into `Update/` inside the program's folder (not `OpenCode:Update/`), and `OCUpdate APPLY WAIT RUN` swaps the files after the app quits; there is no separate launcher, and the previous files stay in `Previous/` for `OCUpdate ROLLBACK`. Packaging and signing are `ci/release.sh`; feeds live on GitHub Releases. See [Phase 6 Updater](phase6-updater.md).
+
 - Host compatibility: on connect, read server version; if outside `[min,max]` of the build, show "update OpenCode on host" or "update AROS client".
 
 ## See Also
 
 - [Porting strategy](porting-strategy.md)
+- [Phase 6 Updater and Release Pipeline](phase6-updater.md)

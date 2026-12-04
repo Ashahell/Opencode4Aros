@@ -386,3 +386,30 @@ falsches Passwort
 MSG_SENDING
 , sende
 ;
+MSG_MENU_UPDATE
+Nach Updates suchen...
+;
+MSG_UPDATE_TITLE
+OpenCode-Update
+;
+MSG_UPDATE_AVAILABLE
+OpenCode %s ist verfügbar (installiert: %s).\n\n%s\n\nJetzt herunterladen?
+;
+MSG_UPDATE_GET
+_Herunterladen|_Später
+;
+MSG_UPDATE_READY
+OpenCode %s ist heruntergeladen und geprüft.\nOpenCode jetzt neu starten, um es zu installieren?\nSonst wird es beim nächsten Start installiert.
+;
+MSG_UPDATE_RESTART
+_Neu starten|_Später
+;
+MSG_UPDATE_NONE
+OpenCode %s ist aktuell (Kanal %s).
+;
+MSG_UPDATE_FAILED
+Es wurde kein Update installiert:\n%s
+;
+MSG_UPDATE_OK
+_OK
+;

@@ -211,3 +211,8 @@
 ## [2026-12-04] ingest | Phase 5 Machine Worker (Dell reboot)
 - Disposition: Update
 - Raw: raw/port/2026-12-04-phase5-dell-reboot.md
+
+## [2026-12-04] ingest | Phase 6 Updater and Release Pipeline
+- Disposition: New; Update
+- Raw: raw/port/2026-12-04-phase6-updater.md
+- Updated: Upstream Tracking

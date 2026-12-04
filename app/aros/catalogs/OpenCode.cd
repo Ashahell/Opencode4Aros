@@ -385,3 +385,30 @@ wrong password
 MSG_SENDING (128//)
 , sending
 ;
+MSG_MENU_UPDATE (129//)
+Check for updates...
+;
+MSG_UPDATE_TITLE (130//)
+OpenCode update
+;
+MSG_UPDATE_AVAILABLE (131//)
+OpenCode %s is available (installed: %s).\n\n%s\n\nDownload it now?
+;
+MSG_UPDATE_GET (132//)
+_Download|_Later
+;
+MSG_UPDATE_READY (133//)
+OpenCode %s is downloaded and checked.\nRestart OpenCode now to install it?\nOtherwise it is installed at the next start.
+;
+MSG_UPDATE_RESTART (134//)
+_Restart|_Later
+;
+MSG_UPDATE_NONE (135//)
+OpenCode %s is up to date (%s channel).
+;
+MSG_UPDATE_FAILED (136//)
+No update was installed:\n%s
+;
+MSG_UPDATE_OK (137//)
+_OK
+;

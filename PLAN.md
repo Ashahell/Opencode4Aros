@@ -154,6 +154,7 @@ Build rules for every C object (revised after Phase 0): clang 20 via `ci/x86_64-
 - Updater: check at start + daily; download; SHA-512 + Ed25519 (OpenSSL) verify; unpack to `OpenCode:Update/`; launcher swaps on next start; keep previous for rollback.
 - CI release: upstream tag → ocgen → apidiff → build → tests → sign → `dev`; promote to `beta`/`stable`.
 - Distribution: GitHub Releases; Aminet/AROS Archives `.lha` for stable.
+- Progress (2026-12-04): slice 1 done. The feed is signed with Ed25519 per channel and target (`aros-x86_64`, `aros-x86_64-dell`) and served from GitHub Releases (`feed-<channel>/<target>.json`); the key is a local file, mode 600. `OCUpdate` checks, fetches, applies and rolls back. The app checks at start and daily, asks, downloads, and installs on restart: OCUpdate swaps the files in the program's folder (`Update/`, `Previous/`) rather than `OpenCode:Update/`, and no separate launcher is needed. `ci/release.sh` builds, tests, packages and signs, and publishes only with `--publish`. Proven on the host, QEMU (the app updated 0.8.0 to 0.8.1 and restarted) and the Dell (HTTPS to GitHub works). Still open: the upstream-tag job, publishing a first release, Aminet packaging, compressed archives, and checks against host_min/host_max. See `wiki/port/phase6-updater.md`.
 
 ### Phase 7 — Hardening and v1.0 (≈4 weeks)
 - 24 h soak, reconnect storms, 10k-part transcripts, AROSTCP stress, Mungwall build in CI.
@@ -203,4 +204,4 @@ After Phase 0: R1, R2, R5 retired by passing spikes (generator covers all 575 sc
 
 1. Host deployment default (local Linux VM / LAN server / cloud via pairing).
 2. Target AROS distributions (ABIv11 x86_64 only? AROS One, Icaros?).
-3. Release hosting and signing key custody.
+3. ~~Release hosting and signing key custody.~~ Decided 2026-12-04: GitHub Releases; Ed25519 key in a local file (mode 600, outside the repository).

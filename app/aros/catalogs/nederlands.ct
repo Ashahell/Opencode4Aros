@@ -386,3 +386,30 @@ verkeerd wachtwoord
 MSG_SENDING
 , verzenden
 ;
+MSG_MENU_UPDATE
+Zoeken naar updates...
+;
+MSG_UPDATE_TITLE
+OpenCode-update
+;
+MSG_UPDATE_AVAILABLE
+OpenCode %s is beschikbaar (geïnstalleerd: %s).\n\n%s\n\nNu downloaden?
+;
+MSG_UPDATE_GET
+_Downloaden|_Later
+;
+MSG_UPDATE_READY
+OpenCode %s is gedownload en gecontroleerd.\nOpenCode nu herstarten om de update te installeren?\nAnders wordt hij bij de volgende start geïnstalleerd.
+;
+MSG_UPDATE_RESTART
+_Herstarten|_Later
+;
+MSG_UPDATE_NONE
+OpenCode %s is bijgewerkt (kanaal %s).
+;
+MSG_UPDATE_FAILED
+Er is geen update geïnstalleerd:\n%s
+;
+MSG_UPDATE_OK
+_OK
+;
