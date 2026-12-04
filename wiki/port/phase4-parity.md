@@ -1,7 +1,7 @@
 # Phase 4 Desktop Parity
 
-> Sources: project work log, 2026-12-03
-> Raw: [Phase 4 log](../../raw/port/2026-12-03-phase4-log.md); [Phase 4 finish log](../../raw/port/2026-12-04-phase4-finish-log.md)
+> Sources: project work log, 2026-12-03; project work log, 2026-12-04
+> Raw: [Phase 4 log](../../raw/port/2026-12-03-phase4-log.md); [Phase 4 finish log](../../raw/port/2026-12-04-phase4-finish-log.md); [Phase 4 findings](../../raw/port/2026-12-04-phase4-findings.md)
 > Updated: 2026-12-04
 
 ## Summary

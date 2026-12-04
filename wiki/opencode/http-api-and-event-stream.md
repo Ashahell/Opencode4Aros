@@ -1,8 +1,8 @@
 # OpenCode HTTP API and Event Stream
 
-> Sources: anomalyco/opencode @ 2.4.3 (protocol, server, specs/v2), 2026-12-02
-> Raw: [monorepo snapshot](../../raw/opencode/monorepo-snapshot-2.4.3.md); [event stream spec](../../raw/opencode/v2-specs-event-stream-architecture.md); [auth/pairing sources](../../raw/opencode/server-auth-pairing-sources.md); [cli-rs architecture](../../raw/opencode/cli-rs-native-client-architecture.md)
-> Updated: 2026-12-02
+> Sources: anomalyco/opencode @ 2.4.3 (protocol, server, specs/v2), 2026-12-02; project work log, 2026-12-04
+> Raw: [Phase 4 findings](../../raw/port/2026-12-04-phase4-findings.md); [monorepo snapshot](../../raw/opencode/monorepo-snapshot-2.4.3.md); [event stream spec](../../raw/opencode/v2-specs-event-stream-architecture.md); [auth/pairing sources](../../raw/opencode/server-auth-pairing-sources.md); [cli-rs architecture](../../raw/opencode/cli-rs-native-client-architecture.md)
+> Updated: 2026-12-04
 
 ## Overview
 
@@ -12,6 +12,8 @@ The client contract is the `HttpApi` assembled in `@opencode/protocol`, exported
 
 - 162 paths; largest groups by operation count: `session` 44, `experimental` 43, `integration` 12, `persistentPty` 11, `mcp` 8, `permission` 8, `pty` 7.
 - SSE endpoints: `GET /api/event` and `GET /api/experimental/session/{sessionID}/log`.
+- Attachments: the TypeScript app sends natively readable media inline up to 20 MiB and uploads other files with `experimental.file.write` into the server's `tmp/uploads`, then passes the path. A remote client with no shared disk can also send any file inline as a `data:` URL.
+- A session's messages come as `{data:[...], cursor:{previous,next}}`, newest first, with types `user`, `assistant` and `idle`.
 - "Generated clients follow the assembled public `HttpApi`." The spec info says "Experimental HttpApi surface" with version `0.0.1` — the API is versioned by OpenCode release, not by the spec.
 
 ## Event feed rules (client obligations)

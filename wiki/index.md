@@ -7,8 +7,8 @@ Upstream OpenCode 2.x: architecture, protocol, clients, update feeds.
 | Article | Summary | Updated |
 |---------|---------|---------|
 | [OpenCode 2.x Architecture](opencode/opencode-2-architecture.md) | Shared background service, package map, why the engine stays off AROS | 2026-12-02 |
-| [HTTP API and Event Stream](opencode/http-api-and-event-stream.md) | openapi.json (162 paths), SSE `/api/event`, Basic auth, pairing, compat rules | 2026-12-02 |
-| [Native Rust Client (cli-rs)](opencode/native-rust-client-cli-rs.md) | Upstream Rust client; behavioural reference for ocore-c (reuse dropped) | 2026-12-02 |
+| [HTTP API and Event Stream](opencode/http-api-and-event-stream.md) | openapi.json (162 paths), SSE `/api/event`, Basic auth, pairing, compat rules | 2026-12-04 |
+| [Native Rust Client (cli-rs)](opencode/native-rust-client-cli-rs.md) | Upstream Rust client; behavioural reference for ocore-c (reuse dropped) | 2026-12-04 |
 | [Machine Link Protocol](opencode/machine-link-protocol.md) | Noise XX worker protocol for remote fs/process tools | 2026-12-02 |
 | [Update Feeds and Release Channels](opencode/update-and-release-channels.md) | opencode.ai/update Worker, channels, manifest format | 2026-12-02 |
 
@@ -20,7 +20,7 @@ AROS platform components available for the port.
 |---------|---------|---------|
 | [AROS-contrib Components](aros/aros-contrib-components.md) | curl, openssl, jansson, sqlite, rust crates, MUI classes mapped to needs | 2026-12-02 |
 | [AROS Rust Toolchain](aros/aros-rust-toolchain.md) | [Outdated] Rust crosstool; not used (project is all C) | 2026-12-02 |
-| [AROS Core: Zune and Libraries](aros/aros-core-zune-and-libs.md) | Zune classes and system libs mapped to desktop UI elements | 2026-12-03 |
+| [AROS Core: Zune and Libraries](aros/aros-core-zune-and-libs.md) | Zune classes and system libs mapped to desktop UI elements | 2026-12-04 |
 
 ## port
 

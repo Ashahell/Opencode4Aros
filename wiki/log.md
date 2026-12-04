@@ -45,7 +45,7 @@
 - Updated: Risks and Open Questions
 - Updated: AROS-contrib Components
 - Updated: AROS Rust Toolchain
-- Updated: Native Rust Client (cli-rs)
+- Updated: Native Rust Client (cli-rs / opencode-native)
 
 ## [2026-12-02] ingest | Phase 0 Results
 - Disposition: New
@@ -168,3 +168,10 @@
 ## [2026-12-04] ingest | Phase 4 Desktop Parity (finish: keys, worktrees, tabs, notifications, drop, catalogs)
 - Disposition: Update
 - Raw: raw/port/2026-12-04-phase4-finish-log.md
+
+## [2026-12-04] ingest | AROS Core: Zune Classes and System Libraries (Phase 4 findings)
+- Disposition: Update
+- Raw: raw/port/2026-12-04-phase4-findings.md
+- Updated: OpenCode HTTP API and Event Stream
+- Updated: Native Rust Client (cli-rs / opencode-native)
+- Updated: Phase 4 Desktop Parity
