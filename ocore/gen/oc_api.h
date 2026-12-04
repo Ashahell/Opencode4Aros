@@ -843,11 +843,42 @@ typedef struct ocapi_experimental_media_get_in {
     const char *hash; /* path */
 } ocapi_experimental_media_get_in;
 int ocapi_experimental_media_get(oc_client *cl, const ocapi_experimental_media_get_in *in, oc_arena *a, json_t **doc, oc_bytes *bytes, oc_err *err);
-/* GET /api/experimental/blob/{id} (experimental.blob.get) */
+/* GET /api/experimental/blob (experimental.blob.list) */
+typedef struct ocapi_experimental_blob_list_in {
+    const char *sessionID; /* query sessionID */
+    const char *limit; /* query limit */
+    const char *cursor; /* query cursor */
+} ocapi_experimental_blob_list_in;
+int ocapi_experimental_blob_list(oc_client *cl, const ocapi_experimental_blob_list_in *in, oc_arena *a, json_t **doc, oc_Blob_ListResponse *out, oc_err *err);
+/* POST /api/experimental/blob (experimental.blob.create) */
+typedef struct ocapi_experimental_blob_create_in {
+    const char *name; /* query name */
+    const char *sessionID; /* query sessionID */
+    const void *raw; size_t raw_len; /* application/octet-stream body */
+} ocapi_experimental_blob_create_in;
+int ocapi_experimental_blob_create(oc_client *cl, const ocapi_experimental_blob_create_in *in, oc_arena *a, json_t **doc, oc_experimental_blob_create_out *out, oc_err *err);
+/* GET /api/experimental/blob/{blobID} (experimental.blob.get) */
 typedef struct ocapi_experimental_blob_get_in {
-    const char *id; /* path */
+    const char *blobID; /* path */
 } ocapi_experimental_blob_get_in;
-int ocapi_experimental_blob_get(oc_client *cl, const ocapi_experimental_blob_get_in *in, oc_arena *a, json_t **doc, oc_bytes *bytes, oc_err *err);
+int ocapi_experimental_blob_get(oc_client *cl, const ocapi_experimental_blob_get_in *in, oc_arena *a, json_t **doc, oc_experimental_blob_get_out *out, oc_err *err);
+/* PATCH /api/experimental/blob/{blobID} (experimental.blob.update) */
+typedef struct ocapi_experimental_blob_update_in {
+    const char *blobID; /* path */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Blob_UpdatePayload *body_v; /* typed body, encoded when body is NULL */
+} ocapi_experimental_blob_update_in;
+int ocapi_experimental_blob_update(oc_client *cl, const ocapi_experimental_blob_update_in *in, oc_arena *a, json_t **doc, oc_experimental_blob_update_out *out, oc_err *err);
+/* DELETE /api/experimental/blob/{blobID} (experimental.blob.remove) */
+typedef struct ocapi_experimental_blob_remove_in {
+    const char *blobID; /* path */
+} ocapi_experimental_blob_remove_in;
+int ocapi_experimental_blob_remove(oc_client *cl, const ocapi_experimental_blob_remove_in *in, oc_arena *a, json_t **doc, oc_err *err);
+/* GET /api/experimental/blob/{blobID}/content (experimental.blob.content) */
+typedef struct ocapi_experimental_blob_content_in {
+    const char *blobID; /* path */
+} ocapi_experimental_blob_content_in;
+int ocapi_experimental_blob_content(oc_client *cl, const ocapi_experimental_blob_content_in *in, oc_arena *a, json_t **doc, oc_bytes *bytes, oc_err *err);
 /* GET /api/experimental/browser/tunnel (experimental.browser.tunnel) */
 typedef struct ocapi_experimental_browser_tunnel_in {
     int unused_;
@@ -964,6 +995,13 @@ typedef struct ocapi_experimental_machine_remove_in {
     const char *name; /* path */
 } ocapi_experimental_machine_remove_in;
 int ocapi_experimental_machine_remove(oc_client *cl, const ocapi_experimental_machine_remove_in *in, oc_arena *a, json_t **doc, oc_err *err);
+/* POST /api/experimental/machine/{name}/update (experimental.machine.update) */
+typedef struct ocapi_experimental_machine_update_in {
+    const char *name; /* path */
+    json_t *body;            /* JSON body (wins over body_v) */
+    const oc_Machine_UpdatePayload *body_v; /* typed body, encoded when body is NULL */
+} ocapi_experimental_machine_update_in;
+int ocapi_experimental_machine_update(oc_client *cl, const ocapi_experimental_machine_update_in *in, oc_arena *a, json_t **doc, oc_experimental_machine_update_out *out, oc_err *err);
 /* GET /api/experimental/push (experimental.push.get) */
 typedef struct ocapi_experimental_push_get_in {
     int unused_;
@@ -1215,7 +1253,7 @@ typedef struct oc_op_info {
     int (*decode)(oc_arena *a, json_t *j, void *out);
     json_t *(*encode)(const void *v);
 } oc_op_info;
-extern const oc_op_info oc_ops[195];
-#define OC_OPS_COUNT 195
+extern const oc_op_info oc_ops[201];
+#define OC_OPS_COUNT 201
 
 #endif

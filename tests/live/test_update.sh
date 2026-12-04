@@ -26,8 +26,8 @@ srv=$!
 trap 'kill "$srv" 2>/dev/null' EXIT
 for _ in 1 2 3 4 5 6 7 8 9 10; do curl -s -o /dev/null "http://127.0.0.1:$port/" && break; sleep 0.3; done
 
-feed() {   # feed VERSION [ARCHIVE-URL]
-  python3 tools/release/ocrelease.py feed --key $KEY --channel test --target host --version "$1" \
+feed() {   # feed VERSION [ARCHIVE-URL]   (HMIN: the feed's host_min)
+  python3 tools/release/ocrelease.py feed --key $KEY --channel test --target host --version "$1" --host-min "${HMIN:-}" \
     --url "${2:-http://127.0.0.1:$port/app.lha}" --archive $T/srv/app.lha --notes /dev/stdin \
     -o $T/srv/test/host.json >/dev/null <<EOF
 Test release $1.
@@ -64,6 +64,17 @@ feed 0.9.0
 printf 'x' >>$T/srv/app.lha
 out=$($U FETCH); [ $? = 10 ]; ok $? "changed archive fails: $out"
 [ ! -e $T/inst/Update/.ready ]; ok $? "nothing ready after a bad archive"
+
+# host range: an update that needs a newer server is refused when HOST= says it is older
+python3 tools/release/ocrelease.py package $T/v2 $T/srv/app.lha >/dev/null
+HMIN=2.6.0 feed 0.9.0
+out=$($U HOST=2.4.4 CHECK); [ $? = 10 ]; ok $? "update needing server 2.6.0 refused for 2.4.4: $out"
+echo "$out" | grep -q 'needs OpenCode 2.6.0 or newer on the host, which runs 2.4.4'; ok $? "host text: $out"
+out=$($U HOST=v2.6.1 CHECK); ok $? "same update accepted for server v2.6.1: $out"
+out=$($U CHECK); ok $? "no HOST: not checked: $out"
+$U STATUS HOST=2.4.4 | grep -q 'server 2.4.4: in range'; ok $? "STATUS: 2.4.4 in range"
+$U STATUS HOST=2.3.9 | grep -q 'too old'; ok $? "STATUS: 2.3.9 too old"
+$U STATUS HOST=9.0 | grep -q 'newer than this build knows'; ok $? "STATUS: 9.0 too new"
 
 # up to date, wrong channel
 python3 tools/release/ocrelease.py package $T/v2 $T/srv/app.lha >/dev/null

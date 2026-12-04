@@ -285,6 +285,15 @@ int oc_version_cmp(const char *a, const char *b)
     return 0;
 }
 
+int oc_update_host_check(const char *min, const char *max, const char *server)
+{
+    if (!server || !*server) return 0;
+    if (*server == 'v') server++;
+    if (min && *min && oc_version_cmp(server, min) < 0) return -1;
+    if (max && *max && oc_version_cmp(server, max) >= 0) return 1;
+    return 0;
+}
+
 int oc_sha512_file(const char *path, char hex[129])
 {
     FILE *f = fopen(path, "rb");
@@ -403,7 +412,7 @@ int oc_update_check(const char *feed_url, const char *cafile, const uint8_t pub[
     return 1;
 }
 
-/* ---------------------------------------------------------------- LHA (-lh0-, level 2) */
+/* ---------------------------------------------------------------- LHA (-lh0- and -lh5-, level 2) */
 
 static unsigned crc16(const unsigned char *p, size_t n, unsigned crc)
 {
@@ -433,6 +442,151 @@ static int safe_rel(const char *r)
     return strcmp(r, ".files") && strcmp(r, ".ready");
 }
 
+/* -lh5- (LZSS, 8 KB window, static Huffman blocks; tools/lha/lh5enc.c writes it), decoded as
+ * LHa for UNIX does, with canonical codes read a bit at a time. */
+#define LH5_NC 510
+#define LH5_NT 19
+#define LH5_NP 14
+#define LH5_DIC 8192
+typedef struct lh5_huff { unsigned short count[17], sym[LH5_NC]; int only; } lh5_huff;
+typedef struct lh5 {
+    FILE *f;
+    unsigned long left;            /* compressed bytes not yet read; past them the stream is zeros */
+    unsigned long bits;
+    int nbits, bad;
+    unsigned block;
+    lh5_huff c, p, t;
+} lh5;
+
+static unsigned lh5_get(lh5 *z, int k)
+{
+    while (z->nbits < k) {
+        int ch = 0;
+        if (z->left) { ch = fgetc(z->f); if (ch == EOF) { z->bad = 1; ch = 0; } else z->left--; }
+        z->bits = (z->bits << 8 | (unsigned)ch) & 0xffffffUL;
+        z->nbits += 8;
+    }
+    z->nbits -= k;
+    return (unsigned)(z->bits >> z->nbits) & ((1u << k) - 1);
+}
+
+static void lh5_build(lh5 *z, lh5_huff *h, const unsigned char *len, int n)
+{
+    unsigned short offs[18];
+    memset(h->count, 0, sizeof h->count);
+    h->only = -1;
+    for (int i = 0; i < n; i++) h->count[len[i]]++;
+    h->count[0] = 0;
+    int left = 1;
+    for (int l = 1; l <= 16; l++) { left = left * 2 - h->count[l]; if (left < 0) { z->bad = 1; return; } }
+    offs[1] = 0;
+    for (int l = 1; l < 16; l++) offs[l + 1] = (unsigned short)(offs[l] + h->count[l]);
+    for (int i = 0; i < n; i++) if (len[i]) h->sym[offs[len[i]]++] = (unsigned short)i;
+}
+
+static int lh5_sym(lh5 *z, const lh5_huff *h)
+{
+    if (h->only >= 0) return h->only;
+    int code = 0, first = 0, index = 0;
+    for (int l = 1; l <= 16; l++) {
+        code |= (int)lh5_get(z, 1);
+        int count = h->count[l];
+        if (code - count < first) return h->sym[index + (code - first)];
+        index += count;
+        first = (first + count) << 1;
+        code <<= 1;
+    }
+    z->bad = 1;
+    return 0;
+}
+
+static void lh5_pt_len(lh5 *z, lh5_huff *h, int nn, int nbit, int special)
+{
+    unsigned char len[LH5_NT > LH5_NP ? LH5_NT : LH5_NP] = { 0 };
+    int n = (int)lh5_get(z, nbit);
+    if (n == 0) {
+        int c = (int)lh5_get(z, nbit);
+        if (c >= nn) z->bad = 1;
+        h->only = c;
+        return;
+    }
+    if (n > nn) { z->bad = 1; return; }
+    for (int i = 0; i < n && !z->bad; ) {
+        int c = (int)lh5_get(z, 3);
+        if (c == 7) while (lh5_get(z, 1)) if (++c > 16) { z->bad = 1; return; }
+        len[i++] = (unsigned char)c;
+        if (i == special) for (int k = (int)lh5_get(z, 2); k > 0 && i < nn; k--) len[i++] = 0;
+    }
+    lh5_build(z, h, len, nn);
+}
+
+static void lh5_c_len(lh5 *z)
+{
+    unsigned char len[LH5_NC] = { 0 };
+    int n = (int)lh5_get(z, 9);
+    if (n == 0) {
+        int c = (int)lh5_get(z, 9);
+        if (c >= LH5_NC) z->bad = 1;
+        z->c.only = c;
+        return;
+    }
+    if (n > LH5_NC) { z->bad = 1; return; }
+    for (int i = 0; i < n && !z->bad; ) {
+        int c = lh5_sym(z, &z->t);
+        if (c <= 2) {
+            int k = c == 0 ? 1 : c == 1 ? (int)lh5_get(z, 4) + 3 : (int)lh5_get(z, 9) + 20;
+            while (k-- > 0 && i < LH5_NC) len[i++] = 0;
+        } else len[i++] = (unsigned char)(c - 2);
+    }
+    lh5_build(z, &z->c, len, LH5_NC);
+}
+
+/* decode comp bytes at f's position into orig bytes on o; their CRC-16 into *crc. 0, or -1 */
+static int lh5_unpack(FILE *f, unsigned long comp, unsigned long orig, FILE *o, unsigned *crc)
+{
+    lh5 *z = calloc(1, sizeof *z);
+    unsigned char *ring = malloc(LH5_DIC), *out = malloc(65536);
+    int r = -1;
+    if (!z || !ring || !out) goto done;
+    memset(ring, ' ', LH5_DIC);
+    z->f = f;
+    z->left = comp;
+    unsigned long pos = 0;
+    size_t on = 0;
+    *crc = 0;
+#define LH5_PUT(ch) do { unsigned char b_ = (unsigned char)(ch); ring[pos++ & (LH5_DIC - 1)] = b_; out[on++] = b_; \
+        if (on == 65536) { if (fwrite(out, 1, on, o) != on) goto done; *crc = crc16(out, on, *crc); on = 0; } } while (0)
+    while (pos < orig) {
+        if (!z->block) {
+            z->block = lh5_get(z, 16);
+            if (!z->block) goto done;
+            lh5_pt_len(z, &z->t, LH5_NT, 5, 3);
+            lh5_c_len(z);
+            lh5_pt_len(z, &z->p, LH5_NP, 4, -1);
+            if (z->bad) goto done;
+        }
+        z->block--;
+        int c = lh5_sym(z, &z->c);
+        if (c < 256) LH5_PUT(c);
+        else {
+            unsigned long len = (unsigned long)c - 253;
+            int j = lh5_sym(z, &z->p);
+            unsigned long d = j ? (1UL << (j - 1)) + lh5_get(z, j - 1) : 0;
+            if (len > orig - pos) goto done;
+            unsigned long from = pos - d - 1;
+            while (len--) LH5_PUT(ring[from++ & (LH5_DIC - 1)]);
+        }
+        if (z->bad) goto done;
+    }
+#undef LH5_PUT
+    if (on && fwrite(out, 1, on, o) != on) goto done;
+    *crc = crc16(out, on, *crc);
+    r = 0;
+done:
+    free(z); free(ring); free(out);
+    return r;
+}
+
 int oc_lha_unpack(const char *archive, const char *root, const char *dest, char *err, size_t errlen)
 {
     FILE *f = fopen(archive, "rb");
@@ -453,10 +607,11 @@ int oc_lha_unpack(const char *archive, const char *root, const char *dest, char 
         if (hsize < 26) { ERR("archive: bad header"); goto out; }
         hdr[0] = (unsigned char)c; hdr[1] = (unsigned char)c2;
         if (fread(hdr + 2, 1, hsize - 2, f) != hsize - 2) { ERR("archive: truncated header"); goto out; }
-        if (memcmp(hdr + 2, "-lh0-", 5) || hdr[20] != 2) { ERR("archive: only stored level-2 entries"); goto out; }
+        int packed = !memcmp(hdr + 2, "-lh5-", 5);
+        if ((!packed && memcmp(hdr + 2, "-lh0-", 5)) || hdr[20] != 2) { ERR("archive: only -lh0- and -lh5- level-2 entries"); goto out; }
         unsigned long comp = le32(hdr + 7), orig = le32(hdr + 11);
         unsigned dcrc = le16(hdr + 21);
-        if (comp != orig || orig > OC_UPDATE_ARCHIVE_MAX) { ERR("archive: bad sizes"); goto out; }
+        if ((!packed && comp != orig) || orig > OC_UPDATE_ARCHIVE_MAX || comp > OC_UPDATE_ARCHIVE_MAX) { ERR("archive: bad sizes"); goto out; }
         char name[256] = "", dir[PATHMAX] = "";
         unsigned hcrc = 0, mode = 0644;
         size_t hcrc_at = 0;
@@ -493,15 +648,19 @@ int oc_lha_unpack(const char *archive, const char *root, const char *dest, char 
         FILE *o = fopen(p, "wb");
         if (!o) { ERR("cannot write %s", p); goto out; }
         unsigned crc = 0;
-        unsigned long left = orig;
+        unsigned long left = packed ? 0 : orig;
         int ok = 1;
+        if (packed) {
+            long at = ftell(f);
+            ok = at >= 0 && lh5_unpack(f, comp, orig, o, &crc) == 0 && fseek(f, at + (long)comp, SEEK_SET) == 0;
+        }
         while (left && ok) {
             size_t n = left > 65536 ? 65536 : (size_t)left;
             ok = fread(buf, 1, n, f) == n && fwrite(buf, 1, n, o) == n;
             crc = crc16(buf, n, crc);
             left -= n;
         }
-        if (fclose(o) || !ok) { ERR("archive: short data for %s", rel); goto out; }
+        if (fclose(o) || !ok) { ERR("archive: %s data for %s", packed ? "bad compressed" : "short", rel); goto out; }
         if (crc != dcrc) { ERR("archive: data CRC for %s", rel); goto out; }
 #ifndef __AROS__
         chmod(p, mode);

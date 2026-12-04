@@ -1,12 +1,12 @@
 # Phase 6 Updater and Release Pipeline
 
 > Sources: project work log, 2026-12-04
-> Raw: [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md)
+> Raw: [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2: host range, lh5, upstream job, Aminet](../../raw/port/2026-12-04-phase6-slice2.md)
 > Updated: 2026-12-04
 
 ## Overview
 
-OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app checks at start and once a day, asks before downloading, checks the archive, and installs it when it restarts. `OCUpdate` does the same from the shell and can roll back. `ci/release.sh` builds, tests, packages and signs a release. It publishes to GitHub only with `--publish`.
+OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app checks at start and once a day, asks before downloading, checks the archive, and installs it when it restarts. `OCUpdate` does the same from the shell and can roll back. `ci/release.sh` builds, tests, packages and signs a release. It publishes to GitHub only with `--publish`. `ci/upstream.sh` follows a new upstream tag, and `ci/aminet.sh` makes the Aminet packages.
 
 ## Decisions
 
@@ -25,8 +25,11 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
 | `app/ocupdate.c` (`OCUpdate`) | `STATUS`, `CHECK`, `FETCH`, `APPLY [WAIT] [RUN]`, `ROLLBACK`; `DIR=`, `FEED=`, `CHANNEL=`, `CA=` |
 | `app/aros/opencode.c` | check at start and daily on its own task; requesters; menu "Check for updates..."; installs a ready update before opening anything |
 | `tools/release/ocrelease.py` | keygen, pubkey header, package, feed, verify |
-| `tools/lha/mklha.py --tree` | the archive: stored LHA, every file under `OpenCode/` |
+| `tools/lha/mklha.py --tree --lh5` | the archive: LHA (-lh5-), every file under `OpenCode/` |
+| `tools/lha/lh5enc.c` | the -lh5- encoder (host tool, built by mklha.py) |
 | `ci/release.sh` | `VERSION [CHANNEL] [--publish]` and `promote VERSION CHANNEL [--publish]` |
+| `ci/upstream.sh` | report the newest upstream tag; `TAG --check`; `TAG [--release]` |
+| `ci/aminet.sh` | `VERSION`: Aminet `.lha` and `.readme` per target, from `dist/aminet/OpenCode.readme.in` |
 
 ## Feed and install folder
 
@@ -40,6 +43,26 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
   - `Update/.applying` lets an interrupted apply carry on.
 - Restart: the app starts `OCUpdate APPLY WAIT RUN DIR=<its folder>` and quits. OCUpdate waits for the ARexx port `OPENCODE.1` to go away, swaps the files and starts the new `OpenCode`. The old run's arguments are not passed on.
 
+## Host range
+
+- `app/oc_version.h` holds `OC_HOST_MIN "2.4.0"` and `OC_HOST_MAX "2.5.0"`. A build works with servers from host_min up to, but not including, host_max. The release signs both into the feed.
+- On every connect the app reads the server's version from `GET /api/info`. When it is outside the build's range, a requester says to update the host (too old) or to look for an update (too new).
+- An update whose host_min is newer than the server is not offered. If the feed answers first, the offer waits up to 30 s for the version.
+- `OCUpdate HOST=<version>` refuses such an update in CHECK and FETCH. STATUS shows the range.
+
+## Archive compression
+
+- Archives are LHA `-lh5-`, as LHa for UNIX writes them: an 8 KB window and static Huffman blocks. `tools/lha/lh5enc.c` packs them; `oc_lha_unpack()` reads `-lh0-` and `-lh5-`.
+- The app folder (31235480 bytes) packs to 8386356 bytes. bsdtar and 7-Zip read the archives.
+- Release archives went from 31229854 to 8391565 bytes (QEMU) and from 31232310 to 8392229 bytes (Dell).
+
+## Upstream job
+
+- `ci/upstream.sh` with no argument compares the pinned tag with the newest upstream tag.
+- `TAG --check` fetches the tag and runs apidiff and ocgen into `build/upstream/`; it changes nothing.
+- `TAG` moves the submodule and runs gen, gen-check, test, test-live, aros and aros-dell. It stops before that when apidiff reports a broken bound operation or event.
+- `--release` also raises the patch version, writes `dist/notes/<V>.md` and signs a dev release. Committing and `--publish` stay manual.
+
 ## Results
 
 | Where | Result |
@@ -50,6 +73,10 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
 | QEMU app | `update 0.8.1 ready, restarting`; the restarted app reports 0.8.1 |
 | Dell | unit 45 checks; FETCH 1603 ms, APPLY, ROLLBACK; HTTPS to GitHub works (404: nothing published yet) |
 | Release dry run | 0.8.0 signed for dev, promoted to beta |
+| Slice 2, host | update 57 checks; update-live 30 checks; app 131 checks |
+| Slice 2, QEMU | FETCH of the -lh5- archive 26752 ms; the unpacked app reports `server 2.4.4 in range`; `update found 0.8.1, needs server 2.6.0`; `update 0.8.1 ready, restarting` |
+| Slice 2, Dell | update 57 checks; FETCH 3730 ms; APPLY, STATUS, ROLLBACK |
+| Upstream job | `v2.4.2 --check` stopped on bound breaks (`experimental.space.deleted: schema removed`); `v2.4.4`: 27 additive, 6 breaking, 0 bound; gen, tests and gates passed; aros-test 6/6 on QEMU and the Dell |
 
 ## AROS notes
 
@@ -61,9 +88,8 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
 ## Open points
 
 - Nothing is published yet. Publishing (`ci/release.sh ... --publish`) needs the owner's OK each time.
-- Archives are stored, not compressed: 31229854 bytes for QEMU and 31232310 for the Dell. An lh5 decoder, or smaller binaries, would cut the download.
-- The upstream-tag job (new upstream tag, then ocgen, apidiff, build, tests, sign, dev) is still to do. So is the Aminet/AROS Archives `.lha` with a readme for stable.
-- host_min and host_max are signed but not yet checked against the server version.
+- The build follows upstream v2.4.4 (moved with `ci/upstream.sh`). The script runs by hand; nothing schedules it.
+- Uploading to Aminet or AROS Archives is manual and needs the uploader's name and address (`OC_UPLOADER`).
 
 ## See Also
 

@@ -3,7 +3,7 @@
 
   ocrelease.py keygen [--key K]                 new Ed25519 release key (mode 600), prints the public key
   ocrelease.py pubkey [--key K] [--header H]    public key as hex, or as a C header for the app
-  ocrelease.py package APPDIR OUT.lha           the app folder as an LHA archive, stored under OpenCode/
+  ocrelease.py package APPDIR OUT.lha           the app folder as an LHA archive (-lh5-) under OpenCode/
   ocrelease.py feed --channel C --target T --version V --url U --archive A [--notes F]
                     [--upstream-version V] [--host-min V] [--host-max V] [--date D] [--key K] [-o OUT]
   ocrelease.py verify FEED --pub HEX [--archive A]
@@ -81,7 +81,7 @@ def cmd_pubkey(a):
 
 def cmd_package(a):
     subprocess.run([sys.executable, os.path.join(ROOT, 'tools/lha/mklha.py'), a.out, '--root', 'OpenCode',
-                    '--tree', a.appdir], check=True)
+                    '--lh5', '--tree', a.appdir], check=True)
 
 
 def cmd_feed(a):

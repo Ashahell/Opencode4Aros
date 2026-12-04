@@ -34,6 +34,30 @@ class MkLha(unittest.TestCase):
             self.assertEqual(open(os.path.join(x, 'OpenCode', 'top'), 'rb').read(), b'top\n')
             self.assertEqual(open(os.path.join(x, 'OpenCode', 'Catalogs', 'deutsch', 'x.catalog'), 'rb').read(), b'nested\n')
 
+    def test_lh5(self):
+        """-lh5- output read back by libarchive: text, one repeated byte, noise, empty."""
+        import random
+        r = random.Random(7)
+        words = [b'aros ', b'code ', b'feed ', b'\n', b'library ', b'window ']
+        data = {
+            'text': b''.join(r.choice(words) for _ in range(60000)),
+            'same': b'z' * 70000,
+            'noise': bytes(r.getrandbits(8) for _ in range(3000)) * 4,
+            'empty': b'',
+        }
+        with tempfile.TemporaryDirectory() as d:
+            src = os.path.join(d, 'src'); os.mkdir(src)
+            for k, v in data.items():
+                open(os.path.join(src, k), 'wb').write(v)
+            out = os.path.join(d, 'c.lha')
+            subprocess.run([sys.executable, os.path.join(ROOT, 'tools/lha/mklha.py'), out, '--root', 'P', '--lh5', '--tree', src],
+                           check=True, capture_output=True)
+            self.assertIn(b'-lh5-', open(out, 'rb').read())
+            x = os.path.join(d, 'x'); os.mkdir(x)
+            subprocess.run(['bsdtar', '-xf', out, '-C', x], check=True)
+            for k, v in data.items():
+                self.assertEqual(open(os.path.join(x, 'P', k), 'rb').read(), v, k)
+
 
 if __name__ == '__main__':
     unittest.main()

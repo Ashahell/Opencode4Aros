@@ -1636,17 +1636,55 @@ json_t *oc_AutomationNotFoundErrorEncoded_encode(const oc_AutomationNotFoundErro
     return o;
 }
 
-int oc_Blob_Info_decode(oc_arena *a, json_t *j, oc_Blob_Info *out)
+int oc_Blob_Audio_time_decode(oc_arena *a, json_t *j, oc_Blob_Audio_time *out)
 {
     int rc = OC_OK;
     json_t *v;
     (void)a;
     if (!json_is_object(j)) return OC_EDECODE;
     out->raw = j;
+    v = json_object_get(j, "created");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_number(v, &out->created);
+    if (rc) return rc;
+    v = json_object_get(j, "updated");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_number(v, &out->updated);
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_Blob_Audio_time_encode(const oc_Blob_Audio_time *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_enc_number(v->created);
+    if (e) json_object_set_new(o, "created", e);
+    e = oc_enc_number(v->updated);
+    if (e) json_object_set_new(o, "updated", e);
+    return o;
+}
+
+int oc_Blob_Audio_decode(oc_arena *a, json_t *j, oc_Blob_Audio *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "type");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->type);
+    if (rc) return rc;
     v = json_object_get(j, "id");
     if (!v) return OC_EDECODE;
     rc = oc_dec_string(a, v, &out->id);
     if (rc) return rc;
+    v = json_object_get(j, "sessionID");
+    if (!v) out->has_sessionID = OC_ABSENT;
+    else if (json_is_null(v)) out->has_sessionID = OC_NULL;
+    else { out->has_sessionID = OC_PRESENT; rc = oc_dec_string(a, v, &out->sessionID); if (rc) return rc; }
     v = json_object_get(j, "mime");
     if (!v) return OC_EDECODE;
     rc = oc_dec_string(a, v, &out->mime);
@@ -1655,20 +1693,531 @@ int oc_Blob_Info_decode(oc_arena *a, json_t *j, oc_Blob_Info *out)
     if (!v) return OC_EDECODE;
     rc = oc_dec_number(v, &out->bytes);
     if (rc) return rc;
+    v = json_object_get(j, "name");
+    if (!v) out->has_name = OC_ABSENT;
+    else if (json_is_null(v)) out->has_name = OC_NULL;
+    else { out->has_name = OC_PRESENT; rc = oc_dec_string(a, v, &out->name); if (rc) return rc; }
+    v = json_object_get(j, "metadata");
+    if (!v) out->has_metadata = OC_ABSENT;
+    else if (json_is_null(v)) out->has_metadata = OC_NULL;
+    else { out->has_metadata = OC_PRESENT; out->metadata = v; rc = OC_OK; if (rc) return rc; }
+    v = json_object_get(j, "time");
+    if (!v) return OC_EDECODE;
+    rc = oc_Blob_Audio_time_decode(a, v, &out->time);
+    if (rc) return rc;
+    v = json_object_get(j, "durationMs");
+    if (!v) out->has_durationMs = OC_ABSENT;
+    else if (json_is_null(v)) out->has_durationMs = OC_NULL;
+    else { out->has_durationMs = OC_PRESENT; rc = oc_dec_number(v, &out->durationMs); if (rc) return rc; }
     return OC_OK;
 }
 
-json_t *oc_Blob_Info_encode(const oc_Blob_Info *v)
+json_t *oc_Blob_Audio_encode(const oc_Blob_Audio *v)
 {
     json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
     json_t *e;
     if (!o) return NULL;
+    e = oc_enc_string(v->type);
+    if (e) json_object_set_new(o, "type", e);
     e = oc_enc_string(v->id);
     if (e) json_object_set_new(o, "id", e);
+    if (v->has_sessionID == OC_ABSENT) json_object_del(o, "sessionID");
+    else if (v->has_sessionID == OC_NULL) json_object_set_new(o, "sessionID", json_null());
+    else { e = oc_enc_string(v->sessionID); if (e) json_object_set_new(o, "sessionID", e); }
     e = oc_enc_string(v->mime);
     if (e) json_object_set_new(o, "mime", e);
     e = oc_enc_number(v->bytes);
     if (e) json_object_set_new(o, "bytes", e);
+    if (v->has_name == OC_ABSENT) json_object_del(o, "name");
+    else if (v->has_name == OC_NULL) json_object_set_new(o, "name", json_null());
+    else { e = oc_enc_string(v->name); if (e) json_object_set_new(o, "name", e); }
+    if (v->has_metadata == OC_ABSENT) json_object_del(o, "metadata");
+    else if (v->has_metadata == OC_NULL) json_object_set_new(o, "metadata", json_null());
+    else { e = v->metadata ? json_incref(v->metadata) : NULL; if (e) json_object_set_new(o, "metadata", e); }
+    e = oc_Blob_Audio_time_encode(&(v->time));
+    if (e) json_object_set_new(o, "time", e);
+    if (v->has_durationMs == OC_ABSENT) json_object_del(o, "durationMs");
+    else if (v->has_durationMs == OC_NULL) json_object_set_new(o, "durationMs", json_null());
+    else { e = oc_enc_number(v->durationMs); if (e) json_object_set_new(o, "durationMs", e); }
+    return o;
+}
+
+int oc_Blob_File_time_decode(oc_arena *a, json_t *j, oc_Blob_File_time *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "created");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_number(v, &out->created);
+    if (rc) return rc;
+    v = json_object_get(j, "updated");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_number(v, &out->updated);
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_Blob_File_time_encode(const oc_Blob_File_time *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_enc_number(v->created);
+    if (e) json_object_set_new(o, "created", e);
+    e = oc_enc_number(v->updated);
+    if (e) json_object_set_new(o, "updated", e);
+    return o;
+}
+
+int oc_Blob_File_decode(oc_arena *a, json_t *j, oc_Blob_File *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "type");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->type);
+    if (rc) return rc;
+    v = json_object_get(j, "id");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->id);
+    if (rc) return rc;
+    v = json_object_get(j, "sessionID");
+    if (!v) out->has_sessionID = OC_ABSENT;
+    else if (json_is_null(v)) out->has_sessionID = OC_NULL;
+    else { out->has_sessionID = OC_PRESENT; rc = oc_dec_string(a, v, &out->sessionID); if (rc) return rc; }
+    v = json_object_get(j, "mime");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->mime);
+    if (rc) return rc;
+    v = json_object_get(j, "bytes");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_number(v, &out->bytes);
+    if (rc) return rc;
+    v = json_object_get(j, "name");
+    if (!v) out->has_name = OC_ABSENT;
+    else if (json_is_null(v)) out->has_name = OC_NULL;
+    else { out->has_name = OC_PRESENT; rc = oc_dec_string(a, v, &out->name); if (rc) return rc; }
+    v = json_object_get(j, "metadata");
+    if (!v) out->has_metadata = OC_ABSENT;
+    else if (json_is_null(v)) out->has_metadata = OC_NULL;
+    else { out->has_metadata = OC_PRESENT; out->metadata = v; rc = OC_OK; if (rc) return rc; }
+    v = json_object_get(j, "time");
+    if (!v) return OC_EDECODE;
+    rc = oc_Blob_File_time_decode(a, v, &out->time);
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_Blob_File_encode(const oc_Blob_File *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_enc_string(v->type);
+    if (e) json_object_set_new(o, "type", e);
+    e = oc_enc_string(v->id);
+    if (e) json_object_set_new(o, "id", e);
+    if (v->has_sessionID == OC_ABSENT) json_object_del(o, "sessionID");
+    else if (v->has_sessionID == OC_NULL) json_object_set_new(o, "sessionID", json_null());
+    else { e = oc_enc_string(v->sessionID); if (e) json_object_set_new(o, "sessionID", e); }
+    e = oc_enc_string(v->mime);
+    if (e) json_object_set_new(o, "mime", e);
+    e = oc_enc_number(v->bytes);
+    if (e) json_object_set_new(o, "bytes", e);
+    if (v->has_name == OC_ABSENT) json_object_del(o, "name");
+    else if (v->has_name == OC_NULL) json_object_set_new(o, "name", json_null());
+    else { e = oc_enc_string(v->name); if (e) json_object_set_new(o, "name", e); }
+    if (v->has_metadata == OC_ABSENT) json_object_del(o, "metadata");
+    else if (v->has_metadata == OC_NULL) json_object_set_new(o, "metadata", json_null());
+    else { e = v->metadata ? json_incref(v->metadata) : NULL; if (e) json_object_set_new(o, "metadata", e); }
+    e = oc_Blob_File_time_encode(&(v->time));
+    if (e) json_object_set_new(o, "time", e);
+    return o;
+}
+
+int oc_Blob_Image_time_decode(oc_arena *a, json_t *j, oc_Blob_Image_time *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "created");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_number(v, &out->created);
+    if (rc) return rc;
+    v = json_object_get(j, "updated");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_number(v, &out->updated);
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_Blob_Image_time_encode(const oc_Blob_Image_time *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_enc_number(v->created);
+    if (e) json_object_set_new(o, "created", e);
+    e = oc_enc_number(v->updated);
+    if (e) json_object_set_new(o, "updated", e);
+    return o;
+}
+
+int oc_Blob_Size_decode(oc_arena *a, json_t *j, oc_Blob_Size *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "width");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_number(v, &out->width);
+    if (rc) return rc;
+    v = json_object_get(j, "height");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_number(v, &out->height);
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_Blob_Size_encode(const oc_Blob_Size *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_enc_number(v->width);
+    if (e) json_object_set_new(o, "width", e);
+    e = oc_enc_number(v->height);
+    if (e) json_object_set_new(o, "height", e);
+    return o;
+}
+
+int oc_Blob_Image_decode(oc_arena *a, json_t *j, oc_Blob_Image *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "type");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->type);
+    if (rc) return rc;
+    v = json_object_get(j, "id");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->id);
+    if (rc) return rc;
+    v = json_object_get(j, "sessionID");
+    if (!v) out->has_sessionID = OC_ABSENT;
+    else if (json_is_null(v)) out->has_sessionID = OC_NULL;
+    else { out->has_sessionID = OC_PRESENT; rc = oc_dec_string(a, v, &out->sessionID); if (rc) return rc; }
+    v = json_object_get(j, "mime");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->mime);
+    if (rc) return rc;
+    v = json_object_get(j, "bytes");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_number(v, &out->bytes);
+    if (rc) return rc;
+    v = json_object_get(j, "name");
+    if (!v) out->has_name = OC_ABSENT;
+    else if (json_is_null(v)) out->has_name = OC_NULL;
+    else { out->has_name = OC_PRESENT; rc = oc_dec_string(a, v, &out->name); if (rc) return rc; }
+    v = json_object_get(j, "metadata");
+    if (!v) out->has_metadata = OC_ABSENT;
+    else if (json_is_null(v)) out->has_metadata = OC_NULL;
+    else { out->has_metadata = OC_PRESENT; out->metadata = v; rc = OC_OK; if (rc) return rc; }
+    v = json_object_get(j, "time");
+    if (!v) return OC_EDECODE;
+    rc = oc_Blob_Image_time_decode(a, v, &out->time);
+    if (rc) return rc;
+    v = json_object_get(j, "size");
+    if (!v) out->has_size = OC_ABSENT;
+    else if (json_is_null(v)) out->has_size = OC_NULL;
+    else { out->has_size = OC_PRESENT; rc = oc_Blob_Size_decode(a, v, &out->size); if (rc) return rc; }
+    return OC_OK;
+}
+
+json_t *oc_Blob_Image_encode(const oc_Blob_Image *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_enc_string(v->type);
+    if (e) json_object_set_new(o, "type", e);
+    e = oc_enc_string(v->id);
+    if (e) json_object_set_new(o, "id", e);
+    if (v->has_sessionID == OC_ABSENT) json_object_del(o, "sessionID");
+    else if (v->has_sessionID == OC_NULL) json_object_set_new(o, "sessionID", json_null());
+    else { e = oc_enc_string(v->sessionID); if (e) json_object_set_new(o, "sessionID", e); }
+    e = oc_enc_string(v->mime);
+    if (e) json_object_set_new(o, "mime", e);
+    e = oc_enc_number(v->bytes);
+    if (e) json_object_set_new(o, "bytes", e);
+    if (v->has_name == OC_ABSENT) json_object_del(o, "name");
+    else if (v->has_name == OC_NULL) json_object_set_new(o, "name", json_null());
+    else { e = oc_enc_string(v->name); if (e) json_object_set_new(o, "name", e); }
+    if (v->has_metadata == OC_ABSENT) json_object_del(o, "metadata");
+    else if (v->has_metadata == OC_NULL) json_object_set_new(o, "metadata", json_null());
+    else { e = v->metadata ? json_incref(v->metadata) : NULL; if (e) json_object_set_new(o, "metadata", e); }
+    e = oc_Blob_Image_time_encode(&(v->time));
+    if (e) json_object_set_new(o, "time", e);
+    if (v->has_size == OC_ABSENT) json_object_del(o, "size");
+    else if (v->has_size == OC_NULL) json_object_set_new(o, "size", json_null());
+    else { e = oc_Blob_Size_encode(&(v->size)); if (e) json_object_set_new(o, "size", e); }
+    return o;
+}
+
+int oc_Blob_Video_time_decode(oc_arena *a, json_t *j, oc_Blob_Video_time *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "created");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_number(v, &out->created);
+    if (rc) return rc;
+    v = json_object_get(j, "updated");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_number(v, &out->updated);
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_Blob_Video_time_encode(const oc_Blob_Video_time *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_enc_number(v->created);
+    if (e) json_object_set_new(o, "created", e);
+    e = oc_enc_number(v->updated);
+    if (e) json_object_set_new(o, "updated", e);
+    return o;
+}
+
+int oc_Blob_Video_decode(oc_arena *a, json_t *j, oc_Blob_Video *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "type");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->type);
+    if (rc) return rc;
+    v = json_object_get(j, "id");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->id);
+    if (rc) return rc;
+    v = json_object_get(j, "sessionID");
+    if (!v) out->has_sessionID = OC_ABSENT;
+    else if (json_is_null(v)) out->has_sessionID = OC_NULL;
+    else { out->has_sessionID = OC_PRESENT; rc = oc_dec_string(a, v, &out->sessionID); if (rc) return rc; }
+    v = json_object_get(j, "mime");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->mime);
+    if (rc) return rc;
+    v = json_object_get(j, "bytes");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_number(v, &out->bytes);
+    if (rc) return rc;
+    v = json_object_get(j, "name");
+    if (!v) out->has_name = OC_ABSENT;
+    else if (json_is_null(v)) out->has_name = OC_NULL;
+    else { out->has_name = OC_PRESENT; rc = oc_dec_string(a, v, &out->name); if (rc) return rc; }
+    v = json_object_get(j, "metadata");
+    if (!v) out->has_metadata = OC_ABSENT;
+    else if (json_is_null(v)) out->has_metadata = OC_NULL;
+    else { out->has_metadata = OC_PRESENT; out->metadata = v; rc = OC_OK; if (rc) return rc; }
+    v = json_object_get(j, "time");
+    if (!v) return OC_EDECODE;
+    rc = oc_Blob_Video_time_decode(a, v, &out->time);
+    if (rc) return rc;
+    v = json_object_get(j, "size");
+    if (!v) out->has_size = OC_ABSENT;
+    else if (json_is_null(v)) out->has_size = OC_NULL;
+    else { out->has_size = OC_PRESENT; rc = oc_Blob_Size_decode(a, v, &out->size); if (rc) return rc; }
+    v = json_object_get(j, "durationMs");
+    if (!v) out->has_durationMs = OC_ABSENT;
+    else if (json_is_null(v)) out->has_durationMs = OC_NULL;
+    else { out->has_durationMs = OC_PRESENT; rc = oc_dec_number(v, &out->durationMs); if (rc) return rc; }
+    return OC_OK;
+}
+
+json_t *oc_Blob_Video_encode(const oc_Blob_Video *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_enc_string(v->type);
+    if (e) json_object_set_new(o, "type", e);
+    e = oc_enc_string(v->id);
+    if (e) json_object_set_new(o, "id", e);
+    if (v->has_sessionID == OC_ABSENT) json_object_del(o, "sessionID");
+    else if (v->has_sessionID == OC_NULL) json_object_set_new(o, "sessionID", json_null());
+    else { e = oc_enc_string(v->sessionID); if (e) json_object_set_new(o, "sessionID", e); }
+    e = oc_enc_string(v->mime);
+    if (e) json_object_set_new(o, "mime", e);
+    e = oc_enc_number(v->bytes);
+    if (e) json_object_set_new(o, "bytes", e);
+    if (v->has_name == OC_ABSENT) json_object_del(o, "name");
+    else if (v->has_name == OC_NULL) json_object_set_new(o, "name", json_null());
+    else { e = oc_enc_string(v->name); if (e) json_object_set_new(o, "name", e); }
+    if (v->has_metadata == OC_ABSENT) json_object_del(o, "metadata");
+    else if (v->has_metadata == OC_NULL) json_object_set_new(o, "metadata", json_null());
+    else { e = v->metadata ? json_incref(v->metadata) : NULL; if (e) json_object_set_new(o, "metadata", e); }
+    e = oc_Blob_Video_time_encode(&(v->time));
+    if (e) json_object_set_new(o, "time", e);
+    if (v->has_size == OC_ABSENT) json_object_del(o, "size");
+    else if (v->has_size == OC_NULL) json_object_set_new(o, "size", json_null());
+    else { e = oc_Blob_Size_encode(&(v->size)); if (e) json_object_set_new(o, "size", e); }
+    if (v->has_durationMs == OC_ABSENT) json_object_del(o, "durationMs");
+    else if (v->has_durationMs == OC_NULL) json_object_set_new(o, "durationMs", json_null());
+    else { e = oc_enc_number(v->durationMs); if (e) json_object_set_new(o, "durationMs", e); }
+    return o;
+}
+
+const char *const oc_Blob_Info_tags[4] = { "image", "video", "audio", "file" };
+int oc_Blob_Info_decode(oc_arena *a, json_t *j, oc_Blob_Info *out)
+{
+    int rc = OC_OK;
+    json_t *t;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    t = json_object_get(j, "type");
+    if (!json_is_string(t)) return OC_EDECODE;
+    out->tag_raw = oc_arena_strdup(a, json_string_value(t));
+    if (!out->tag_raw) return OC_ENOMEM;
+    out->tag = OC_UNKNOWN;
+    if (strcmp(out->tag_raw, "image") == 0) { out->tag = OC_BLOB_INFO_TAG_IMAGE; rc = oc_Blob_Image_decode(a, j, &out->u.image); return rc; }
+    if (strcmp(out->tag_raw, "video") == 0) { out->tag = OC_BLOB_INFO_TAG_VIDEO; rc = oc_Blob_Video_decode(a, j, &out->u.video); return rc; }
+    if (strcmp(out->tag_raw, "audio") == 0) { out->tag = OC_BLOB_INFO_TAG_AUDIO; rc = oc_Blob_Audio_decode(a, j, &out->u.audio); return rc; }
+    if (strcmp(out->tag_raw, "file") == 0) { out->tag = OC_BLOB_INFO_TAG_FILE; rc = oc_Blob_File_decode(a, j, &out->u.file); return rc; }
+    return OC_OK; /* unknown variant: tag == OC_UNKNOWN, raw kept */
+}
+
+json_t *oc_Blob_Info_encode(const oc_Blob_Info *v)
+{
+    json_t *o = NULL;
+    switch (v->tag) {
+    case OC_BLOB_INFO_TAG_IMAGE: o = oc_Blob_Image_encode(&(v->u.image)); break;
+    case OC_BLOB_INFO_TAG_VIDEO: o = oc_Blob_Video_encode(&(v->u.video)); break;
+    case OC_BLOB_INFO_TAG_AUDIO: o = oc_Blob_Audio_encode(&(v->u.audio)); break;
+    case OC_BLOB_INFO_TAG_FILE: o = oc_Blob_File_encode(&(v->u.file)); break;
+    default: return v->raw ? json_deep_copy(v->raw) : NULL;
+    }
+    if (json_is_object(o)) {
+        const char *tg = v->tag_raw ? v->tag_raw : oc_Blob_Info_tags[v->tag];
+        if (!v->tag_raw && strchr(tg, '*')) return o; /* prefix variant built by hand: keep its own tag */
+        json_object_set_new(o, "type", json_string(tg));
+    }
+    return o;
+}
+
+int oc_Blob_ListResponse_cursor_decode(oc_arena *a, json_t *j, oc_Blob_ListResponse_cursor *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "previous");
+    if (!v) out->has_previous = OC_ABSENT;
+    else if (json_is_null(v)) out->has_previous = OC_NULL;
+    else { out->has_previous = OC_PRESENT; rc = oc_dec_string(a, v, &out->previous); if (rc) return rc; }
+    v = json_object_get(j, "next");
+    if (!v) out->has_next = OC_ABSENT;
+    else if (json_is_null(v)) out->has_next = OC_NULL;
+    else { out->has_next = OC_PRESENT; rc = oc_dec_string(a, v, &out->next); if (rc) return rc; }
+    return OC_OK;
+}
+
+json_t *oc_Blob_ListResponse_cursor_encode(const oc_Blob_ListResponse_cursor *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    if (v->has_previous == OC_ABSENT) json_object_del(o, "previous");
+    else if (v->has_previous == OC_NULL) json_object_set_new(o, "previous", json_null());
+    else { e = oc_enc_string(v->previous); if (e) json_object_set_new(o, "previous", e); }
+    if (v->has_next == OC_ABSENT) json_object_del(o, "next");
+    else if (v->has_next == OC_NULL) json_object_set_new(o, "next", json_null());
+    else { e = oc_enc_string(v->next); if (e) json_object_set_new(o, "next", e); }
+    return o;
+}
+
+int oc_Blob_ListResponse_decode(oc_arena *a, json_t *j, oc_Blob_ListResponse *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "data");
+    if (!v) return OC_EDECODE;
+    { if (!json_is_array(v)) rc = OC_EDECODE; else { size_t n0_ = json_array_size(v), i0_; oc_Blob_Info *v0_ = n0_ ? oc_arena_alloc(a, n0_ * sizeof *v0_) : NULL; rc = (n0_ && !v0_) ? OC_ENOMEM : OC_OK; for (i0_ = 0; i0_ < n0_ && rc == OC_OK; i0_++) { json_t *e0_ = json_array_get(v, i0_); rc = oc_Blob_Info_decode(a, e0_, &v0_[i0_]); } out->data.n = n0_; out->data.items = v0_; } }
+    if (rc) return rc;
+    v = json_object_get(j, "cursor");
+    if (!v) return OC_EDECODE;
+    rc = oc_Blob_ListResponse_cursor_decode(a, v, &out->cursor);
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_Blob_ListResponse_encode(const oc_Blob_ListResponse *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    { json_t *arr0_ = json_array(); oc_Blob_Info const *v0_ = (oc_Blob_Info const *)(v->data).items; size_t i0_; for (i0_ = 0; arr0_ && i0_ < (v->data).n; i0_++) { json_t *e0_; e0_ = oc_Blob_Info_encode(&(v0_[i0_])); json_array_append_new(arr0_, e0_ ? e0_ : json_null()); } e = arr0_; }
+    if (e) json_object_set_new(o, "data", e);
+    e = oc_Blob_ListResponse_cursor_encode(&(v->cursor));
+    if (e) json_object_set_new(o, "cursor", e);
+    return o;
+}
+
+int oc_Blob_UpdatePayload_decode(oc_arena *a, json_t *j, oc_Blob_UpdatePayload *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "name");
+    if (!v) out->has_name = OC_ABSENT;
+    else if (json_is_null(v)) out->has_name = OC_NULL;
+    else { out->has_name = OC_PRESENT; rc = oc_dec_string(a, v, &out->name); if (rc) return rc; }
+    v = json_object_get(j, "metadata");
+    if (!v) out->has_metadata = OC_ABSENT;
+    else if (json_is_null(v)) out->has_metadata = OC_NULL;
+    else { out->has_metadata = OC_PRESENT; out->metadata = v; rc = OC_OK; if (rc) return rc; }
+    return OC_OK;
+}
+
+json_t *oc_Blob_UpdatePayload_encode(const oc_Blob_UpdatePayload *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    if (v->has_name == OC_ABSENT) json_object_del(o, "name");
+    else if (v->has_name == OC_NULL) json_object_set_new(o, "name", json_null());
+    else { e = oc_enc_string(v->name); if (e) json_object_set_new(o, "name", e); }
+    if (v->has_metadata == OC_ABSENT) json_object_del(o, "metadata");
+    else if (v->has_metadata == OC_NULL) json_object_set_new(o, "metadata", json_null());
+    else { e = v->metadata ? json_incref(v->metadata) : NULL; if (e) json_object_set_new(o, "metadata", e); }
     return o;
 }
 
@@ -2090,18 +2639,18 @@ json_t *oc_Config_InfoEncoded_enterprise_encode(const oc_Config_InfoEncoded_ente
     return o;
 }
 
-const char *const oc_Config_InfoEncoded_policies_item_action_names[8] = { "provider.use", "tool.use", "integration.connect", "integration.use", "mcp.use", "skill.use", "plugin.use", "websearch.use" };
+const char *const oc_Config_InfoEncoded_policies_item_action_names[10] = { "provider.use", "tool.use", "experimental.tool.auto", "experimental.permission.save", "integration.connect", "integration.use", "mcp.use", "skill.use", "plugin.use", "websearch.use" };
 int oc_Config_InfoEncoded_policies_item_action_decode(oc_arena *a, json_t *j, oc_Config_InfoEncoded_policies_item_action *out)
 {
     int rc = oc_dec_string(a, j, &out->raw);
     if (rc) return rc;
-    out->v = (oc_Config_InfoEncoded_policies_item_action_e)oc_enum_lookup(oc_Config_InfoEncoded_policies_item_action_names, 8, out->raw);
+    out->v = (oc_Config_InfoEncoded_policies_item_action_e)oc_enum_lookup(oc_Config_InfoEncoded_policies_item_action_names, 10, out->raw);
     return OC_OK;
 }
 
 json_t *oc_Config_InfoEncoded_policies_item_action_encode(const oc_Config_InfoEncoded_policies_item_action *v)
 {
-    if (v->v >= 0 && (int)v->v < 8) return json_string(oc_Config_InfoEncoded_policies_item_action_names[v->v]);
+    if (v->v >= 0 && (int)v->v < 10) return json_string(oc_Config_InfoEncoded_policies_item_action_names[v->v]);
     return oc_enc_string(v->raw);
 }
 
@@ -2450,18 +2999,18 @@ json_t *oc_Config_Worktree_encode(const oc_Config_Worktree *v)
     return o;
 }
 
-const char *const oc_Config_InfoEncoded_experimental_policies_item_action_names[8] = { "provider.use", "tool.use", "integration.connect", "integration.use", "mcp.use", "skill.use", "plugin.use", "websearch.use" };
+const char *const oc_Config_InfoEncoded_experimental_policies_item_action_names[10] = { "provider.use", "tool.use", "experimental.tool.auto", "experimental.permission.save", "integration.connect", "integration.use", "mcp.use", "skill.use", "plugin.use", "websearch.use" };
 int oc_Config_InfoEncoded_experimental_policies_item_action_decode(oc_arena *a, json_t *j, oc_Config_InfoEncoded_experimental_policies_item_action *out)
 {
     int rc = oc_dec_string(a, j, &out->raw);
     if (rc) return rc;
-    out->v = (oc_Config_InfoEncoded_experimental_policies_item_action_e)oc_enum_lookup(oc_Config_InfoEncoded_experimental_policies_item_action_names, 8, out->raw);
+    out->v = (oc_Config_InfoEncoded_experimental_policies_item_action_e)oc_enum_lookup(oc_Config_InfoEncoded_experimental_policies_item_action_names, 10, out->raw);
     return OC_OK;
 }
 
 json_t *oc_Config_InfoEncoded_experimental_policies_item_action_encode(const oc_Config_InfoEncoded_experimental_policies_item_action *v)
 {
-    if (v->v >= 0 && (int)v->v < 8) return json_string(oc_Config_InfoEncoded_experimental_policies_item_action_names[v->v]);
+    if (v->v >= 0 && (int)v->v < 10) return json_string(oc_Config_InfoEncoded_experimental_policies_item_action_names[v->v]);
     return oc_enc_string(v->raw);
 }
 
@@ -2551,10 +3100,6 @@ int oc_Config_InfoEncoded_experimental_decode(oc_arena *a, json_t *j, oc_Config_
     if (!v) out->has_console_watches = OC_ABSENT;
     else if (json_is_null(v)) out->has_console_watches = OC_NULL;
     else { out->has_console_watches = OC_PRESENT; rc = oc_dec_bool(v, &out->console_watches); if (rc) return rc; }
-    v = json_object_get(j, "recommended_api");
-    if (!v) out->has_recommended_api = OC_ABSENT;
-    else if (json_is_null(v)) out->has_recommended_api = OC_NULL;
-    else { out->has_recommended_api = OC_PRESENT; rc = oc_dec_bool(v, &out->recommended_api); if (rc) return rc; }
     v = json_object_get(j, "model_speeds");
     if (!v) out->has_model_speeds = OC_ABSENT;
     else if (json_is_null(v)) out->has_model_speeds = OC_NULL;
@@ -2583,6 +3128,10 @@ int oc_Config_InfoEncoded_experimental_decode(oc_arena *a, json_t *j, oc_Config_
     if (!v) out->has_opencode_api = OC_ABSENT;
     else if (json_is_null(v)) out->has_opencode_api = OC_NULL;
     else { out->has_opencode_api = OC_PRESENT; rc = oc_dec_bool(v, &out->opencode_api); if (rc) return rc; }
+    v = json_object_get(j, "mcp_resilience");
+    if (!v) out->has_mcp_resilience = OC_ABSENT;
+    else if (json_is_null(v)) out->has_mcp_resilience = OC_NULL;
+    else { out->has_mcp_resilience = OC_PRESENT; rc = oc_dec_bool(v, &out->mcp_resilience); if (rc) return rc; }
     v = json_object_get(j, "mcp_skills");
     if (!v) out->has_mcp_skills = OC_ABSENT;
     else if (json_is_null(v)) out->has_mcp_skills = OC_NULL;
@@ -2595,6 +3144,10 @@ int oc_Config_InfoEncoded_experimental_decode(oc_arena *a, json_t *j, oc_Config_
     if (!v) out->has_sqlite_fts = OC_ABSENT;
     else if (json_is_null(v)) out->has_sqlite_fts = OC_NULL;
     else { out->has_sqlite_fts = OC_PRESENT; rc = oc_dec_bool(v, &out->sqlite_fts); if (rc) return rc; }
+    v = json_object_get(j, "google_ai_plan");
+    if (!v) out->has_google_ai_plan = OC_ABSENT;
+    else if (json_is_null(v)) out->has_google_ai_plan = OC_NULL;
+    else { out->has_google_ai_plan = OC_PRESENT; rc = oc_dec_bool(v, &out->google_ai_plan); if (rc) return rc; }
     v = json_object_get(j, "browser_stream_tunnel");
     if (!v) out->has_browser_stream_tunnel = OC_ABSENT;
     else if (json_is_null(v)) out->has_browser_stream_tunnel = OC_NULL;
@@ -2652,9 +3205,6 @@ json_t *oc_Config_InfoEncoded_experimental_encode(const oc_Config_InfoEncoded_ex
     if (v->has_console_watches == OC_ABSENT) json_object_del(o, "console_watches");
     else if (v->has_console_watches == OC_NULL) json_object_set_new(o, "console_watches", json_null());
     else { e = json_boolean(v->console_watches); if (e) json_object_set_new(o, "console_watches", e); }
-    if (v->has_recommended_api == OC_ABSENT) json_object_del(o, "recommended_api");
-    else if (v->has_recommended_api == OC_NULL) json_object_set_new(o, "recommended_api", json_null());
-    else { e = json_boolean(v->recommended_api); if (e) json_object_set_new(o, "recommended_api", e); }
     if (v->has_model_speeds == OC_ABSENT) json_object_del(o, "model_speeds");
     else if (v->has_model_speeds == OC_NULL) json_object_set_new(o, "model_speeds", json_null());
     else { e = json_boolean(v->model_speeds); if (e) json_object_set_new(o, "model_speeds", e); }
@@ -2676,6 +3226,9 @@ json_t *oc_Config_InfoEncoded_experimental_encode(const oc_Config_InfoEncoded_ex
     if (v->has_opencode_api == OC_ABSENT) json_object_del(o, "opencode_api");
     else if (v->has_opencode_api == OC_NULL) json_object_set_new(o, "opencode_api", json_null());
     else { e = json_boolean(v->opencode_api); if (e) json_object_set_new(o, "opencode_api", e); }
+    if (v->has_mcp_resilience == OC_ABSENT) json_object_del(o, "mcp_resilience");
+    else if (v->has_mcp_resilience == OC_NULL) json_object_set_new(o, "mcp_resilience", json_null());
+    else { e = json_boolean(v->mcp_resilience); if (e) json_object_set_new(o, "mcp_resilience", e); }
     if (v->has_mcp_skills == OC_ABSENT) json_object_del(o, "mcp_skills");
     else if (v->has_mcp_skills == OC_NULL) json_object_set_new(o, "mcp_skills", json_null());
     else { e = json_boolean(v->mcp_skills); if (e) json_object_set_new(o, "mcp_skills", e); }
@@ -2685,6 +3238,9 @@ json_t *oc_Config_InfoEncoded_experimental_encode(const oc_Config_InfoEncoded_ex
     if (v->has_sqlite_fts == OC_ABSENT) json_object_del(o, "sqlite_fts");
     else if (v->has_sqlite_fts == OC_NULL) json_object_set_new(o, "sqlite_fts", json_null());
     else { e = json_boolean(v->sqlite_fts); if (e) json_object_set_new(o, "sqlite_fts", e); }
+    if (v->has_google_ai_plan == OC_ABSENT) json_object_del(o, "google_ai_plan");
+    else if (v->has_google_ai_plan == OC_NULL) json_object_set_new(o, "google_ai_plan", json_null());
+    else { e = json_boolean(v->google_ai_plan); if (e) json_object_set_new(o, "google_ai_plan", e); }
     if (v->has_browser_stream_tunnel == OC_ABSENT) json_object_del(o, "browser_stream_tunnel");
     else if (v->has_browser_stream_tunnel == OC_NULL) json_object_set_new(o, "browser_stream_tunnel", json_null());
     else { e = json_boolean(v->browser_stream_tunnel); if (e) json_object_set_new(o, "browser_stream_tunnel", e); }
@@ -3718,6 +4274,56 @@ json_t *oc_Config_ModelEncoded_encode(const oc_Config_ModelEncoded *v)
     return o;
 }
 
+int oc_Config_Patch_agents_title_decode(oc_arena *a, json_t *j, oc_Config_Patch_agents_title *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "model");
+    if (!v) out->has_model = OC_ABSENT;
+    else if (json_is_null(v)) out->has_model = OC_NULL;
+    else { out->has_model = OC_PRESENT; rc = oc_dec_string(a, v, &out->model); if (rc) return rc; }
+    return OC_OK;
+}
+
+json_t *oc_Config_Patch_agents_title_encode(const oc_Config_Patch_agents_title *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    if (v->has_model == OC_ABSENT) json_object_del(o, "model");
+    else if (v->has_model == OC_NULL) json_object_set_new(o, "model", json_null());
+    else { e = oc_enc_string(v->model); if (e) json_object_set_new(o, "model", e); }
+    return o;
+}
+
+int oc_Config_Patch_agents_decode(oc_arena *a, json_t *j, oc_Config_Patch_agents *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "title");
+    if (!v) out->has_title = OC_ABSENT;
+    else if (json_is_null(v)) out->has_title = OC_NULL;
+    else { out->has_title = OC_PRESENT; rc = oc_Config_Patch_agents_title_decode(a, v, &out->title); if (rc) return rc; }
+    return OC_OK;
+}
+
+json_t *oc_Config_Patch_agents_encode(const oc_Config_Patch_agents *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    if (v->has_title == OC_ABSENT) json_object_del(o, "title");
+    else if (v->has_title == OC_NULL) json_object_set_new(o, "title", json_null());
+    else { e = oc_Config_Patch_agents_title_encode(&(v->title)); if (e) json_object_set_new(o, "title", e); }
+    return o;
+}
+
 int oc_Config_Patch_decode(oc_arena *a, json_t *j, oc_Config_Patch *out)
 {
     int rc = OC_OK;
@@ -3729,6 +4335,10 @@ int oc_Config_Patch_decode(oc_arena *a, json_t *j, oc_Config_Patch *out)
     if (!v) out->has_shell = OC_ABSENT;
     else if (json_is_null(v)) out->has_shell = OC_NULL;
     else { out->has_shell = OC_PRESENT; rc = oc_dec_string(a, v, &out->shell); if (rc) return rc; }
+    v = json_object_get(j, "agents");
+    if (!v) out->has_agents = OC_ABSENT;
+    else if (json_is_null(v)) out->has_agents = OC_NULL;
+    else { out->has_agents = OC_PRESENT; rc = oc_Config_Patch_agents_decode(a, v, &out->agents); if (rc) return rc; }
     return OC_OK;
 }
 
@@ -3740,6 +4350,9 @@ json_t *oc_Config_Patch_encode(const oc_Config_Patch *v)
     if (v->has_shell == OC_ABSENT) json_object_del(o, "shell");
     else if (v->has_shell == OC_NULL) json_object_set_new(o, "shell", json_null());
     else { e = oc_enc_string(v->shell); if (e) json_object_set_new(o, "shell", e); }
+    if (v->has_agents == OC_ABSENT) json_object_del(o, "agents");
+    else if (v->has_agents == OC_NULL) json_object_set_new(o, "agents", json_null());
+    else { e = oc_Config_Patch_agents_encode(&(v->agents)); if (e) json_object_set_new(o, "agents", e); }
     return o;
 }
 
@@ -10213,6 +10826,10 @@ int oc_Machine_Status_online_decode(oc_arena *a, json_t *j, oc_Machine_Status_on
     if (!v) return OC_EDECODE;
     rc = oc_dec_string(a, v, &out->arch);
     if (rc) return rc;
+    v = json_object_get(j, "version");
+    if (!v) out->has_version = OC_ABSENT;
+    else if (json_is_null(v)) out->has_version = OC_NULL;
+    else { out->has_version = OC_PRESENT; rc = oc_dec_string(a, v, &out->version); if (rc) return rc; }
     v = json_object_get(j, "connection");
     if (!v) out->has_connection = OC_ABSENT;
     else if (json_is_null(v)) out->has_connection = OC_NULL;
@@ -10231,6 +10848,9 @@ json_t *oc_Machine_Status_online_encode(const oc_Machine_Status_online *v)
     if (e) json_object_set_new(o, "os", e);
     e = oc_enc_string(v->arch);
     if (e) json_object_set_new(o, "arch", e);
+    if (v->has_version == OC_ABSENT) json_object_del(o, "version");
+    else if (v->has_version == OC_NULL) json_object_set_new(o, "version", json_null());
+    else { e = oc_enc_string(v->version); if (e) json_object_set_new(o, "version", e); }
     if (v->has_connection == OC_ABSENT) json_object_del(o, "connection");
     else if (v->has_connection == OC_NULL) json_object_set_new(o, "connection", json_null());
     else { e = oc_Machine_Transport_encode(&(v->connection)); if (e) json_object_set_new(o, "connection", e); }
@@ -10523,6 +11143,118 @@ json_t *oc_Machine_Invite_encode(const oc_Machine_Invite *v)
     if (e) json_object_set_new(o, "expires", e);
     { json_t *arr0_ = json_array(); oc_Machine_Invite_reach_item const *v0_ = (oc_Machine_Invite_reach_item const *)(v->reach).items; size_t i0_; for (i0_ = 0; arr0_ && i0_ < (v->reach).n; i0_++) { json_t *e0_; e0_ = oc_Machine_Invite_reach_item_encode(&(v0_[i0_])); json_array_append_new(arr0_, e0_ ? e0_ : json_null()); } e = arr0_; }
     if (e) json_object_set_new(o, "reach", e);
+    return o;
+}
+
+const char *const oc_Machine_UpdateMode_names[2] = { "drain", "force" };
+int oc_Machine_UpdateMode_decode(oc_arena *a, json_t *j, oc_Machine_UpdateMode *out)
+{
+    int rc = oc_dec_string(a, j, &out->raw);
+    if (rc) return rc;
+    out->v = (oc_Machine_UpdateMode_e)oc_enum_lookup(oc_Machine_UpdateMode_names, 2, out->raw);
+    return OC_OK;
+}
+
+json_t *oc_Machine_UpdateMode_encode(const oc_Machine_UpdateMode *v)
+{
+    if (v->v >= 0 && (int)v->v < 2) return json_string(oc_Machine_UpdateMode_names[v->v]);
+    return oc_enc_string(v->raw);
+}
+
+int oc_Machine_UpdatePayload_decode(oc_arena *a, json_t *j, oc_Machine_UpdatePayload *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "version");
+    if (!v) out->has_version = OC_ABSENT;
+    else if (json_is_null(v)) out->has_version = OC_NULL;
+    else { out->has_version = OC_PRESENT; rc = oc_dec_string(a, v, &out->version); if (rc) return rc; }
+    v = json_object_get(j, "mode");
+    if (!v) out->has_mode = OC_ABSENT;
+    else if (json_is_null(v)) out->has_mode = OC_NULL;
+    else { out->has_mode = OC_PRESENT; rc = oc_Machine_UpdateMode_decode(a, v, &out->mode); if (rc) return rc; }
+    return OC_OK;
+}
+
+json_t *oc_Machine_UpdatePayload_encode(const oc_Machine_UpdatePayload *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    if (v->has_version == OC_ABSENT) json_object_del(o, "version");
+    else if (v->has_version == OC_NULL) json_object_set_new(o, "version", json_null());
+    else { e = oc_enc_string(v->version); if (e) json_object_set_new(o, "version", e); }
+    if (v->has_mode == OC_ABSENT) json_object_del(o, "mode");
+    else if (v->has_mode == OC_NULL) json_object_set_new(o, "mode", json_null());
+    else { e = oc_Machine_UpdateMode_encode(&(v->mode)); if (e) json_object_set_new(o, "mode", e); }
+    return o;
+}
+
+const char *const oc_Machine_UpdateState_names[4] = { "downloading", "draining", "restarting", "up-to-date" };
+int oc_Machine_UpdateState_decode(oc_arena *a, json_t *j, oc_Machine_UpdateState *out)
+{
+    int rc = oc_dec_string(a, j, &out->raw);
+    if (rc) return rc;
+    out->v = (oc_Machine_UpdateState_e)oc_enum_lookup(oc_Machine_UpdateState_names, 4, out->raw);
+    return OC_OK;
+}
+
+json_t *oc_Machine_UpdateState_encode(const oc_Machine_UpdateState *v)
+{
+    if (v->v >= 0 && (int)v->v < 4) return json_string(oc_Machine_UpdateState_names[v->v]);
+    return oc_enc_string(v->raw);
+}
+
+int oc_Machine_UpdateResult_decode(oc_arena *a, json_t *j, oc_Machine_UpdateResult *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "machine");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->machine);
+    if (rc) return rc;
+    v = json_object_get(j, "version");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->version);
+    if (rc) return rc;
+    v = json_object_get(j, "state");
+    if (!v) return OC_EDECODE;
+    rc = oc_Machine_UpdateState_decode(a, v, &out->state);
+    if (rc) return rc;
+    v = json_object_get(j, "runningProcesses");
+    if (!v) out->has_runningProcesses = OC_ABSENT;
+    else if (json_is_null(v)) out->has_runningProcesses = OC_NULL;
+    else { out->has_runningProcesses = OC_PRESENT; rc = oc_dec_int(v, &out->runningProcesses); if (rc) return rc; }
+    v = json_object_get(j, "activeForwards");
+    if (!v) out->has_activeForwards = OC_ABSENT;
+    else if (json_is_null(v)) out->has_activeForwards = OC_NULL;
+    else { out->has_activeForwards = OC_PRESENT; rc = oc_dec_int(v, &out->activeForwards); if (rc) return rc; }
+    return OC_OK;
+}
+
+json_t *oc_Machine_UpdateResult_encode(const oc_Machine_UpdateResult *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_enc_string(v->machine);
+    if (e) json_object_set_new(o, "machine", e);
+    e = oc_enc_string(v->version);
+    if (e) json_object_set_new(o, "version", e);
+    e = oc_Machine_UpdateState_encode(&(v->state));
+    if (e) json_object_set_new(o, "state", e);
+    if (v->has_runningProcesses == OC_ABSENT) json_object_del(o, "runningProcesses");
+    else if (v->has_runningProcesses == OC_NULL) json_object_set_new(o, "runningProcesses", json_null());
+    else { e = json_integer((json_int_t)(v->runningProcesses)); if (e) json_object_set_new(o, "runningProcesses", e); }
+    if (v->has_activeForwards == OC_ABSENT) json_object_del(o, "activeForwards");
+    else if (v->has_activeForwards == OC_NULL) json_object_set_new(o, "activeForwards", json_null());
+    else { e = json_integer((json_int_t)(v->activeForwards)); if (e) json_object_set_new(o, "activeForwards", e); }
     return o;
 }
 
@@ -36425,6 +37157,78 @@ json_t *oc_experimental_persistentPty_connectToken_out_encode(const oc_experimen
     return o;
 }
 
+int oc_experimental_blob_create_out_decode(oc_arena *a, json_t *j, oc_experimental_blob_create_out *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "data");
+    if (!v) return OC_EDECODE;
+    rc = oc_Blob_Info_decode(a, v, &out->data);
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_experimental_blob_create_out_encode(const oc_experimental_blob_create_out *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_Blob_Info_encode(&(v->data));
+    if (e) json_object_set_new(o, "data", e);
+    return o;
+}
+
+int oc_experimental_blob_get_out_decode(oc_arena *a, json_t *j, oc_experimental_blob_get_out *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "data");
+    if (!v) return OC_EDECODE;
+    rc = oc_Blob_Info_decode(a, v, &out->data);
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_experimental_blob_get_out_encode(const oc_experimental_blob_get_out *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_Blob_Info_encode(&(v->data));
+    if (e) json_object_set_new(o, "data", e);
+    return o;
+}
+
+int oc_experimental_blob_update_out_decode(oc_arena *a, json_t *j, oc_experimental_blob_update_out *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "data");
+    if (!v) return OC_EDECODE;
+    rc = oc_Blob_Info_decode(a, v, &out->data);
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_experimental_blob_update_out_encode(const oc_experimental_blob_update_out *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_Blob_Info_encode(&(v->data));
+    if (e) json_object_set_new(o, "data", e);
+    return o;
+}
+
 int oc_experimental_automation_create_out_decode(oc_arena *a, json_t *j, oc_experimental_automation_create_out *out)
 {
     int rc = OC_OK;
@@ -36763,6 +37567,30 @@ json_t *oc_experimental_machine_add_out_encode(const oc_experimental_machine_add
     json_t *e;
     if (!o) return NULL;
     e = oc_Machine_Invite_encode(&(v->data));
+    if (e) json_object_set_new(o, "data", e);
+    return o;
+}
+
+int oc_experimental_machine_update_out_decode(oc_arena *a, json_t *j, oc_experimental_machine_update_out *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "data");
+    if (!v) return OC_EDECODE;
+    rc = oc_Machine_UpdateResult_decode(a, v, &out->data);
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_experimental_machine_update_out_encode(const oc_experimental_machine_update_out *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_Machine_UpdateResult_encode(&(v->data));
     if (e) json_object_set_new(o, "data", e);
     return o;
 }

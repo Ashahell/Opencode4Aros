@@ -7,7 +7,7 @@
 #include <string.h>
 
 enum { RQ_CREATE, RQ_PROMPT, RQ_ABORT, RQ_PERMIT, RQ_LIST, RQ_AGENT, RQ_MODEL, RQ_COMMAND, RQ_FORM, RQ_FIND, RQ_DIFF, RQ_REVERT, RQ_DIR, RQ_READ, RQ_INFO, RQ_MCP, RQ_DEFMODEL,
-       RQ_KEY, RQ_PLUGCHECK, RQ_PLUGUPD, RQ_WORKTREE, RQ_PROJECTS };
+       RQ_KEY, RQ_PLUGCHECK, RQ_PLUGUPD, RQ_WORKTREE, RQ_PROJECTS, RQ_SERVER };
 
 typedef struct pending {
     oc_app *a;
@@ -56,6 +56,7 @@ struct oc_app {
     json_t *attached;         /* name -> {uri, name}: dropped files for the next prompt */
     char wt_made[512];        /* the last worktree made */
     json_t *projects;         /* directory -> project id, from GET /api/location when the store has none */
+    char server_version[32];  /* ServerInfo.version from GET /api/info, "" until known */
 };
 
 static void note(oc_app *a, const char *fmt, const char *arg)
@@ -229,6 +230,8 @@ unsigned oc_app_pump(oc_app *a)
         }
         oc_app_relist(a);
         a->def_next = 0;
+        a->server_version[0] = 0;
+        enqueue(a, RQ_SERVER, "GET", "/api/info", NULL, NULL, NULL);
         if (!a->alert_from) a->alert_from = oc_now_ms() + 5000;   /* the first sync is not news */
     } else if (ns.stream != OC_CONN_CONNECTED) a->was_connected = 0;
     /* a fresh server answers null until its model list has loaded: ask again every 3 s */
@@ -350,10 +353,10 @@ static void done(void *ctx, const oc_net_reply *r)
     char why[200];
     static const char *const what[] = { "new session", "prompt", "abort", "permission", "session list",
                                         "agent", "model", "command", "form", "file search", "diff", "revert", "folder", "file", "status", "MCP", "default model",
-                                        "key", "plugin check", "plugin update", "worktree", "projects" };
+                                        "key", "plugin check", "plugin update", "worktree", "projects", "server info" };
     if (p->kind == RQ_DEFMODEL && !ok) a->def_pending = 0;
-    if (p->kind == RQ_DEFMODEL && !ok) {
-        /* quietly: the picker keeps saying "default model" */
+    if ((p->kind == RQ_DEFMODEL || p->kind == RQ_SERVER) && !ok) {
+        /* quietly: the picker keeps saying "default model"; an unknown server version is not checked */
     } else if (p->kind == RQ_INFO) {
         /* each part stands alone: one that fails shows its error in place, without a notice */
         if (p->gen == a->info_gen) {
@@ -402,6 +405,12 @@ static void done(void *ctx, const oc_net_reply *r)
             snprintf(a->def_model_name, sizeof a->def_model_name, "%s", name ? name : mid);
             a->extra |= OC_APP_CATALOG;
         }
+        json_decref(j);
+    } else if (p->kind == RQ_SERVER) {
+        json_t *j = json_loadb(r->body, r->len, 0, NULL);
+        json_t *d = json_object_get(j, "data");
+        const char *v = json_string_value(json_object_get(d ? d : j, "version"));
+        if (v && *v) { snprintf(a->server_version, sizeof a->server_version, "%s", v); a->extra |= OC_APP_STATUS; }
         json_decref(j);
     } else if (p->kind == RQ_MCP) {
         info_get(a, "mcp", "/api/mcp");
@@ -835,6 +844,8 @@ int oc_app_info_refresh(oc_app *a)
 }
 
 const json_t *oc_app_info(oc_app *a) { return a->info; }
+
+const char *oc_app_server_version(oc_app *a) { return a->server_version; }
 
 const char *oc_app_default_model(oc_app *a, const char **name)
 {

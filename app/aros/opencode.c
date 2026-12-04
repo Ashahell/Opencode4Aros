@@ -1336,6 +1336,7 @@ static void status_act(ULONG id)
 
 static void refresh_tabs(void);
 static void show_alerts(void);
+static void host_check(void);
 
 static void pump(void)
 {
@@ -1358,6 +1359,7 @@ static void pump(void)
     if (w & OC_APP_NOTICE) { set_text_utf8(G.notice, oc_app_notice(G.oc)); G.notices++; }
     if (w & (OC_APP_TABS | OC_APP_SELECTED | OC_APP_ROWS)) refresh_tabs();
     if (w & OC_APP_ALERT) show_alerts();
+    if (w & OC_APP_STATUS) host_check();
 }
 
 /* ---------------------------------------------------------------- windows */
@@ -2216,7 +2218,25 @@ static struct {
     char err[512];
     ULONG last;
     char result[160];
+    int quiet;                  /* SECS runs: no host requester */
+    int held;                   /* a found update waits for the server's version (upd_poll) */
+    char host_seen[32];         /* the server version last checked against OC_HOST_MIN/MAX */
+    char host_result[80];
 } U;
+
+static LONG upd_ask(const char *gadgets, const char *fmt, ...);
+
+/* the server's version against this build's range (oc_version.h), once per version seen */
+static void host_check(void)
+{
+    const char *v = oc_app_server_version(G.oc);
+    if (!*v || !strcmp(v, U.host_seen)) return;
+    snprintf(U.host_seen, sizeof U.host_seen, "%s", v);
+    int r = oc_update_host_check(OC_HOST_MIN, OC_HOST_MAX, v);
+    snprintf(U.host_result, sizeof U.host_result, "server %s %s", v, r < 0 ? "too old" : r > 0 ? "too new" : "in range");
+    if (r && !U.quiet && !U.autotest)
+        upd_ask(T(MSG_UPDATE_OK), T(r < 0 ? MSG_HOST_OLD : MSG_HOST_NEW), v, r < 0 ? OC_HOST_MIN : OC_HOST_MAX);
+}
 
 static void upd_run(oc_task *self, void *arg)
 {
@@ -2237,7 +2257,7 @@ static void upd_run(oc_task *self, void *arg)
 
 static void upd_start(int stage)
 {
-    if (U.task) return;
+    if (U.task || U.held) return;
     U.stage = stage;
     U.done = 0;
     U.err[0] = 0;
@@ -2270,20 +2290,37 @@ static int upd_install(void)
     return 0;
 }
 
+/* a newer version was found: ask (or refuse when the server is too old for it) */
+static void upd_offer(void)
+{
+    char notes[1500];
+    snprintf(notes, sizeof notes, "%s", U.u.notes ? U.u.notes : "");
+    const char *sv = G.oc ? oc_app_server_version(G.oc) : "";
+    snprintf(U.result, sizeof U.result, "found %s", U.u.version);
+    if (oc_update_host_check(U.u.host_min, "", sv) < 0) {
+        snprintf(U.result, sizeof U.result, "found %s, needs server %s", U.u.version, U.u.host_min);
+        upd_ask(T(MSG_UPDATE_OK), T(MSG_UPDATE_HOST), U.u.version, U.u.host_min, sv);
+        oc_update_clear(&U.u);
+    } else if (upd_ask(T(MSG_UPDATE_GET), T(MSG_UPDATE_AVAILABLE), U.u.version, OC_APP_VERSION, notes) == 1) upd_start(2);
+    else oc_update_clear(&U.u);
+}
+
 /* after a G.sigbit wake: 1 when the program should end (the user chose to restart) */
 static int upd_poll(void)
 {
+    if (U.held) {
+        /* the offer waits (up to 30 s) for the server's version, to check the update's host_min */
+        if (!G.oc || *oc_app_server_version(G.oc) || now_s() - U.last >= 30) { U.held = 0; upd_offer(); }
+        return 0;
+    }
     if (!U.task || !U.done) return 0;
     oc_task_join(U.task);
     U.task = NULL;
     U.last = now_s();
     if (U.stage == 1) {
         if (U.rc == 1) {
-            char notes[1500];
-            snprintf(notes, sizeof notes, "%s", U.u.notes ? U.u.notes : "");
-            snprintf(U.result, sizeof U.result, "found %s", U.u.version);
-            if (upd_ask(T(MSG_UPDATE_GET), T(MSG_UPDATE_AVAILABLE), U.u.version, OC_APP_VERSION, notes) == 1) upd_start(2);
-            else oc_update_clear(&U.u);
+            if (*U.u.host_min && G.oc && !*oc_app_server_version(G.oc)) U.held = 1;
+            else upd_offer();
         } else {
             if (U.rc == 0) snprintf(U.result, sizeof U.result, "up to date");
             else snprintf(U.result, sizeof U.result, "check failed: %.120s", U.err);
@@ -2379,6 +2416,7 @@ int main(void)
     U.main = FindTask(NULL);
     oc_update_cfg_load(&U.cfg);
     U.autotest = args[22] != 0;
+    U.quiet = secs != 0;
     if ((U.cfg.check && !secs) || U.autotest) upd_start(1);
 
     int connected = 0, folder_done = 0;
@@ -2669,6 +2707,7 @@ int main(void)
         if (args[17]) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", alerts %d shown %d (%s, %s)", G.alerts, G.notified,
                                ApplicationBase ? "application.library" : "no application.library", *G.last_alert ? G.last_alert : "none");
         if (U.autotest) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", update %s", *U.result ? U.result : "no answer");
+        snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", %s", *U.host_result ? U.host_result : "server version unknown");
         if (args[15]) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", lang %s: %s", catalog ? (const char *)args[15] : "built-in",
                                T(MSG_NEW_SESSION_BTN));
         if (args[8]) {

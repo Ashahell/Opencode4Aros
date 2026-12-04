@@ -7,4 +7,12 @@
 #ifndef OC_APP_DATE
 #define OC_APP_DATE "03.12.2026"
 #endif
+/* The OpenCode servers this release works with: OC_HOST_MIN and newer, older than OC_HOST_MAX
+ * (oc_update_host_check). Signed into the feed as host_min and host_max by ci/release.sh. */
+#ifndef OC_HOST_MIN
+#define OC_HOST_MIN "2.4.0"
+#endif
+#ifndef OC_HOST_MAX
+#define OC_HOST_MAX "2.5.0"
+#endif
 #endif

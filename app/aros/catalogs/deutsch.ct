@@ -413,3 +413,12 @@ Es wurde kein Update installiert:\n%s
 MSG_UPDATE_OK
 _OK
 ;
+MSG_HOST_OLD
+Der OpenCode-Server läuft mit Version %s.\nDieses Programm braucht %s oder neuer.\n\nAktualisieren Sie OpenCode auf dem Host.
+;
+MSG_HOST_NEW
+Der OpenCode-Server läuft mit Version %s.\nDieses Programm wurde für Versionen vor %s gemacht,\neinige Teile funktionieren daher vielleicht nicht.\n\nSuchen Sie mit "Nach Updates suchen..." im Menü Projekt nach einem Update.
+;
+MSG_UPDATE_HOST
+OpenCode %s ist verfügbar, braucht aber\nOpenCode %s oder neuer auf dem Host; dort läuft %s.\n\nAktualisieren Sie zuerst OpenCode auf dem Host.
+;

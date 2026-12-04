@@ -413,3 +413,12 @@ Er is geen update geïnstalleerd:\n%s
 MSG_UPDATE_OK
 _OK
 ;
+MSG_HOST_OLD
+De OpenCode-server draait versie %s.\nDit programma heeft %s of nieuwer nodig.\n\nWerk OpenCode op de host bij.
+;
+MSG_HOST_NEW
+De OpenCode-server draait versie %s.\nDit programma is gemaakt voor versies vóór %s,\ndus sommige onderdelen werken misschien niet.\n\nZoek een update met "Zoeken naar updates..." in het menu Project.
+;
+MSG_UPDATE_HOST
+OpenCode %s is beschikbaar, maar heeft\nOpenCode %s of nieuwer op de host nodig; daar draait %s.\n\nWerk eerst OpenCode op de host bij.
+;

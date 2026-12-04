@@ -1,0 +1,54 @@
+Short:        Zune client for the OpenCode AI coding agent
+Author:       OpenCode for AROS contributors
+Uploader:     @UPLOADER@
+Type:         dev/misc
+Version:      @VERSION@
+Architecture: x86_64-aros
+Distribution: Aminet
+Requires:     @AROS@, AROSTCP, an OpenCode @HOSTMIN@ (or newer, before @HOSTMAX@) server
+
+OpenCode for AROS
+=================
+
+A native AROS client for OpenCode (https://opencode.ai), the open source AI
+coding agent. The agent runs as "opencode serve" on another computer; this
+program talks to it over the network. Built for OpenCode @UPSTREAM@.
+
+What is in the drawer
+---------------------
+
+  OpenCode     the desktop client (Zune): sessions, prompts, permissions,
+               questions, changes, files, MCP servers, providers, worktrees,
+               ARexx port OPENCODE.1
+  ocworker     makes this AROS machine a "machine" of the OpenCode server, so
+               the agent can read and write files and run commands here
+  OCUpdate     checks, fetches, installs and rolls back updates
+  cacert.pem   CA certificates for HTTPS
+  Catalogs/    Deutsch and Nederlands
+
+This build is for @AROS@.
+
+Install
+-------
+
+Copy the OpenCode drawer anywhere, for example to Work:. Start OpenCode and
+enter the server's address (http://host:4096) and its password.
+
+On the server computer:
+
+  opencode serve --hostname 0.0.0.0 --port 4096
+
+Updates
+-------
+
+OpenCode looks for a new version at start and once a day ("Check for
+updates..." in the Project menu does it at once). Updates are signed with
+Ed25519 and checked before anything is installed; the files they replace go
+to the drawer "Previous", and "OCUpdate ROLLBACK" puts them back. Settings
+live in ENVARC:OpenCode/update (channel=stable|beta|dev, check=0 to stop the
+checks).
+
+Source and licence
+------------------
+
+https://github.com/Ashahell/Opencode4Aros (MIT licence).

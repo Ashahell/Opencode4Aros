@@ -139,8 +139,11 @@
 #define MSG_UPDATE_NONE 135
 #define MSG_UPDATE_FAILED 136
 #define MSG_UPDATE_OK 137
+#define MSG_HOST_OLD 138
+#define MSG_HOST_NEW 139
+#define MSG_UPDATE_HOST 140
 
-#define OC_STRINGS_COUNT 137
+#define OC_STRINGS_COUNT 140
 
 /* the built-in (English) text of each id, in id order */
 static const struct { long id; const char *text; } oc_strings[] = {
@@ -281,6 +284,9 @@ static const struct { long id; const char *text; } oc_strings[] = {
     { MSG_UPDATE_NONE, "OpenCode %s is up to date (%s channel)." },
     { MSG_UPDATE_FAILED, "No update was installed:\n%s" },
     { MSG_UPDATE_OK, "_OK" },
+    { MSG_HOST_OLD, "The OpenCode server runs version %s.\nThis program needs %s or newer.\n\nUpdate OpenCode on the host." },
+    { MSG_HOST_NEW, "The OpenCode server runs version %s.\nThis program was made for versions before %s,\nso some parts may not work.\n\nLook for an update with \"Check for updates...\" in the Project menu." },
+    { MSG_UPDATE_HOST, "OpenCode %s is available, but it needs\nOpenCode %s or newer on the host, which runs %s.\n\nUpdate OpenCode on the host first." },
 };
 
 #endif

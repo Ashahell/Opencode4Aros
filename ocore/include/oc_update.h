@@ -49,6 +49,10 @@ size_t oc_update_message(const oc_update *u, char *buf, size_t cap);
 int  oc_update_verify(const oc_update *u, const uint8_t pub[32]);
 /* Dotted versions: <0, 0, >0 like strcmp ("0.10.0" > "0.9.1"; "1.0" == "1.0.0"). */
 int  oc_version_cmp(const char *a, const char *b);
+/* Is the OpenCode server's version inside a build's host range? host_min is the oldest server it
+ * works with, host_max the first one it does not (both may be "": no bound; a leading 'v' on
+ * server is skipped). 0 inside or unknown (server "" or NULL), -1 older than min, 1 max or newer. */
+int  oc_update_host_check(const char *min, const char *max, const char *server);
 /* SHA-512 of a file as 128 hex digits; 0, or -1. */
 int  oc_sha512_file(const char *path, char hex[129]);
 
@@ -67,8 +71,8 @@ int  oc_update_check(const char *feed_url, const char *cafile, const uint8_t pub
 /* Download u's archive into DIR, check size and SHA-512, unpack into DIR/Update, mark it ready. */
 int  oc_update_fetch(const oc_update *u, const char *cafile, const char *dir, char *err, size_t errlen);
 
-/* Unpack a stored (-lh0-) LHA archive whose files all sit under ROOT/ into DEST (ROOT/ removed),
- * writing DEST/.files. Names with "..", ':', '\\' or empty parts are refused. */
+/* Unpack an LHA archive (level 2 headers, -lh0- stored or -lh5- compressed) whose files all sit
+ * under ROOT/ into DEST (ROOT/ removed), writing DEST/.files. Names with "..", ':', '\\' or empty parts are refused. */
 int  oc_lha_unpack(const char *archive, const char *root, const char *dest, char *err, size_t errlen);
 
 /* Version of a ready update in DIR/Update into ver, 1; 0 when there is none. */

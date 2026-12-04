@@ -170,6 +170,7 @@ static void on_pair(void *ctx, const oc_net_reply *r)
     created = c ? 1 : -1;
 }
 static int has_default(void) { return *oc_app_default_model(A, NULL) != 0; }
+static int has_server_version(void) { return *oc_app_server_version(A) != 0; }
 static int agent_is_plan(void)
 {
     json_t *s = oc_store_session(oc_core_store(oc_app_core(A)), oc_app_selected(A));
@@ -251,6 +252,8 @@ int main(int argc, char **argv)
     CHECK(until(catalogs, 15000), "agents and models read");
     {
         const char *dn = NULL;
+        CHECK(until(has_server_version, 15000) && strchr("0123456789v", *oc_app_server_version(A)),
+              "server version %s", oc_app_server_version(A));
         CHECK(until(has_default, 30000) && strchr(oc_app_default_model(A, &dn), '/') && dn && *dn, "default model %s (%s)",
               oc_app_default_model(A, &dn), dn ? dn : "");
     }

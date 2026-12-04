@@ -1,13 +1,14 @@
 /* ocupdate.c - OCUpdate: check, fetch, apply and roll back OpenCode updates (oc_update.h).
  *
  *   OCUpdate STATUS | CHECK | FETCH | APPLY | ROLLBACK  [DIR=d] [FEED=url] [CHANNEL=c] [CA=file]
- *                   [WAIT] [RUN]
+ *                   [HOST=version] [WAIT] [RUN]
  *
  * DIR is the install folder (PROGDIR: on AROS, "." on the host). Settings: oc_update_cfg_load()
  * (ENVARC:OpenCode/update); the command line wins. CA defaults to DIR/cacert.pem when it exists.
  * APPLY WAIT waits (up to 60 s) for the app's ARexx port OPENCODE.1 to go away first; RUN starts
- * DIR/OpenCode afterwards. Exit codes: 0 done (CHECK: newer version found), 5 nothing to do,
- * 10 failed (20 on AROS: errors are RETURN_FAIL). */
+ * DIR/OpenCode afterwards. HOST is the OpenCode server's version: CHECK and FETCH refuse an update
+ * that needs a newer server (its host_min), and STATUS says whether this build works with it.
+ * Exit codes: 0 done (CHECK: newer version found), 5 nothing to do, 10 failed (20 on AROS: errors are RETURN_FAIL). */
 #include "oc_update.h"
 #include "oc_version.h"
 #ifdef OC_UPDATE_KEY_FILE
@@ -39,7 +40,7 @@ void oc_aros_tls_task_exit(void);    /* ocore/src/oc_aros_tls.c: closes curl's b
 #endif
 
 static oc_update_cfg cfg;
-static char dir[512] = DEFDIR, cabuf[600];
+static char dir[512] = DEFDIR, cabuf[600], host[32];
 
 static const char *cafile(void) { return oc_update_cafile(&cfg, dir, cabuf, sizeof cabuf); }
 
@@ -53,6 +54,11 @@ static int check(oc_update *u, int quiet)
     printf("OpenCode %s is available (installed: %s, %s channel, %lu bytes, %s)\n",
            u->version, OC_APP_VERSION, cfg.channel, u->size, u->date);
     if (u->notes[0]) printf("%s%s", u->notes, u->notes[strlen(u->notes) - 1] == '\n' ? "" : "\n");
+    if (oc_update_host_check(u->host_min, "", host) < 0) {
+        printf("OCUpdate: OpenCode %s needs OpenCode %s or newer on the host, which runs %s\n", u->version, u->host_min, host);
+        oc_update_clear(u);
+        return FAIL;
+    }
     return 0;
 }
 
@@ -97,6 +103,7 @@ int main(int argc, char **argv)
             *eq = 0;
             for (char *k = argv[i]; *k; k++) if (*k >= 'A' && *k <= 'Z') *k = (char)(*k - 'A' + 'a');
             if (!strcmp(argv[i], "dir")) snprintf(dir, sizeof dir, "%s", eq + 1);
+            else if (!strcmp(argv[i], "host")) snprintf(host, sizeof host, "%s", eq + 1);
             else if (oc_update_cfg_set(&cfg, argv[i], eq + 1)) { printf("OCUpdate: unknown setting %s\n", argv[i]); return FAIL; }
         }
         else if (!strcasecmp(argv[i], "WAIT")) wait = 1;
@@ -105,7 +112,7 @@ int main(int argc, char **argv)
         else { printf("OCUpdate: unknown argument %s\n", argv[i]); return FAIL; }
     }
     if (!cmd) {
-        printf("usage: OCUpdate STATUS|CHECK|FETCH|APPLY|ROLLBACK [DIR=d] [FEED=url] [CHANNEL=c] [CA=file] [WAIT] [RUN]\n");
+        printf("usage: OCUpdate STATUS|CHECK|FETCH|APPLY|ROLLBACK [DIR=d] [FEED=url] [CHANNEL=c] [CA=file] [HOST=version] [WAIT] [RUN]\n");
         return FAIL;
     }
     char err[512] = "", ver[64];
@@ -115,7 +122,12 @@ int main(int argc, char **argv)
     if (!strcasecmp(cmd, "STATUS")) {
         char url[1024];
         oc_update_feed_url(&cfg, OC_UPDATE_TARGET, url, sizeof url);
-        printf("installed %s, target %s, channel %s\nfeed %s\n", OC_APP_VERSION, OC_UPDATE_TARGET, cfg.channel, url);
+        printf("installed %s, target %s, channel %s\nfeed %s\nworks with OpenCode servers %s to before %s\n",
+               OC_APP_VERSION, OC_UPDATE_TARGET, cfg.channel, url, OC_HOST_MIN, OC_HOST_MAX);
+        if (*host) {
+            int h = oc_update_host_check(OC_HOST_MIN, OC_HOST_MAX, host);
+            printf("server %s: %s\n", host, h < 0 ? "too old for this build" : h > 0 ? "newer than this build knows" : "in range");
+        }
         if (oc_update_ready(dir, ver, sizeof ver)) printf("update %s is ready; it is applied at the next start\n", ver);
         rc = 0;
     } else if (!strcasecmp(cmd, "CHECK")) {

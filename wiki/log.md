@@ -216,3 +216,12 @@
 - Disposition: New; Update
 - Raw: raw/port/2026-12-04-phase6-updater.md
 - Updated: Upstream Tracking
+
+## [2026-12-04] ingest | Phase 6 Updater and Release Pipeline (slice 2)
+- Disposition: Update
+- Raw: raw/port/2026-12-04-phase6-slice2.md
+- Updated: Upstream Tracking
+
+## [2026-12-04] ingest | Phase 6 Updater and Release Pipeline (upstream v2.4.4)
+- Disposition: Update
+- Raw: raw/port/2026-12-04-phase6-slice2.md

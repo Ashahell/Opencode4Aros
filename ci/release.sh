@@ -29,6 +29,8 @@ case $CH in stable|beta|dev) ;; *) echo "channel must be stable, beta or dev"; e
 
 have=$(sed -n 's/^#define OC_APP_VERSION "\(.*\)"/\1/p' app/oc_version.h)
 [ "$have" = "$V" ] || { echo "app/oc_version.h says $have, not $V"; exit 1; }
+HMIN=$(sed -n 's/^#define OC_HOST_MIN "\(.*\)"/\1/p' app/oc_version.h)
+HMAX=$(sed -n 's/^#define OC_HOST_MAX "\(.*\)"/\1/p' app/oc_version.h)
 PUB=$($PY -c 'import re,sys; print("".join(re.findall(r"0x([0-9a-f]{2})", open("app/update_key.h").read())))')
 [ "$PUB" = "$($PY $R pubkey)" ] || { echo "app/update_key.h does not match the release key"; exit 1; }
 UP=$(git -C upstream describe --tags --exact-match 2>/dev/null || echo "")
@@ -55,6 +57,7 @@ for t in $TARGETS; do
   a=build/dist/OpenCode-$V-$t.lha
   [ -f "$a" ] || { echo "missing $a (build it first: ci/release.sh $V)"; exit 1; }
   $PY $R feed --channel "$CH" --target "$t" --version "$V" --upstream-version "${UP#v}" \
+    --host-min "$HMIN" --host-max "$HMAX" \
     --url "$DL/v$V/OpenCode-$V-$t.lha" --archive "$a" $NOTEARG \
     -o "build/dist/feed-$CH/$t.json"
   $PY $R verify "build/dist/feed-$CH/$t.json" --pub "$PUB" --archive "$a"

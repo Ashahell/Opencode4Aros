@@ -39,7 +39,19 @@ typedef struct oc_Automation_Trigger_1 oc_Automation_Trigger_1;
 typedef struct oc_Automation_Info_time oc_Automation_Info_time;
 typedef struct oc_Automation_Info oc_Automation_Info;
 typedef struct oc_AutomationNotFoundErrorEncoded oc_AutomationNotFoundErrorEncoded;
+typedef struct oc_Blob_Audio_time oc_Blob_Audio_time;
+typedef struct oc_Blob_Audio oc_Blob_Audio;
+typedef struct oc_Blob_File_time oc_Blob_File_time;
+typedef struct oc_Blob_File oc_Blob_File;
+typedef struct oc_Blob_Image_time oc_Blob_Image_time;
+typedef struct oc_Blob_Size oc_Blob_Size;
+typedef struct oc_Blob_Image oc_Blob_Image;
+typedef struct oc_Blob_Video_time oc_Blob_Video_time;
+typedef struct oc_Blob_Video oc_Blob_Video;
 typedef struct oc_Blob_Info oc_Blob_Info;
+typedef struct oc_Blob_ListResponse_cursor oc_Blob_ListResponse_cursor;
+typedef struct oc_Blob_ListResponse oc_Blob_ListResponse;
+typedef struct oc_Blob_UpdatePayload oc_Blob_UpdatePayload;
 typedef struct oc_BlobNotFoundErrorEncoded oc_BlobNotFoundErrorEncoded;
 typedef struct oc_Command_Info oc_Command_Info;
 typedef struct oc_CommandExecutionErrorEncoded oc_CommandExecutionErrorEncoded;
@@ -76,6 +88,8 @@ typedef struct oc_Model_Compatibility oc_Model_Compatibility;
 typedef struct oc_Config_ModelEncoded_variants_item oc_Config_ModelEncoded_variants_item;
 typedef struct oc_Config_ModelEncoded_limit oc_Config_ModelEncoded_limit;
 typedef struct oc_Config_ModelEncoded oc_Config_ModelEncoded;
+typedef struct oc_Config_Patch_agents_title oc_Config_Patch_agents_title;
+typedef struct oc_Config_Patch_agents oc_Config_Patch_agents;
 typedef struct oc_Config_Patch oc_Config_Patch;
 typedef struct oc_Config_Plugin_EntryEncoded oc_Config_Plugin_EntryEncoded;
 typedef struct oc_Config_Provider_Settings oc_Config_Provider_Settings;
@@ -236,6 +250,8 @@ typedef struct oc_Machine_Info oc_Machine_Info;
 typedef struct oc_Machine_Invite_reach_item_iroh oc_Machine_Invite_reach_item_iroh;
 typedef struct oc_Machine_Invite_reach_item oc_Machine_Invite_reach_item;
 typedef struct oc_Machine_Invite oc_Machine_Invite;
+typedef struct oc_Machine_UpdatePayload oc_Machine_UpdatePayload;
+typedef struct oc_Machine_UpdateResult oc_Machine_UpdateResult;
 typedef struct oc_MachineNotFoundErrorEncoded oc_MachineNotFoundErrorEncoded;
 typedef struct oc_Mcp_LocalConfigEncoded_timeout oc_Mcp_LocalConfigEncoded_timeout;
 typedef struct oc_Mcp_LocalConfigEncoded oc_Mcp_LocalConfigEncoded;
@@ -849,6 +865,9 @@ typedef struct oc_experimental_persistentPty_get_out oc_experimental_persistentP
 typedef struct oc_experimental_persistentPty_update_out oc_experimental_persistentPty_update_out;
 typedef struct oc_experimental_persistentPty_snapshot_out oc_experimental_persistentPty_snapshot_out;
 typedef struct oc_experimental_persistentPty_connectToken_out oc_experimental_persistentPty_connectToken_out;
+typedef struct oc_experimental_blob_create_out oc_experimental_blob_create_out;
+typedef struct oc_experimental_blob_get_out oc_experimental_blob_get_out;
+typedef struct oc_experimental_blob_update_out oc_experimental_blob_update_out;
 typedef struct oc_experimental_automation_create_out oc_experimental_automation_create_out;
 typedef struct oc_experimental_automation_list_out oc_experimental_automation_list_out;
 typedef struct oc_experimental_automation_get_out oc_experimental_automation_get_out;
@@ -862,6 +881,7 @@ typedef struct oc_experimental_artifacts_update_out oc_experimental_artifacts_up
 typedef struct oc_experimental_job_list_out oc_experimental_job_list_out;
 typedef struct oc_experimental_machine_list_out oc_experimental_machine_list_out;
 typedef struct oc_experimental_machine_add_out oc_experimental_machine_add_out;
+typedef struct oc_experimental_machine_update_out oc_experimental_machine_update_out;
 typedef struct oc_experimental_push_get_out oc_experimental_push_get_out;
 typedef struct oc_experimental_push_device_register_out oc_experimental_push_device_register_out;
 typedef struct oc_experimental_push_device_update_out oc_experimental_push_device_update_out;
@@ -934,6 +954,8 @@ typedef enum { OC_AUTOMATION_OUTCOME__UNKNOWN = OC_UNKNOWN, OC_AUTOMATION_OUTCOM
 typedef struct { oc_Automation_Outcome_e v; const char *raw; } oc_Automation_Outcome;
 extern const char *const oc_Automation_Outcome_names[6];
 typedef const char * oc_Blob_ID;
+typedef json_t * oc_Blob_Metadata;
+typedef const char * oc_Blob_ListCursor;
 typedef enum { OC_CONFIG_AGENTENCODED_MODE__UNKNOWN = OC_UNKNOWN, OC_CONFIG_AGENTENCODED_MODE_SUBAGENT, OC_CONFIG_AGENTENCODED_MODE_PRIMARY, OC_CONFIG_AGENTENCODED_MODE_ALL } oc_Config_AgentEncoded_mode_e;
 typedef struct { oc_Config_AgentEncoded_mode_e v; const char *raw; } oc_Config_AgentEncoded_mode;
 extern const char *const oc_Config_AgentEncoded_mode_names[3];
@@ -944,15 +966,15 @@ extern const char *const oc_Config_InfoEncoded_update_names[3];
 typedef enum { OC_CONFIG_INFOENCODED_SHARE__UNKNOWN = OC_UNKNOWN, OC_CONFIG_INFOENCODED_SHARE_MANUAL, OC_CONFIG_INFOENCODED_SHARE_AUTO_, OC_CONFIG_INFOENCODED_SHARE_DISABLED } oc_Config_InfoEncoded_share_e;
 typedef struct { oc_Config_InfoEncoded_share_e v; const char *raw; } oc_Config_InfoEncoded_share;
 extern const char *const oc_Config_InfoEncoded_share_names[3];
-typedef enum { OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION__UNKNOWN = OC_UNKNOWN, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_PROVIDER_USE, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_TOOL_USE, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_INTEGRATION_CONNECT, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_INTEGRATION_USE, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_MCP_USE, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_SKILL_USE, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_PLUGIN_USE, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_WEBSEARCH_USE } oc_Config_InfoEncoded_policies_item_action_e;
+typedef enum { OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION__UNKNOWN = OC_UNKNOWN, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_PROVIDER_USE, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_TOOL_USE, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_EXPERIMENTAL_TOOL_AUTO, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_EXPERIMENTAL_PERMISSION_SAVE, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_INTEGRATION_CONNECT, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_INTEGRATION_USE, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_MCP_USE, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_SKILL_USE, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_PLUGIN_USE, OC_CONFIG_INFOENCODED_POLICIES_ITEM_ACTION_WEBSEARCH_USE } oc_Config_InfoEncoded_policies_item_action_e;
 typedef struct { oc_Config_InfoEncoded_policies_item_action_e v; const char *raw; } oc_Config_InfoEncoded_policies_item_action;
-extern const char *const oc_Config_InfoEncoded_policies_item_action_names[8];
+extern const char *const oc_Config_InfoEncoded_policies_item_action_names[10];
 typedef enum { OC_CONFIG_INFOENCODED_POLICIES_ITEM_EFFECT__UNKNOWN = OC_UNKNOWN, OC_CONFIG_INFOENCODED_POLICIES_ITEM_EFFECT_ALLOW, OC_CONFIG_INFOENCODED_POLICIES_ITEM_EFFECT_DENY } oc_Config_InfoEncoded_policies_item_effect_e;
 typedef struct { oc_Config_InfoEncoded_policies_item_effect_e v; const char *raw; } oc_Config_InfoEncoded_policies_item_effect;
 extern const char *const oc_Config_InfoEncoded_policies_item_effect_names[2];
-typedef enum { OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION__UNKNOWN = OC_UNKNOWN, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_PROVIDER_USE, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_TOOL_USE, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_INTEGRATION_CONNECT, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_INTEGRATION_USE, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_MCP_USE, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_SKILL_USE, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_PLUGIN_USE, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_WEBSEARCH_USE } oc_Config_InfoEncoded_experimental_policies_item_action_e;
+typedef enum { OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION__UNKNOWN = OC_UNKNOWN, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_PROVIDER_USE, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_TOOL_USE, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_EXPERIMENTAL_TOOL_AUTO, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_EXPERIMENTAL_PERMISSION_SAVE, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_INTEGRATION_CONNECT, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_INTEGRATION_USE, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_MCP_USE, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_SKILL_USE, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_PLUGIN_USE, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_ACTION_WEBSEARCH_USE } oc_Config_InfoEncoded_experimental_policies_item_action_e;
 typedef struct { oc_Config_InfoEncoded_experimental_policies_item_action_e v; const char *raw; } oc_Config_InfoEncoded_experimental_policies_item_action;
-extern const char *const oc_Config_InfoEncoded_experimental_policies_item_action_names[8];
+extern const char *const oc_Config_InfoEncoded_experimental_policies_item_action_names[10];
 typedef enum { OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_EFFECT__UNKNOWN = OC_UNKNOWN, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_EFFECT_ALLOW, OC_CONFIG_INFOENCODED_EXPERIMENTAL_POLICIES_ITEM_EFFECT_DENY } oc_Config_InfoEncoded_experimental_policies_item_effect_e;
 typedef struct { oc_Config_InfoEncoded_experimental_policies_item_effect_e v; const char *raw; } oc_Config_InfoEncoded_experimental_policies_item_effect;
 extern const char *const oc_Config_InfoEncoded_experimental_policies_item_effect_names[2];
@@ -972,6 +994,7 @@ extern const char *const oc_Model_CacheFormat_names[2];
 typedef enum { OC_MODEL_MEDIAINPUT__UNKNOWN = OC_UNKNOWN, OC_MODEL_MEDIAINPUT_ASSETS, OC_MODEL_MEDIAINPUT_STATE, OC_MODEL_MEDIAINPUT_ROOT } oc_Model_MediaInput_e;
 typedef struct { oc_Model_MediaInput_e v; const char *raw; } oc_Model_MediaInput;
 extern const char *const oc_Model_MediaInput_names[3];
+typedef const char * oc_Config_ModelShort;
 typedef const char * oc_Credential_ID;
 typedef enum { OC_CONNECTION_CREDENTIALINFO_METHOD__UNKNOWN = OC_UNKNOWN, OC_CONNECTION_CREDENTIALINFO_METHOD_KEY, OC_CONNECTION_CREDENTIALINFO_METHOD_OAUTH, OC_CONNECTION_CREDENTIALINFO_METHOD_EXTERNAL } oc_Connection_CredentialInfo_method_e;
 typedef struct { oc_Connection_CredentialInfo_method_e v; const char *raw; } oc_Connection_CredentialInfo_method;
@@ -1039,6 +1062,13 @@ typedef const char * oc_Workspace_ID;
 typedef enum { OC_MACHINE_TRANSPORT_IROH_ROUTE_PATH__UNKNOWN = OC_UNKNOWN, OC_MACHINE_TRANSPORT_IROH_ROUTE_PATH_DIRECT, OC_MACHINE_TRANSPORT_IROH_ROUTE_PATH_RELAYED } oc_Machine_Transport_iroh_route_path_e;
 typedef struct { oc_Machine_Transport_iroh_route_path_e v; const char *raw; } oc_Machine_Transport_iroh_route_path;
 extern const char *const oc_Machine_Transport_iroh_route_path_names[2];
+typedef enum { OC_MACHINE_UPDATEMODE__UNKNOWN = OC_UNKNOWN, OC_MACHINE_UPDATEMODE_DRAIN, OC_MACHINE_UPDATEMODE_FORCE } oc_Machine_UpdateMode_e;
+typedef struct { oc_Machine_UpdateMode_e v; const char *raw; } oc_Machine_UpdateMode;
+extern const char *const oc_Machine_UpdateMode_names[2];
+typedef const char * oc_Machine_Version;
+typedef enum { OC_MACHINE_UPDATESTATE__UNKNOWN = OC_UNKNOWN, OC_MACHINE_UPDATESTATE_DOWNLOADING, OC_MACHINE_UPDATESTATE_DRAINING, OC_MACHINE_UPDATESTATE_RESTARTING, OC_MACHINE_UPDATESTATE_UP_TO_DATE } oc_Machine_UpdateState_e;
+typedef struct { oc_Machine_UpdateState_e v; const char *raw; } oc_Machine_UpdateState;
+extern const char *const oc_Machine_UpdateState_names[4];
 typedef enum { OC_MCP_PROTOCOL__UNKNOWN = OC_UNKNOWN, OC_MCP_PROTOCOL_LEGACY, OC_MCP_PROTOCOL_AUTO_, OC_MCP_PROTOCOL__2026_07_28 } oc_Mcp_Protocol_e;
 typedef struct { oc_Mcp_Protocol_e v; const char *raw; } oc_Mcp_Protocol;
 extern const char *const oc_Mcp_Protocol_names[3];
@@ -1498,11 +1528,126 @@ struct oc_AutomationNotFoundErrorEncoded {
     const char *automationID;
     const char *message;
 };
-struct oc_Blob_Info {
+struct oc_Blob_Audio_time {
     json_t *raw;
+    double created;
+    double updated;
+};
+struct oc_Blob_Audio {
+    json_t *raw;
+    const char *type;
     oc_Blob_ID id;
+    uint8_t has_sessionID;
+    oc_Session_ID sessionID;
     const char *mime;
     double bytes;
+    uint8_t has_name;
+    const char *name;
+    uint8_t has_metadata;
+    oc_Blob_Metadata metadata;
+    oc_Blob_Audio_time time;
+    uint8_t has_durationMs;
+    double durationMs;
+};
+struct oc_Blob_File_time {
+    json_t *raw;
+    double created;
+    double updated;
+};
+struct oc_Blob_File {
+    json_t *raw;
+    const char *type;
+    oc_Blob_ID id;
+    uint8_t has_sessionID;
+    oc_Session_ID sessionID;
+    const char *mime;
+    double bytes;
+    uint8_t has_name;
+    const char *name;
+    uint8_t has_metadata;
+    oc_Blob_Metadata metadata;
+    oc_Blob_File_time time;
+};
+struct oc_Blob_Image_time {
+    json_t *raw;
+    double created;
+    double updated;
+};
+struct oc_Blob_Size {
+    json_t *raw;
+    double width;
+    double height;
+};
+struct oc_Blob_Image {
+    json_t *raw;
+    const char *type;
+    oc_Blob_ID id;
+    uint8_t has_sessionID;
+    oc_Session_ID sessionID;
+    const char *mime;
+    double bytes;
+    uint8_t has_name;
+    const char *name;
+    uint8_t has_metadata;
+    oc_Blob_Metadata metadata;
+    oc_Blob_Image_time time;
+    uint8_t has_size;
+    oc_Blob_Size size;
+};
+struct oc_Blob_Video_time {
+    json_t *raw;
+    double created;
+    double updated;
+};
+struct oc_Blob_Video {
+    json_t *raw;
+    const char *type;
+    oc_Blob_ID id;
+    uint8_t has_sessionID;
+    oc_Session_ID sessionID;
+    const char *mime;
+    double bytes;
+    uint8_t has_name;
+    const char *name;
+    uint8_t has_metadata;
+    oc_Blob_Metadata metadata;
+    oc_Blob_Video_time time;
+    uint8_t has_size;
+    oc_Blob_Size size;
+    uint8_t has_durationMs;
+    double durationMs;
+};
+struct oc_Blob_Info {
+    json_t *raw;
+    int tag; /* oc_Blob_Info_TAG_* or OC_UNKNOWN */
+    const char *tag_raw;
+    union {
+        oc_Blob_Image image;
+        oc_Blob_Video video;
+        oc_Blob_Audio audio;
+        oc_Blob_File file;
+    } u;
+};
+enum { OC_BLOB_INFO_TAG_IMAGE, OC_BLOB_INFO_TAG_VIDEO, OC_BLOB_INFO_TAG_AUDIO, OC_BLOB_INFO_TAG_FILE };
+extern const char *const oc_Blob_Info_tags[4];
+struct oc_Blob_ListResponse_cursor {
+    json_t *raw;
+    uint8_t has_previous;
+    oc_Blob_ListCursor previous;
+    uint8_t has_next;
+    oc_Blob_ListCursor next;
+};
+struct oc_Blob_ListResponse {
+    json_t *raw;
+    oc_array data; /* of oc_Blob_Info */
+    oc_Blob_ListResponse_cursor cursor;
+};
+struct oc_Blob_UpdatePayload {
+    json_t *raw;
+    uint8_t has_name;
+    const char *name;
+    uint8_t has_metadata;
+    oc_Blob_Metadata metadata;
 };
 struct oc_BlobNotFoundErrorEncoded {
     json_t *raw;
@@ -1674,8 +1819,6 @@ struct oc_Config_InfoEncoded_experimental {
     int artifacts;
     uint8_t has_console_watches;
     int console_watches;
-    uint8_t has_recommended_api;
-    int recommended_api;
     uint8_t has_model_speeds;
     int model_speeds;
     uint8_t has_full_codemode;
@@ -1690,12 +1833,16 @@ struct oc_Config_InfoEncoded_experimental {
     int project_overlay;
     uint8_t has_opencode_api;
     int opencode_api;
+    uint8_t has_mcp_resilience;
+    int mcp_resilience;
     uint8_t has_mcp_skills;
     int mcp_skills;
     uint8_t has_compaction_jobs;
     int compaction_jobs;
     uint8_t has_sqlite_fts;
     int sqlite_fts;
+    uint8_t has_google_ai_plan;
+    int google_ai_plan;
     uint8_t has_browser_stream_tunnel;
     int browser_stream_tunnel;
     uint8_t has_video_generate;
@@ -1948,10 +2095,22 @@ struct oc_Config_ModelEncoded {
     uint8_t has_limit;
     oc_Config_ModelEncoded_limit limit;
 };
+struct oc_Config_Patch_agents_title {
+    json_t *raw;
+    uint8_t has_model;
+    oc_Config_ModelShort model;
+};
+struct oc_Config_Patch_agents {
+    json_t *raw;
+    uint8_t has_title;
+    oc_Config_Patch_agents_title title;
+};
 struct oc_Config_Patch {
     json_t *raw;
     uint8_t has_shell;
     const char *shell;
+    uint8_t has_agents;
+    oc_Config_Patch_agents agents;
 };
 struct oc_Config_Plugin_EntryEncoded {
     json_t *raw;
@@ -3249,6 +3408,8 @@ struct oc_Machine_Status_online {
     const char *type;
     const char *os;
     const char *arch;
+    uint8_t has_version;
+    const char *version;
     uint8_t has_connection;
     oc_Machine_Transport connection;
 };
@@ -3317,6 +3478,23 @@ struct oc_Machine_Invite {
     const char *join;
     int64_t expires;
     oc_array reach; /* of oc_Machine_Invite_reach_item */
+};
+struct oc_Machine_UpdatePayload {
+    json_t *raw;
+    uint8_t has_version;
+    const char *version;
+    uint8_t has_mode;
+    oc_Machine_UpdateMode mode;
+};
+struct oc_Machine_UpdateResult {
+    json_t *raw;
+    const char *machine;
+    oc_Machine_Version version;
+    oc_Machine_UpdateState state;
+    uint8_t has_runningProcesses;
+    int64_t runningProcesses;
+    uint8_t has_activeForwards;
+    int64_t activeForwards;
 };
 struct oc_MachineNotFoundErrorEncoded {
     json_t *raw;
@@ -8257,6 +8435,18 @@ struct oc_experimental_persistentPty_connectToken_out {
     json_t *raw;
     oc_PtyTicket_ConnectToken data;
 };
+struct oc_experimental_blob_create_out {
+    json_t *raw;
+    oc_Blob_Info data;
+};
+struct oc_experimental_blob_get_out {
+    json_t *raw;
+    oc_Blob_Info data;
+};
+struct oc_experimental_blob_update_out {
+    json_t *raw;
+    oc_Blob_Info data;
+};
 struct oc_experimental_automation_create_out {
     json_t *raw;
     oc_Automation_Info data;
@@ -8313,6 +8503,10 @@ struct oc_experimental_machine_list_out {
 struct oc_experimental_machine_add_out {
     json_t *raw;
     oc_Machine_Invite data;
+};
+struct oc_experimental_machine_update_out {
+    json_t *raw;
+    oc_Machine_UpdateResult data;
 };
 struct oc_experimental_push_get_out {
     json_t *raw;
@@ -8583,8 +8777,32 @@ int oc_Automation_Info_decode(oc_arena *a, json_t *j, oc_Automation_Info *out);
 json_t *oc_Automation_Info_encode(const oc_Automation_Info *v);
 int oc_AutomationNotFoundErrorEncoded_decode(oc_arena *a, json_t *j, oc_AutomationNotFoundErrorEncoded *out);
 json_t *oc_AutomationNotFoundErrorEncoded_encode(const oc_AutomationNotFoundErrorEncoded *v);
+int oc_Blob_Audio_time_decode(oc_arena *a, json_t *j, oc_Blob_Audio_time *out);
+json_t *oc_Blob_Audio_time_encode(const oc_Blob_Audio_time *v);
+int oc_Blob_Audio_decode(oc_arena *a, json_t *j, oc_Blob_Audio *out);
+json_t *oc_Blob_Audio_encode(const oc_Blob_Audio *v);
+int oc_Blob_File_time_decode(oc_arena *a, json_t *j, oc_Blob_File_time *out);
+json_t *oc_Blob_File_time_encode(const oc_Blob_File_time *v);
+int oc_Blob_File_decode(oc_arena *a, json_t *j, oc_Blob_File *out);
+json_t *oc_Blob_File_encode(const oc_Blob_File *v);
+int oc_Blob_Image_time_decode(oc_arena *a, json_t *j, oc_Blob_Image_time *out);
+json_t *oc_Blob_Image_time_encode(const oc_Blob_Image_time *v);
+int oc_Blob_Size_decode(oc_arena *a, json_t *j, oc_Blob_Size *out);
+json_t *oc_Blob_Size_encode(const oc_Blob_Size *v);
+int oc_Blob_Image_decode(oc_arena *a, json_t *j, oc_Blob_Image *out);
+json_t *oc_Blob_Image_encode(const oc_Blob_Image *v);
+int oc_Blob_Video_time_decode(oc_arena *a, json_t *j, oc_Blob_Video_time *out);
+json_t *oc_Blob_Video_time_encode(const oc_Blob_Video_time *v);
+int oc_Blob_Video_decode(oc_arena *a, json_t *j, oc_Blob_Video *out);
+json_t *oc_Blob_Video_encode(const oc_Blob_Video *v);
 int oc_Blob_Info_decode(oc_arena *a, json_t *j, oc_Blob_Info *out);
 json_t *oc_Blob_Info_encode(const oc_Blob_Info *v);
+int oc_Blob_ListResponse_cursor_decode(oc_arena *a, json_t *j, oc_Blob_ListResponse_cursor *out);
+json_t *oc_Blob_ListResponse_cursor_encode(const oc_Blob_ListResponse_cursor *v);
+int oc_Blob_ListResponse_decode(oc_arena *a, json_t *j, oc_Blob_ListResponse *out);
+json_t *oc_Blob_ListResponse_encode(const oc_Blob_ListResponse *v);
+int oc_Blob_UpdatePayload_decode(oc_arena *a, json_t *j, oc_Blob_UpdatePayload *out);
+json_t *oc_Blob_UpdatePayload_encode(const oc_Blob_UpdatePayload *v);
 int oc_BlobNotFoundErrorEncoded_decode(oc_arena *a, json_t *j, oc_BlobNotFoundErrorEncoded *out);
 json_t *oc_BlobNotFoundErrorEncoded_encode(const oc_BlobNotFoundErrorEncoded *v);
 int oc_Command_Info_decode(oc_arena *a, json_t *j, oc_Command_Info *out);
@@ -8679,6 +8897,10 @@ int oc_Config_ModelEncoded_limit_decode(oc_arena *a, json_t *j, oc_Config_ModelE
 json_t *oc_Config_ModelEncoded_limit_encode(const oc_Config_ModelEncoded_limit *v);
 int oc_Config_ModelEncoded_decode(oc_arena *a, json_t *j, oc_Config_ModelEncoded *out);
 json_t *oc_Config_ModelEncoded_encode(const oc_Config_ModelEncoded *v);
+int oc_Config_Patch_agents_title_decode(oc_arena *a, json_t *j, oc_Config_Patch_agents_title *out);
+json_t *oc_Config_Patch_agents_title_encode(const oc_Config_Patch_agents_title *v);
+int oc_Config_Patch_agents_decode(oc_arena *a, json_t *j, oc_Config_Patch_agents *out);
+json_t *oc_Config_Patch_agents_encode(const oc_Config_Patch_agents *v);
 int oc_Config_Patch_decode(oc_arena *a, json_t *j, oc_Config_Patch *out);
 json_t *oc_Config_Patch_encode(const oc_Config_Patch *v);
 int oc_Config_Plugin_EntryEncoded_decode(oc_arena *a, json_t *j, oc_Config_Plugin_EntryEncoded *out);
@@ -9029,6 +9251,14 @@ int oc_Machine_Invite_reach_item_decode(oc_arena *a, json_t *j, oc_Machine_Invit
 json_t *oc_Machine_Invite_reach_item_encode(const oc_Machine_Invite_reach_item *v);
 int oc_Machine_Invite_decode(oc_arena *a, json_t *j, oc_Machine_Invite *out);
 json_t *oc_Machine_Invite_encode(const oc_Machine_Invite *v);
+int oc_Machine_UpdateMode_decode(oc_arena *a, json_t *j, oc_Machine_UpdateMode *out);
+json_t *oc_Machine_UpdateMode_encode(const oc_Machine_UpdateMode *v);
+int oc_Machine_UpdatePayload_decode(oc_arena *a, json_t *j, oc_Machine_UpdatePayload *out);
+json_t *oc_Machine_UpdatePayload_encode(const oc_Machine_UpdatePayload *v);
+int oc_Machine_UpdateState_decode(oc_arena *a, json_t *j, oc_Machine_UpdateState *out);
+json_t *oc_Machine_UpdateState_encode(const oc_Machine_UpdateState *v);
+int oc_Machine_UpdateResult_decode(oc_arena *a, json_t *j, oc_Machine_UpdateResult *out);
+json_t *oc_Machine_UpdateResult_encode(const oc_Machine_UpdateResult *v);
 int oc_MachineNotFoundErrorEncoded_decode(oc_arena *a, json_t *j, oc_MachineNotFoundErrorEncoded *out);
 json_t *oc_MachineNotFoundErrorEncoded_encode(const oc_MachineNotFoundErrorEncoded *v);
 int oc_Mcp_LocalConfigEncoded_timeout_decode(oc_arena *a, json_t *j, oc_Mcp_LocalConfigEncoded_timeout *out);
@@ -10331,6 +10561,12 @@ int oc_experimental_persistentPty_snapshot_out_decode(oc_arena *a, json_t *j, oc
 json_t *oc_experimental_persistentPty_snapshot_out_encode(const oc_experimental_persistentPty_snapshot_out *v);
 int oc_experimental_persistentPty_connectToken_out_decode(oc_arena *a, json_t *j, oc_experimental_persistentPty_connectToken_out *out);
 json_t *oc_experimental_persistentPty_connectToken_out_encode(const oc_experimental_persistentPty_connectToken_out *v);
+int oc_experimental_blob_create_out_decode(oc_arena *a, json_t *j, oc_experimental_blob_create_out *out);
+json_t *oc_experimental_blob_create_out_encode(const oc_experimental_blob_create_out *v);
+int oc_experimental_blob_get_out_decode(oc_arena *a, json_t *j, oc_experimental_blob_get_out *out);
+json_t *oc_experimental_blob_get_out_encode(const oc_experimental_blob_get_out *v);
+int oc_experimental_blob_update_out_decode(oc_arena *a, json_t *j, oc_experimental_blob_update_out *out);
+json_t *oc_experimental_blob_update_out_encode(const oc_experimental_blob_update_out *v);
 int oc_experimental_automation_create_out_decode(oc_arena *a, json_t *j, oc_experimental_automation_create_out *out);
 json_t *oc_experimental_automation_create_out_encode(const oc_experimental_automation_create_out *v);
 int oc_experimental_automation_list_out_decode(oc_arena *a, json_t *j, oc_experimental_automation_list_out *out);
@@ -10357,6 +10593,8 @@ int oc_experimental_machine_list_out_decode(oc_arena *a, json_t *j, oc_experimen
 json_t *oc_experimental_machine_list_out_encode(const oc_experimental_machine_list_out *v);
 int oc_experimental_machine_add_out_decode(oc_arena *a, json_t *j, oc_experimental_machine_add_out *out);
 json_t *oc_experimental_machine_add_out_encode(const oc_experimental_machine_add_out *v);
+int oc_experimental_machine_update_out_decode(oc_arena *a, json_t *j, oc_experimental_machine_update_out *out);
+json_t *oc_experimental_machine_update_out_encode(const oc_experimental_machine_update_out *v);
 int oc_experimental_push_get_out_decode(oc_arena *a, json_t *j, oc_experimental_push_get_out *out);
 json_t *oc_experimental_push_get_out_encode(const oc_experimental_push_get_out *v);
 int oc_experimental_push_device_register_out_decode(oc_arena *a, json_t *j, oc_experimental_push_device_register_out *out);

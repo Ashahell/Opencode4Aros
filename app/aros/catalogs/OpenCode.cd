@@ -412,3 +412,12 @@ No update was installed:\n%s
 MSG_UPDATE_OK (137//)
 _OK
 ;
+MSG_HOST_OLD (138//)
+The OpenCode server runs version %s.\nThis program needs %s or newer.\n\nUpdate OpenCode on the host.
+;
+MSG_HOST_NEW (139//)
+The OpenCode server runs version %s.\nThis program was made for versions before %s,\nso some parts may not work.\n\nLook for an update with "Check for updates..." in the Project menu.
+;
+MSG_UPDATE_HOST (140//)
+OpenCode %s is available, but it needs\nOpenCode %s or newer on the host, which runs %s.\n\nUpdate OpenCode on the host first.
+;

@@ -132,6 +132,10 @@ const char   *oc_app_worktree_made(oc_app *a);
  * directory holds the work directory), "" when unknown. */
 const char   *oc_app_work_project(oc_app *a);
 
+/* The server's OpenCode version (ServerInfo.version from GET /api/info), read on every connect;
+ * "" until it answers. OC_APP_STATUS when it arrives. */
+const char   *oc_app_server_version(oc_app *a);
+
 /* The server's default model ("providerID/modelID", "" until known) and its display name;
  * fetched on every connect, OC_APP_CATALOG when it arrives. */
 const char   *oc_app_default_model(oc_app *a, const char **name);
