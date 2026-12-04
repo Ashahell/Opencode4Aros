@@ -39,6 +39,7 @@ TARGETDIR        := $(AROS_CONTRIB)/Networking/Apps/OpenCode
 #MM- contrib-networking-apps-opencode-deps : \
 #MM     includes \
 #MM     linklibs \
+#MM     workbench-libs-application-includes \
 #MM     contrib-curl \
 #MM     development-jansson \
 #MM     contrib-networking-apps-opencode-fetch

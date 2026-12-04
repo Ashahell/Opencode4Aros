@@ -1,8 +1,8 @@
 # Packaging a Program for AROS Contrib
 
-> Sources: project work log, 2026-12-04
-> Raw: [Phase 6: an AROS contrib recipe for OpenCode](../../raw/port/2026-12-04-phase6-contrib-recipe.md)
-> Updated: 2026-12-04
+> Sources: project work log, 2026-12-04; 2026-12-05
+> Raw: [Phase 6: an AROS contrib recipe for OpenCode](../../raw/port/2026-12-04-phase6-contrib-recipe.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md)
+> Updated: 2026-12-05
 
 ## Overview
 
@@ -32,7 +32,20 @@ AROS contrib (aros-development-team/contrib) builds third-party programs with th
 | Install | `$(AROS_CONTRIB)/Networking/Apps/OpenCode`, with LICENSE and a readme |
 
 - Checked without an AROS tree: the recipe's file lists and flags link all three programs with the project SDK and pass the gates; AROS's FlexCat, built for the host, compiles the catalogs.
-- Still to do: a build inside an AROS tree with mmake, release 0.8.2 (the recipe's version) with its source archive, and the pull request to contrib (each needs the owner's OK).
+- Built in an AROS tree (AROS f4ce436d with contrib cda71d6f, pc-x86_64, gcc 10.5.0): OpenCode, ocworker, OCUpdate and both catalogs, with no gcc warnings; `$VER: OpenCode 0.8.2 (04.12.2026)`.
+- The programs link libpthread through contrib's curl. The project's own builds forbid it because older systems' stdc.library lacks `__stdc_set_taskexit`; a contrib build ships with the stdc.library of the same AROS build.
+- Still to do: running a contrib build on AROS built from the same tree, release 0.8.2 (the recipe's version) with its source archive, and the pull request to contrib (each needs the owner's OK).
+
+## Building one contrib package without the whole of AROS
+
+`make <metatarget>` builds only what the metatargets name. A nightly builds the core first; one package alone needs the pieces the core would have made:
+
+| Missing | Target |
+|---|---|
+| a module's link library (`-lstdc`, `-lmuimaster`, ...) | `linklibs-<module>` (zlib: `linklibs-z1`; there is no `linklibs-bsdsocket`) |
+| `-latomic` (gcc) | `linklibs-libatomic` |
+| application.library headers | `workbench-libs-application-includes` (also needed in the recipe: `includes` does not make them) |
+| `ENVARC:SYS/Packages` (curl's install step) | the folder, made by a core build |
 
 ## See Also
 

@@ -261,3 +261,8 @@
 - Raw: raw/port/2026-12-04-phase6-contrib-recipe.md
 - Updated: Phase 6 Updater and Release Pipeline
 - Updated: AROS-contrib Components
+
+## [2026-12-05] ingest | Packaging a Program for AROS Contrib (built in an AROS tree)
+- Disposition: Update
+- Raw: raw/port/2026-12-05-contrib-recipe-aros-build.md
+- Updated: Phase 6 Updater and Release Pipeline
