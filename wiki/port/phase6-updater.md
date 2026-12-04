@@ -1,7 +1,7 @@
 # Phase 6 Updater and Release Pipeline
 
 > Sources: project work log, 2026-12-04
-> Raw: [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2: host range, lh5, upstream job, Aminet](../../raw/port/2026-12-04-phase6-slice2.md)
+> Raw: [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2: host range, lh5, upstream job, Aminet](../../raw/port/2026-12-04-phase6-slice2.md); [Phase 6: first release and upstream timer](../../raw/port/2026-12-04-phase6-first-release.md)
 > Updated: 2026-12-04
 
 ## Overview
@@ -62,6 +62,13 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
 - `TAG --check` fetches the tag and runs apidiff and ocgen into `build/upstream/`; it changes nothing.
 - `TAG` moves the submodule and runs gen, gen-check, test, test-live, aros and aros-dell. It stops before that when apidiff reports a broken bound operation or event.
 - `--release` also raises the patch version, writes `dist/notes/<V>.md` and signs a dev release. Committing and `--publish` stay manual.
+- A daily systemd user timer runs it on the build machine (`ci/upstream-cron.sh`; installed with `ci/systemd/install.sh`, removed with `install.sh remove`). When a newer tag appears, it builds and signs a dev release and shows a desktop notice.
+
+## First release
+
+- 0.8.1, built for OpenCode 2.4.4, is published on the dev channel: GitHub pre-releases `v0.8.1` and `feed-dev`.
+- On the Dell, OCUpdate went from 0.8.0 to 0.8.1 straight from GitHub over HTTPS: CHECK 283 ms, FETCH 4597 ms. Then APPLY, `Version` printed `OpenCode 0.8.1 (12/04/26)`, and ROLLBACK worked.
+- The QEMU lane has no internet, because it runs in a network namespace without outside access.
 
 ## Results
 
@@ -87,8 +94,8 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
 
 ## Open points
 
-- Nothing is published yet. Publishing (`ci/release.sh ... --publish`) needs the owner's OK each time.
-- The build follows upstream v2.4.4 (moved with `ci/upstream.sh`). The script runs by hand; nothing schedules it.
+- Only the dev channel is published (0.8.1). Each publish (`ci/release.sh ... --publish`) needs the owner's OK. Promoting to beta or stable is still to do.
+- The build follows upstream v2.4.4 (moved with `ci/upstream.sh`).
 - Uploading to Aminet or AROS Archives is manual and needs the uploader's name and address (`OC_UPLOADER`).
 
 ## See Also

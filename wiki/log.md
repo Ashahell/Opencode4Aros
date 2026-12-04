@@ -225,3 +225,8 @@
 ## [2026-12-04] ingest | Phase 6 Updater and Release Pipeline (upstream v2.4.4)
 - Disposition: Update
 - Raw: raw/port/2026-12-04-phase6-slice2.md
+
+## [2026-12-04] ingest | Phase 6 Updater and Release Pipeline (first release)
+- Disposition: Update
+- Raw: raw/port/2026-12-04-phase6-first-release.md
+- Updated: Upstream Tracking
