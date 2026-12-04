@@ -197,3 +197,17 @@
 ## [2026-12-04] ingest | Phase 5 Machine Worker (exit run)
 - Disposition: Update
 - Raw: raw/port/2026-12-04-phase5-exit-run.md
+
+## [2026-12-04] ingest | GNU Tools on AROS
+- Disposition: New; Update; Disputed
+- Raw: raw/port/2026-12-04-phase5-gnu-tools-autostart.md
+- Updated: Phase 5 Machine Worker
+- Updated: Native gcc Toolchain on AROS
+
+## [2026-12-04] ingest | Phase 5 Machine Worker (Dell autostart)
+- Disposition: Update
+- Raw: raw/port/2026-12-04-phase5-dell-autostart.md
+
+## [2026-12-04] ingest | Phase 5 Machine Worker (Dell reboot)
+- Disposition: Update
+- Raw: raw/port/2026-12-04-phase5-dell-reboot.md

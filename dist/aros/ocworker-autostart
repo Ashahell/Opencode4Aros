@@ -1,0 +1,61 @@
+.KEY HOME/A,REMOVE/S
+.BRA {
+.KET }
+; ocworker-autostart - start the OpenCode machine worker at boot (Phase 5).
+;   Execute ocworker-autostart HOME=<folder>         turn it on, serving <folder>
+;   Execute ocworker-autostart HOME=x REMOVE         turn it off
+; The worker must be SYS:Utilities/OpenCode/ocworker and paired once by hand
+; (ocworker <url> <join string>), which leaves ENVARC:OpenCode/machine.key, .home and .url.
+; At boot S:OpenCode-Startup starts S:OpenCode-Run in the background (no window, no
+; requesters, output in T:ocworker.log). It waits for the AROSTCP port and 10 s more, then
+; reconnects with "ocworker - -"; the worker retries every 3 s when the link drops.
+; Started straight from S:User-Startup the worker hung before its first line.
+; S:User-Startup gets three lines once; they do nothing while S:OpenCode-Startup is absent.
+If "{REMOVE}" NOT EQ ""
+  Delete >NIL: S:OpenCode-Startup S:OpenCode-Run QUIET
+  Echo "ocworker autostart: off"
+  Quit 0
+EndIf
+If NOT EXISTS SYS:Utilities/OpenCode/ocworker
+  Echo "ocworker autostart: SYS:Utilities/OpenCode/ocworker is missing"
+  Quit 10
+EndIf
+If NOT EXISTS ENVARC:OpenCode/machine.key.url
+  Echo "ocworker autostart: pair the worker first (ocworker <url> <join string>)"
+  Quit 10
+EndIf
+If NOT EXISTS "{HOME}"
+  Echo "ocworker autostart: no folder {HOME}"
+  Quit 10
+EndIf
+; a running worker's Execute holds S:OpenCode-Run open, so it cannot be rewritten
+If EXISTS S:OpenCode-Run
+  Delete >NIL: S:OpenCode-Run QUIET
+  If EXISTS S:OpenCode-Run
+    Echo "ocworker autostart: S:OpenCode-Run is in use; stop the worker first (Status, Break n)"
+    Quit 10
+  EndIf
+EndIf
+Echo "; OpenCode machine worker, written by ocworker-autostart" >S:OpenCode-Run
+Echo "Lab net" >>S:OpenCode-Run
+Echo "WaitForPort >NIL: AROSTCP" >>S:OpenCode-Run
+Echo "If WARN" >>S:OpenCode-Run
+Echo "  Skip net BACK" >>S:OpenCode-Run
+Echo "EndIf" >>S:OpenCode-Run
+Echo "Wait 10" >>S:OpenCode-Run
+Echo "SYS:Utilities/OpenCode/ocworker - - HOME={HOME}" >>S:OpenCode-Run
+Echo "; OpenCode machine worker, written by ocworker-autostart" >S:OpenCode-Startup
+Echo "If EXISTS ENVARC:OpenCode/machine.key.url" >>S:OpenCode-Startup
+Echo "  Run <NIL: >T:ocworker.log Execute S:OpenCode-Run" >>S:OpenCode-Startup
+Echo "EndIf" >>S:OpenCode-Startup
+; ">>" does not create a missing file (the Dell had no S:User-Startup)
+If NOT EXISTS S:User-Startup
+  Echo "; S:User-Startup" >S:User-Startup
+EndIf
+Search >NIL: S:User-Startup "S:OpenCode-Startup" QUIET
+If WARN
+  Echo "If EXISTS S:OpenCode-Startup" >>S:User-Startup
+  Echo "  Execute S:OpenCode-Startup" >>S:User-Startup
+  Echo "EndIf" >>S:User-Startup
+EndIf
+Echo "ocworker autostart: on, serving {HOME}"

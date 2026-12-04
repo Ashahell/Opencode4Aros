@@ -138,7 +138,31 @@ int getrusage(int who, struct rusage *u)
     return 0;
 }
 
-/* An 8 MB stack whatever the shell's Stack setting: the startup code (startup.o's weak
- * __stack) swaps to a stack this big before main. cc1 and ld need far more than the
- * default 128 KB a Run or a plain shell gives; on the Dell they hung without it. */
-int __stack = 8 << 20;
+/* An 8 MB stack whatever the shell's Stack setting. AROS startup.o does not read a __stack
+ * variable (it has none), so this program entry swaps stacks itself: it runs before stdc's
+ * entry (priority 0, which sets up exit()), so exit() returns here on the new stack and the
+ * old stack comes back before the program ends. Run gives 128 KB, the spike agent 200000
+ * bytes; coreutils wc keeps a 256 KB buffer on the stack and faulted with "Stack extends out
+ * of range" without this. */
+#include <aros/symbolsets.h>
+#include <exec/memory.h>
+#define OC_STACK (8 << 20)
+int __stack = OC_STACK;
+void ___startup_entries_next(struct ExecBase *);
+void __ocshim_stack_entry(struct ExecBase *sysbase)
+{
+    struct Task *t = FindTask(NULL);
+    APTR m = NULL;
+    if ((IPTR)t->tc_SPUpper - (IPTR)t->tc_SPLower >= OC_STACK || !(m = AllocVec(OC_STACK, MEMF_ANY))) {
+        ___startup_entries_next(sysbase);
+        return;
+    }
+    struct StackSwapStruct s;
+    s.stk_Lower = m;
+    s.stk_Upper = (APTR)((IPTR)m + OC_STACK);
+    s.stk_Pointer = s.stk_Upper;
+    struct StackSwapArgs a = { { (IPTR)sysbase } };
+    NewStackSwap(&s, (APTR)___startup_entries_next, &a);
+    FreeVec(m);
+}
+ADD2SET(__ocshim_stack_entry, PROGRAM_ENTRIES, -5);

@@ -1,0 +1,94 @@
+--- a/find/exec.c	2026-12-04 14:46:03.986242212 +0100
++++ b/find/exec.c	2026-12-04 14:46:03.997753689 +0100
+@@ -17,6 +17,9 @@
+ 
+ /* config.h must be included first. */
+ #include <config.h>
++#ifdef __AROS__
++int __gnushim_spawnvp (char *const argv[], int nil_input);
++#endif
+ 
+ /* system headers. */
+ #include <assert.h>
+@@ -317,6 +320,22 @@
+     }
+ 
+ #ifdef __AROS__
++  /* AROS: no fork. The command runs synchronously through the shell (ci/gnutools-shim.c):
++     vfork() faults on SMP AROS. -execdir runs it in the current folder. */
++  {
++    int st = bc_args_exceed_testing_limit (argv) ? (errno = E2BIG, -1)
++                                                 : __gnushim_spawnvp (argv, 0);
++    if (st < 0)
++      {
++        error (0, errno, "%s", safely_quote_err_filename (0, argv[0]));
++        st = 1;
++      }
++    execp->last_child_status = st << 8;
++    child_pid = 0;
++    goto reaped;
++  }
++#endif
++#ifdef __AROS__
+   child_pid = vfork ();
+ #else
+   child_pid = fork ();
+@@ -368,6 +387,7 @@
+         }
+     }
+ 
++ reaped:
+   if (WIFSIGNALED (execp->last_child_status))
+     {
+       error (0, 0, _("%s terminated by signal %d"),
+--- a/xargs/xargs.c	2026-12-04 14:46:03.986242212 +0100
++++ b/xargs/xargs.c	2026-12-04 14:46:04.001089475 +0100
+@@ -31,6 +31,9 @@
+ 
+ /* config.h must be included first. */
+ #include <config.h>
++#ifdef __AROS__
++int __gnushim_spawnvp (char *const argv[], int nil_input);
++#endif
+ 
+ /* system headers. */
+ 
+@@ -1337,6 +1340,38 @@
+       */
+       wait_for_proc (false, 0u);
+ 
++#ifdef __AROS__
++      /* AROS: no fork. The command runs synchronously through the shell (ci/gnutools-shim.c):
++         vfork() faults on SMP AROS and the close-on-exec pipe below never closed. */
++      {
++        int st;
++        if (bc_args_exceed_testing_limit (argv))
++          {
++            errno = E2BIG;
++            st = -1;
++          }
++        else
++          st = __gnushim_spawnvp (argv, 1);
++        if (st < 0)
++          {
++            if (errno == E2BIG)
++              return 0;         /* Failure; caller should pass fewer args */
++            error (0, errno, _("failed to run command %s"),
++                   quotearg_n_style (0, locale_quoting_style, argv[0]));
++            exit (errno == ENOENT ? XARGS_EXIT_COMMAND_NOT_FOUND
++                                  : XARGS_EXIT_COMMAND_CANNOT_BE_RUN);
++          }
++        if (st == CHILD_EXIT_PLEASE_STOP_IMMEDIATELY)
++          {
++            error (0, 0, _("%s: exited with status 255; aborting"), argv[0]);
++            exit (XARGS_EXIT_CLIENT_EXIT_255);
++          }
++        if (st != 0)
++          child_error = XARGS_EXIT_CLIENT_EXIT_NONZERO;
++        return 1;
++      }
++#endif
++
+       if (pipe (fd))
+         {
+           /* TRANSLATORS: The pipe being referred to is an

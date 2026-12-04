@@ -33,7 +33,17 @@ check "$(grep -q '(reconnect)' "$T/w2.log"; echo $?)" "reconnect welcomed"
 sleep 1
 check "$(api "$BASE/api/experimental/machine" | grep -q '"id":"ocw","status":{"type":"online"'; echo $?)" "online after reconnect"
 kill $wp; wait $wp 2>/dev/null
-echo "worker log:"; sed 's/^/  /' "$T/w1.log" "$T/w2.log"
+
+# default identity (HOME/.config/opencode/machine.key, owner-only) and "- -": the stored server address
+api -X POST -H 'content-type: application/json' -d "{\"name\":\"ocw2\",\"reach\":[{\"type\":\"url\",\"url\":\"$BASE\"}]}" \
+  "$BASE/api/experimental/machine" | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["data"]["join"])' > "$T/join2"
+HOME=$T "$W" "$BASE" "@$T/join2" "HOME=$H" ONCE SECS=5 > "$T/w3.log" 2>&1
+check "$(grep -q 'welcomed as "ocw2" (join)' "$T/w3.log"; echo $?)" "join with the default identity"
+K=$T/.config/opencode/machine.key
+check "$( [ "$(stat -c %a "$K" 2>/dev/null)" = 600 ] && [ -s "$K.home" ] && grep -qx "$BASE" "$K.url"; echo $?)" "key 600, .home and .url stored"
+HOME=$T "$W" - - "HOME=$H" ONCE SECS=5 > "$T/w4.log" 2>&1
+check "$(grep -q 'welcomed as "ocw2" (reconnect)' "$T/w4.log"; echo $?)" "restart with - -"
+echo "worker log:"; sed 's/^/  /' "$T/w1.log" "$T/w2.log" "$T/w3.log" "$T/w4.log"
 rm -rf "$T"
 echo "$( [ $fail = 0 ] && echo PASS || echo FAIL ) worker-live: $((pass+fail)) checks, $fail failure(s)"
 [ $fail = 0 ]

@@ -1,13 +1,16 @@
 /* ocworker.c - OpenCode machine worker for AROS (Phase 5).
  *
- *   ocworker BASE JOIN|@FILE|- IDFILE [HOME=dir] [SECS=n] [ONCE]
+ *   ocworker BASE|- JOIN|@FILE|- [IDFILE] [HOME=dir] [SECS=n] [ONCE]
  *
  * Dials `opencode serve` (started with OPENCODE_FLAGS=machines) at BASE/api/experimental/machine/link,
  * runs the opencode-link-v1 Noise handshake, sends a protocol-3 hello and serves the home's file calls
  * (stat list read write append move remove mkdir) in HOME. Processes are refused for now.
  *   JOIN   an ocjoin_ string from POST /api/experimental/machine; @FILE reads it from a file;
  *          "-" reconnects with the identity already paired.
- *   IDFILE the worker's Ed25519 seed (made if missing); IDFILE.home keeps the pinned home key.
+ *   IDFILE the worker's Ed25519 seed (made if missing); IDFILE.home keeps the pinned home key and
+ *          IDFILE.url the BASE it joined. Default: ENVARC:OpenCode/machine.key on AROS,
+ *          ~/.config/opencode/machine.key on the host.
+ *   BASE   "-" uses IDFILE.url, so a paired machine restarts with `ocworker - -` (S:User-Startup).
  *   HOME   where "~" points (default: the current folder); POSIX on the host, "RAM:oc" style on AROS.
  *   SECS   stop after n seconds (0 = run until Ctrl-C); ONCE: do not reconnect when the link drops.
  * The link drops on any decrypt, decode or frame error; the worker then reconnects with "-". */
@@ -24,6 +27,7 @@
 #include <time.h>
 #include <errno.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #ifdef __AROS__
 #include <dos/dosextens.h>
 #include <proto/dos.h>
@@ -149,6 +153,28 @@ static int sockopt_cb(void *u, curl_socket_t s, curlsocktype t)
     return CURL_SOCKOPT_OK;
 }
 
+/* The identity's default place, its folder made if missing. */
+static int default_idfile(char *out, size_t cap)
+{
+#ifdef __AROS__
+    BPTR l = Lock((CONST_STRPTR)"ENVARC:OpenCode", SHARED_LOCK);
+    if (!l) l = CreateDir((CONST_STRPTR)"ENVARC:OpenCode");
+    if (!l) return -1;
+    UnLock(l);
+    snprintf(out, cap, "ENVARC:OpenCode/machine.key");
+#else
+    const char *h = getenv("HOME");
+    char d[400];
+    if (!h) return -1;
+    snprintf(d, sizeof d, "%s/.config", h);
+    mkdir(d, 0755);
+    snprintf(d, sizeof d, "%s/.config/opencode", h);
+    mkdir(d, 0755);
+    snprintf(out, cap, "%s/machine.key", d);
+#endif
+    return 0;
+}
+
 static int load_id(const char *path, oc_ident *id)
 {
     uint8_t seed[32];
@@ -161,6 +187,9 @@ static int load_id(const char *path, oc_ident *id)
     if (oc_ident_generate(id)) return -1;
     f = fopen(path, "wb");
     if (!f) return -1;
+#ifndef __AROS__
+    chmod(path, 0600);   /* the seed is the machine's secret */
+#endif
     fwrite(id->seed, 1, 32, f);
     fclose(f);
     return 0;
@@ -418,11 +447,18 @@ int main(int argc, char **argv)
     oc_ident id;
     const char *homedir = NULL;
     int secs = 0, once = 0;
-    if (argc < 4) { fprintf(stderr, "usage: ocworker BASE JOIN|@FILE|- IDFILE [HOME=dir] [SECS=n] [ONCE]\n"); return 2; }
-    for (int i = 4; i < argc; i++) {
+    const char *idfile = NULL;
+    if (argc < 3) { fprintf(stderr, "usage: ocworker BASE|- JOIN|@FILE|- [IDFILE] [HOME=dir] [SECS=n] [ONCE]\n"); return 2; }
+    for (int i = 3; i < argc; i++) {
         if (!strncmp(argv[i], "HOME=", 5)) homedir = argv[i] + 5;
         else if (!strncmp(argv[i], "SECS=", 5)) secs = atoi(argv[i] + 5);
         else if (!strcmp(argv[i], "ONCE")) once = 1;
+        else if (i == 3) idfile = argv[i];
+    }
+    static char idbuf[512];
+    if (!idfile) {
+        if (default_idfile(idbuf, sizeof idbuf)) { printf("FAIL no folder for the identity\n"); return 1; }
+        idfile = idbuf;
     }
     setvbuf(stdout, NULL, _IONBF, 0);
 #ifndef __AROS__
@@ -449,10 +485,20 @@ int main(int argc, char **argv)
         return 1;
     }
     cfg.home = home_posix;
-    if (load_id(argv[3], &id)) { printf("FAIL identity %s\n", argv[3]); return 1; }
+    if (load_id(idfile, &id)) { printf("FAIL identity %s\n", idfile); return 1; }
 
-    char hpath[512];
-    snprintf(hpath, sizeof hpath, "%s.home", argv[3]);
+    char hpath[520], upath[520];
+    static char basebuf[1024];
+    snprintf(hpath, sizeof hpath, "%s.home", idfile);
+    snprintf(upath, sizeof upath, "%s.url", idfile);
+    const char *base = argv[1];
+    if (!strcmp(base, "-")) {
+        FILE *uf = fopen(upath, "r");
+        if (!uf || !fgets(basebuf, sizeof basebuf, uf)) { printf("FAIL no server address (%s); join first\n", upath); if (uf) fclose(uf); return 1; }
+        fclose(uf);
+        basebuf[strcspn(basebuf, "\r\n")] = 0;
+        base = basebuf;
+    }
     static char joinbuf[4200];
     const char *join = argv[2];
     if (join[0] == '@') {
@@ -484,6 +530,8 @@ int main(int argc, char **argv)
         have_secret = 1;
         FILE *f = fopen(hpath, "wb");
         if (f) { fwrite(home, 1, 32, f); fclose(f); }
+        f = fopen(upath, "w");
+        if (f) { fprintf(f, "%s\n", base); fclose(f); }
     } else {
         FILE *f = fopen(hpath, "rb");
         if (!f || fread(home, 1, 32, f) != 32) { printf("FAIL no pinned home key (%s); join first\n", hpath); if (f) fclose(f); return 1; }
@@ -498,7 +546,7 @@ int main(int argc, char **argv)
     printf("worker: home %s (%s)\n", home_posix, homedir);
     for (;;) {
         L.machine[0] = 0;
-        rc = session(argv[1], &id, home, have_secret ? secret : NULL, home_posix, instance, end);
+        rc = session(base, &id, home, have_secret ? secret : NULL, home_posix, instance, end);
         if (L.machine[0]) links++;
         if (L.machine[0]) have_secret = 0;          /* the join secret is spent once welcomed */
         if (rc == 0 || once || stop_asked() || (end && time(NULL) >= end)) break;

@@ -22,6 +22,7 @@ AROS platform components available for the port.
 | [AROS Rust Toolchain](aros/aros-rust-toolchain.md) | [Outdated] Rust crosstool; not used (project is all C) | 2026-12-02 |
 | [AROS Core: Zune and Libraries](aros/aros-core-zune-and-libs.md) | Zune classes and system libs mapped to desktop UI elements | 2026-12-04 |
 | [Native gcc Toolchain on AROS](aros/native-gcc-toolchain.md) | gcc 16.2.0 + binutils 2.47 on QEMU and the Dell; vfork, path, stderr and stack pitfalls | 2026-12-04 |
+| [GNU Tools on AROS](aros/gnu-tools-on-aros.md) | coreutils, grep, sed, diffutils, patch, findutils, abc-shell cross-built; C library gaps and fixes; AmigaShell use; abc-shell fault | 2026-12-04 |
 
 ## port
 
@@ -33,7 +34,7 @@ Decisions, process and risks for the AROS port.
 | [Phase 2 Core](port/phase2-core.md) | ocore-c: store (oracle exact), SSE, network task, ocore.h, oc_local; AROSTCP window bug; store rename race; 1 h soaks clean on rtl8139 and fixed e1000 (R14); Dell crash from struct Task layout (R15); oc_ws WebSocket; G2 passed | 2026-12-03 |
 | [Phase 3 Desktop](port/phase3-desktop.md) | Zune desktop: portable view and controller, transcript class, session list, prompt, abort, permissions, pickers, commands, history, forms, @files, pairing, click-to-toggle tool cards, incremental layout, folders; complete; exit run passed on the Dell and QEMU | 2026-12-03 |
 | [Phase 4 Desktop Parity](port/phase4-parity.md) | Changes viewer (unified/side by side) with revert, file browser, session search, status window (MCP, providers, plugins, usage, git), ARexx port, menus, clipboard, real model shown, framed prompt box, model and agent picks saved per server, maximized window, drop-downs sized and closing on focus loss, keys, plugin updates, worktrees, session tabs, application.library notifications, file drop, Dutch and German catalogs, Zune theming, deviation notes; complete on QEMU and Dell | 2026-12-04 |
-| [Phase 5 Machine Worker](port/phase5-worker.md) | AROS machine worker `ocworker`: Noise link, hello, file calls with POSIX to AROS paths, AmigaShell commands with break kills, keepalive; a model read, wrote and ran commands on QEMU and Dell; exit run passed: a model fixed, built (native gcc) and ran a C project on both | 2026-12-04 |
+| [Phase 5 Machine Worker](port/phase5-worker.md) | AROS machine worker `ocworker`: Noise link, hello, file calls with POSIX to AROS paths, AmigaShell commands with break kills, keepalive; a model read, wrote and ran commands on QEMU and Dell; exit run passed: a model fixed, built (native gcc) and ran a C project on both; identity in ENVARC:, GNU tools first in the path, boot autostart | 2026-12-04 |
 | [Harness² on AROS](port/harness2-aros.md) | Port plan for Harness² (recursive harness improvement) in C on the OpenCode client; tree, substrate, prompts, context, ledger, proposer, sequential recursion, selection and judge done, golden-tested and run end to end from AROS | 2026-12-03 |
 | [Gate G2 Report](port/gate-g2-report.md) | G2 passed: 1 h soaks on QEMU and the Dell, 674 checks 0 failed, ws all echoed; Dell Avail slope matches idle | 2026-12-03 |
 | [Gate G0 Report](port/gate-g0-report.md) | G0 passed with conditions; spike evidence, size, carry-over items | 2026-12-02 |

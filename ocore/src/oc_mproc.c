@@ -272,6 +272,7 @@ void oc_mproc_free(oc_mproc *p)
 #include <dos/dostags.h>
 #include <dos/var.h>
 #include <proto/dos.h>
+#include <exec/memory.h>
 #include <proto/exec.h>
 
 struct job {
@@ -295,10 +296,29 @@ static void free_job(struct job *j)
     free(j);
 }
 
+/* The GNU tools (ci/gnutools-build.sh) live in Developer:bin, which the default path lists after
+ * C: and SYS:System: "find" then ran SYS:System/Find, a window that waits for a click, and
+ * "sort", "date", "dir", "touch" ran the AROS commands. The runner has its own CLI (a copy of the
+ * worker's path) and puts Developer:bin first, as "Path Developer:bin HEAD" would; the shell
+ * SystemTags starts copies that path. Shell built-ins (Echo, Cut, CD, If...) still come first. */
+static void gnu_path_first(void)
+{
+    struct CommandLineInterface *cli = Cli();
+    if (!cli) return;
+    BPTR lk = Lock((CONST_STRPTR)"Developer:bin", SHARED_LOCK);
+    if (!lk) return;
+    BPTR *pe = AllocVec(2 * sizeof(BPTR), MEMF_ANY);   /* { next, lock }, freed with the CLI */
+    if (!pe) { UnLock(lk); return; }
+    pe[0] = cli->cli_CommandDir;
+    pe[1] = lk;
+    cli->cli_CommandDir = MKBADDR(pe);
+}
+
 static void runner(void)
 {
     struct Process *me = (struct Process *)FindTask(NULL);
     struct job *j = (struct job *)me->pr_Task.tc_UserData;
+    gnu_path_first();
     for (char **e = j->env; e && e[0] && e[1]; e += 2) SetVar((CONST_STRPTR)e[0], (CONST_STRPTR)e[1], -1, GVF_LOCAL_ONLY);
     BPTR out = Open((CONST_STRPTR)j->outpath, MODE_READWRITE);
     BPTR in = Open((CONST_STRPTR)(j->want_stdin ? j->pipepath : "NIL:"), MODE_OLDFILE);
@@ -348,7 +368,7 @@ oc_mproc *oc_mproc_start(const oc_mfs_cfg *c, const char *shell, const json_t *a
     }
     if (want_stdin) p->wpipe = (void *)(IPTR)Open((CONST_STRPTR)j->pipepath, MODE_NEWFILE);
     struct Process *pr = CreateNewProcTags(NP_Entry, (IPTR)runner, NP_Name, (IPTR)"ocworker runner",
-                                           NP_StackSize, 32768, NP_UserData, (IPTR)j,
+                                           NP_StackSize, 32768, NP_UserData, (IPTR)j, NP_Cli, TRUE,
                                            NP_Input, (IPTR)BNULL, NP_Output, (IPTR)BNULL, NP_CloseInput, FALSE,
                                            NP_CloseOutput, FALSE, TAG_END);
     if (!pr) {
