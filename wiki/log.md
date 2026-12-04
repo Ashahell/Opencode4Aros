@@ -193,3 +193,7 @@
 ## [2026-12-04] ingest | Native gcc Toolchain on AROS (Dell run)
 - Disposition: Update
 - Raw: raw/port/2026-12-04-native-gcc-dell-run.md
+
+## [2026-12-04] ingest | Phase 5 Machine Worker (exit run)
+- Disposition: Update
+- Raw: raw/port/2026-12-04-phase5-exit-run.md

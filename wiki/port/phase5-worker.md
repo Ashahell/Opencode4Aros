@@ -1,12 +1,12 @@
 # Phase 5 Machine Worker
 
 > Sources: project work log, 2026-12-04
-> Raw: [Phase 5 worker log](../../raw/port/2026-12-04-phase5-worker-log.md); [Phase 5 processes log](../../raw/port/2026-12-04-phase5-processes-log.md); [Native gcc log](../../raw/port/2026-12-04-native-gcc-log.md)
+> Raw: [Phase 5 worker log](../../raw/port/2026-12-04-phase5-worker-log.md); [Phase 5 processes log](../../raw/port/2026-12-04-phase5-processes-log.md); [Native gcc log](../../raw/port/2026-12-04-native-gcc-log.md); [Phase 5 exit run](../../raw/port/2026-12-04-phase5-exit-run.md)
 > Updated: 2026-12-04
 
 ## Summary
 
-Phase 5 turns an AROS machine into an OpenCode "machine": the engine runs on a host server, and the agent's tools read and write files on the AROS disk. Slice 1: `ocworker` dials the server's machine link, joins with a join string, sends a protocol-3 hello and serves every file call. Slice 2: it runs commands. On the host, on QEMU and on the Dell a model read and wrote files on the worker's disk and ran Shell commands there; a background command past its timeout was stopped on AROS with a break. Peer links are refused (deviation AR08).
+Phase 5 turns an AROS machine into an OpenCode "machine": the engine runs on a host server, and the agent's tools read and write files on the AROS disk. Slice 1: `ocworker` dials the server's machine link, joins with a join string, sends a protocol-3 hello and serves every file call. Slice 2: it runs commands. On the host, on QEMU and on the Dell a model read and wrote files on the worker's disk and ran Shell commands there; a background command past its timeout was stopped on AROS with a break. Peer links are refused (deviation AR08). Exit run: on QEMU and on the Dell a model fixed a planted bug in an AROS C project on the worker's disk, built it there with the native gcc through the shell tool, and ran it: reply "sum_to(10) = 55".
 
 ## How it fits together
 
@@ -39,12 +39,14 @@ The worker's hello names `AmigaShell`, so the home sends `["AmigaShell", "-c", l
 | QEMU, processes | `PASS mproc: 15 checks`; `type hello.txt` through the model; a background `Wait 60` stopped by its timeout: `"exit": 5, "timeout": true`, "Shell: ***Break"; one link for 240 s |
 | Dell, processes | `PASS mproc: 15 checks`; the same two runs; one link for 200 s |
 | Gates | `PASS gates: 21 file(s), r12=0, libpthread absent` for both AROS builds |
+| QEMU, exit run | model edited `util.c` (`i < n` to `i <= n`), built with `Developer:bin/gcc -o sumdemo main.c util.c` (exit 0), ran `sumdemo`: reply "sum_to(10) = 55" |
+| Dell, exit run | the same edit, build and run: reply "sum_to(10) = 55"; `PASS worker: machine dell, 1 link(s), 34 file calls, 3 processes, 4 output messages, 0 refused, 45 messages in 45 frames sent` |
 
 Not yet proven live: a message from the home in more than one piece (a write over 65,518 bytes); stdin through `PIPE:` on AROS; an attach after a reconnect while a process runs.
 
 ## Still to do in Phase 5
 
-The identity in `ENVARC:OpenCode/machine.key`, GNU tool defaults, the `S:User-Startup` autostart, and the exit run: a host session edits and builds an AROS C project on AROS. Neither machine had a native C compiler (`Which gcc` returned 5); gcc 16.2.0 is now installed in `SYS:Developer` on both (see [Native gcc Toolchain on AROS](../aros/native-gcc-toolchain.md)).
+The identity in `ENVARC:OpenCode/machine.key`, GNU tool defaults and the `S:User-Startup` autostart. The exit run passed with the native gcc 16.2.0 in `SYS:Developer` (see [Native gcc Toolchain on AROS](../aros/native-gcc-toolchain.md)).
 
 ## See Also
 
