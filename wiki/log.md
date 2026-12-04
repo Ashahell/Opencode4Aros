@@ -164,3 +164,7 @@
 - Raw: raw/port/2026-12-03-phase4-log.md; raw/port/2026-12-03-qemu-prompt-row.png
 
 ## [2026-12-03] lint | 39 issues found, 0 auto-fixed
+
+## [2026-12-04] ingest | Phase 4 Desktop Parity (finish: keys, worktrees, tabs, notifications, drop, catalogs)
+- Disposition: Update
+- Raw: raw/port/2026-12-04-phase4-finish-log.md

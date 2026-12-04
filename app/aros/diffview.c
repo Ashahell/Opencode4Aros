@@ -94,7 +94,7 @@ static void cell(struct Data *d, Object *obj, struct RastPort *rp, int li, LONG 
     int bg = l->kind == OC_DIFF_ADD ? P_ADD : l->kind == OC_DIFF_DEL ? P_DEL
            : (l->kind == OC_DIFF_HUNK || l->kind == OC_DIFF_NOTE) ? P_HUNK : -1;
     if (bg >= 0) tint(d, rp, bg, _pens(obj)[MPEN_HALFSHINE], x, y, x + w - 1, y + lh - 1);
-    else { SetAPen(rp, _pens(obj)[MPEN_SHINE]); RectFill(rp, x, y, x + w - 1, y + lh - 1); }
+    else DoMethod(obj, MUIM_DrawBackground, x, y, w, lh, x, y, 0);
     char num[24] = "";
     if (l->kind != OC_DIFF_HUNK && l->kind != OC_DIFF_NOTE) {
         char o[12] = "", n[12] = "";
@@ -134,8 +134,8 @@ static IPTR mDraw(struct IClass *cl, Object *obj, struct MUIP_Draw *msg)
     struct RastPort *rp = _rp(obj);
     clamp(d, obj);
     APTR clip = MUI_AddClipping(muiRenderInfo(obj), _mleft(obj), _mtop(obj), _mwidth(obj), _mheight(obj));
-    SetAPen(rp, _pens(obj)[MPEN_SHINE]);
-    RectFill(rp, _mleft(obj), _mtop(obj), _mright(obj), _mbottom(obj));
+    /* the list background from the Zune prefs, as lists have it */
+    DoMethod(obj, MUIM_DrawBackground, _mleft(obj), _mtop(obj), _mwidth(obj), _mheight(obj), _mleft(obj), _mtop(obj), 0);
     if (d->d && d->mono) {
         struct TextFont *old = rp->Font;
         SetFont(rp, d->mono);

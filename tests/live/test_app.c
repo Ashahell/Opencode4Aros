@@ -114,6 +114,31 @@ static int user_has_file(void)
     return ok;
 }
 
+/* the newest user message (or the queued prompt) carries the dropped file, inline */
+static int user_has_data(void)
+{
+    oc_store *st = oc_core_store(oc_app_core(A));
+    json_t *m = oc_store_messages(st, oc_app_selected(A));
+    json_t *q = oc_store_pending(st, oc_app_selected(A));
+    char *d = json_dumps(m, 0), *e = json_dumps(q, 0);
+    int ok = (d && strstr(d, "\"note.txt\"") && strstr(d, "text/plain")) || (e && strstr(e, "\"note.txt\"") && strstr(e, "text/plain"));
+    free(d);
+    free(e);
+    return ok;
+}
+static char alert_seen[200];
+static int finished_alert(void)
+{
+    json_t *x;
+    while ((x = oc_app_take_alert(A))) {
+        const char *k = json_string_value(json_object_get(x, "kind"));
+        snprintf(alert_seen, sizeof alert_seen, "%s: %s", k ? k : "?", json_string_value(json_object_get(x, "text")) ?: "");
+        int ok = k && !strcmp(k, "finished") && !strcmp(json_string_value(json_object_get(x, "session")) ?: "", oc_app_selected(A));
+        json_decref(x);
+        if (ok) return 1;
+    }
+    return 0;
+}
 static int dir_in(void) { return (seen & OC_APP_DIR) != 0; }
 static int file_in(void) { return (seen & OC_APP_FILE) != 0; }
 static int diff_in(void) { return (seen & OC_APP_DIFF) != 0; }
@@ -352,10 +377,12 @@ int main(int argc, char **argv)
     CHECK(oc_app_info_refresh(A) == 0 && until(idle, 15000), "status panel answered");
     {
         const json_t *in = oc_app_info(A);
-        static const char *const parts[] = { "mcp", "provider", "plugin", "usage", "vcs", "vcs_status", "branches" };
+        static const char *const parts[] = { "mcp", "provider", "plugin", "usage", "vcs", "vcs_status", "branches",
+                                             "integration", "worktree" };
         int got = 0;
-        for (int k = 0; k < 7; k++) got += json_object_get(in, parts[k]) != NULL;
-        CHECK(got == 7, "status parts %d of 7", got);
+        for (int k = 0; k < 9; k++) got += json_object_get(in, parts[k]) != NULL;
+        CHECK(got == 9, "status parts %d of 9", got);
+        CHECK(json_is_array(json_object_get(in, "integration")), "integration list");
         CHECK(json_is_array(json_object_get(in, "mcp")) && json_is_array(json_object_get(in, "plugin")), "mcp and plugin lists");
         oc_view_item it[16];
         int np = oc_view_providers(json_object_get(in, "provider"), it, 16);
@@ -369,6 +396,121 @@ int main(int argc, char **argv)
     }
     seen = 0;
     CHECK(oc_app_mcp(A, "no-such-server", 1) == 0 && until(noticed, 10000), "unknown MCP server gives a notice: %s", oc_app_notice(A));
+
+    /* a provider key: stored, listed by its label (never shown), then removed */
+    {
+        const char *cred = NULL;
+        CHECK(oc_app_set_key(A, "deepseek", "test-not-a-real-key", "desk test") == 0 && until(idle, 15000), "key stored");
+        CHECK(until(idle, 15000) && (cred = oc_view_integration_credential(json_object_get(oc_app_info(A), "integration"), "deepseek")),
+              "the key shows as a connection");
+        oc_view_item it[256];
+        int ni = oc_view_integrations(json_object_get(oc_app_info(A), "integration"), it, 256);
+        CHECK(ni > 1 && !strcmp(it[0].label, "DeepSeek (deepseek): key 'desk test'"), "connected provider first: %s", ni ? it[0].label : "");
+        char *k = json_dumps(oc_app_info(A), 0);
+        CHECK(k && !strstr(k, "test-not-a-real-key"), "the key itself is not in the panel");
+        free(k);
+        char cid[96];
+        snprintf(cid, sizeof cid, "%s", cred ? cred : "");
+        CHECK(oc_app_remove_key(A, cid) == 0 && until(idle, 15000)
+              && !oc_view_integration_credential(json_object_get(oc_app_info(A), "integration"), "deepseek"), "key removed");
+        CHECK(oc_app_set_key(A, "deepseek", "", NULL) == -1, "empty key refused");
+    }
+
+    /* plugins: a check answers with the list again */
+    CHECK(oc_app_plugin_check(A) == 0 && until(idle, 30000) && json_is_array(json_object_get(oc_app_info(A), "plugin")), "plugin check answered");
+    CHECK(oc_app_plugin_update(A, NULL, 0) == -1, "an update needs targets");
+
+    /* tabs: every selected session has one; closing the selected one selects a neighbour */
+    {
+        const json_t *tabs = oc_app_tabs(A);
+        CHECK(json_array_size(tabs) >= 1, "tabs open (%zu)", json_array_size(tabs));
+        char cur[96];
+        snprintf(cur, sizeof cur, "%s", oc_app_selected(A));
+        json_t *fake = json_pack("[s,s]", "ses_tab_a", "ses_tab_b");
+        oc_app_open_tabs(A, fake);
+        json_decref(fake);
+        size_t nt = json_array_size(oc_app_tabs(A));
+        CHECK(nt >= 3 && !strcmp(json_string_value(json_array_get(oc_app_tabs(A), nt - 1)), "ses_tab_b"), "restored tabs at the end");
+        oc_app_close_tab(A, "ses_tab_a");
+        oc_app_close_tab(A, "ses_tab_b");
+        CHECK(json_array_size(oc_app_tabs(A)) == nt - 2 && !strcmp(oc_app_selected(A), cur), "closing other tabs keeps the selection");
+        CHECK(oc_app_tab_next(A, 1) != NULL, "a next tab");
+        char lab[64];
+        oc_view_tab_label(oc_core_store(oc_app_core(A)), oc_app_listed(A), cur, NULL, 6, lab, sizeof lab);
+        CHECK(!strcmp(lab, "desk t..."), "tab label: %s", lab);
+        for (int k = 0; k < OC_APP_TABS_MAX + 3; k++) {
+            char id[32];
+            snprintf(id, sizeof id, "ses_many_%d", k);
+            json_t *one = json_pack("[s]", id);
+            oc_app_open_tabs(A, one);
+            json_decref(one);
+        }
+        CHECK(json_array_size(oc_app_tabs(A)) == OC_APP_TABS_MAX, "at most %d tabs", OC_APP_TABS_MAX);
+        int still = 0;
+        for (size_t k = 0; k < json_array_size(oc_app_tabs(A)); k++) still |= !strcmp(json_string_value(json_array_get(oc_app_tabs(A), k)), cur);
+        CHECK(still, "the selected tab stays");
+        for (int k = 0; k < OC_APP_TABS_MAX + 3; k++) {
+            char id[32];
+            snprintf(id, sizeof id, "ses_many_%d", k);
+            oc_app_close_tab(A, id);
+        }
+    }
+
+    /* worktrees of a git project: made, listed, removed */
+    {
+        char repo[] = "/tmp/oc-wt-XXXXXX";
+        CHECK(mkdtemp(repo) != NULL, "temp repo");
+        char cmd[600];
+        snprintf(cmd, sizeof cmd, "cd %s && git init -q && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m init", repo);
+        CHECK(system(cmd) == 0, "git repo made");
+        char keep[96];
+        snprintf(keep, sizeof keep, "%s", oc_app_selected(A));
+        oc_app_select(A, NULL);
+        oc_app_set_location(A, repo);
+        CHECK(until(idle, 15000), "location set");
+        CHECK(oc_app_info_refresh(A) == 0 && until(idle, 20000), "status for the repo");
+        CHECK(*oc_app_work_project(A), "the repo has a project (%s)", oc_app_work_project(A));
+        CHECK(json_is_array(json_object_get(oc_app_info(A), "worktree")), "worktree list: %s",
+              json_is_string(json_object_get(oc_app_info(A), "worktree")) ? json_string_value(json_object_get(oc_app_info(A), "worktree")) : "?");
+        CHECK(oc_app_worktree_create(A, "desk-wt", NULL) == 0 && until(idle, 30000) && until(idle, 15000), "worktree create answered: %s", oc_app_notice(A));
+        char made[512];
+        snprintf(made, sizeof made, "%s", oc_app_worktree_made(A));
+        CHECK(*made, "worktree made (%s)", oc_app_notice(A));
+        oc_view_item it[16];
+        int nw = oc_view_worktrees(json_object_get(oc_app_info(A), "worktree"), it, 16), listed = 0;
+        for (int k = 0; k < nw; k++) listed |= !strcmp(it[k].id, made);
+        CHECK(listed, "the new worktree is listed (%d)", nw);
+        CHECK(oc_app_worktree_remove(A, made) == 0 && until(idle, 30000) && until(idle, 15000), "worktree removed");
+        nw = oc_view_worktrees(json_object_get(oc_app_info(A), "worktree"), it, 16);
+        listed = 0;
+        for (int k = 0; k < nw; k++) listed |= !strcmp(it[k].id, made);
+        CHECK(!listed, "no longer listed");
+        oc_app_set_location(A, NULL);
+        until(idle, 10000);
+        oc_app_select(A, keep);
+        snprintf(cmd, sizeof cmd, "rm -rf %s", repo);
+        if (system(cmd)) {}
+    }
+
+    /* a dropped file goes inline with the next prompt that names it */
+    {
+        static const char body[] = "dropped on the AROS window\n";
+        CHECK(!strcmp(oc_app_mime("note.TXT", body, sizeof body - 1), "text/plain") && !strcmp(oc_app_mime("a.PNG", "x", 1), "image/png"),
+              "mime guesses");
+        CHECK(oc_app_attach(A, "note.txt", NULL, body, sizeof body - 1) == 0, "attached");
+        CHECK(oc_app_attach(A, "big", NULL, body, (size_t)OC_APP_ATTACH_MAX + 1) == -1, "too big refused");
+        CHECK(oc_app_prompt(A, "read @note.txt please") == 0, "prompt with the dropped file");
+        int inl = until(user_has_data, 15000);
+        if (!inl) {
+            json_t *m = oc_store_messages(oc_core_store(oc_app_core(A)), oc_app_selected(A));
+            char *d = json_dumps(json_array_get(m, json_array_size(m) - 1), 0);
+            fprintf(stderr, "last message: %.600s\nnotice: %s\n", d ? d : "-", oc_app_notice(A));
+            free(d);
+        }
+        CHECK(inl, "the file went inline");
+        /* that run ends (with or without a model): an alert says so, once */
+        CHECK(until(finished_alert, 60000), "a finished alert (%s)", alert_seen);
+    }
 
     /* search: only titles that match */
     oc_app_set_search(A, "desk");

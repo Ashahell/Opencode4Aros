@@ -128,6 +128,7 @@ $(B)/test_net_tsan: tests/net/test_net.c $(NET_SRC) | $(B)
 	$(CC) -std=gnu99 -g -O1 -fsanitize=thread -Iocore/include -Iocore/gen -Itests/unit $^ -ljansson -lcurl -lpthread -o $@
 
 test: $(TESTS) $(B)/test_net_tsan $(B)/test_ws_tsan
+	for ct in app/aros/catalogs/*.ct; do $(PY) tools/catcomp.py check app/aros/catalogs/OpenCode.cd $$ct || exit 1; done
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_rt
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_golden
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_noise $(FIXTURES)/noise-xx-vectors.json $(FIXTURES)/link-v1-transcript.json
@@ -226,8 +227,11 @@ aros:
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_select.c $(H2LIB) -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/test_h2_select; \
 	$$AROS_CC $$AROS_CFLAGS -Wno-pointer-sign tests/aros/ocrexx.c -lrexxsyslib -o $(A)/tests/ocrexx; \
 	mkdir -p $(A)/app; \
+	$(PY) tools/catcomp.py header app/aros/catalogs/OpenCode.cd app/aros/strings.h; \
+	for ct in app/aros/catalogs/*.ct; do l=$$(basename $$ct .ct); mkdir -p $(A)/app/Catalogs/$$l; \
+	  $(PY) tools/catcomp.py catalog app/aros/catalogs/OpenCode.cd $$ct $(A)/app/Catalogs/$$l/OpenCode.catalog; done; \
 	$$AROS_CC $$AROS_CFLAGS -Wno-pointer-sign $(ACFLAGS) -Iapp -Iapp/aros -I$$AROS_DEPS/include app/aros/opencode.c app/aros/transcript.c \
-	  app/aros/diffview.c app/aros/cs.c $(APP_SRC) -L$(A) -locore -lcurl -lssl $(ALIBS) -liffparse -o $(A)/app/OpenCode; \
+	  app/aros/diffview.c app/aros/cs.c $(APP_SRC) -L$(A) -locore -lcurl -lssl $(ALIBS) -liffparse -llocale -o $(A)/app/OpenCode; \
 	ci/aros-gates.sh $(A)/libocore.a $(A)/tests/* $(A)/app/OpenCode
 	@ls -l $(A)/libocore.a $(A)/tests
 

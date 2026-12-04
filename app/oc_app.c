@@ -6,7 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { RQ_CREATE, RQ_PROMPT, RQ_ABORT, RQ_PERMIT, RQ_LIST, RQ_AGENT, RQ_MODEL, RQ_COMMAND, RQ_FORM, RQ_FIND, RQ_DIFF, RQ_REVERT, RQ_DIR, RQ_READ, RQ_INFO, RQ_MCP, RQ_DEFMODEL };
+enum { RQ_CREATE, RQ_PROMPT, RQ_ABORT, RQ_PERMIT, RQ_LIST, RQ_AGENT, RQ_MODEL, RQ_COMMAND, RQ_FORM, RQ_FIND, RQ_DIFF, RQ_REVERT, RQ_DIR, RQ_READ, RQ_INFO, RQ_MCP, RQ_DEFMODEL,
+       RQ_KEY, RQ_PLUGCHECK, RQ_PLUGUPD, RQ_WORKTREE, RQ_PROJECTS };
 
 typedef struct pending {
     oc_app *a;
@@ -48,6 +49,13 @@ struct oc_app {
     int64_t def_next;         /* oc_now_ms() of the next ask while the server has none yet */
     json_t *info;             /* "mcp", "provider", ... -> data, or a string when it failed */
     uint64_t info_gen;
+    json_t *tabs;             /* session ids, in order */
+    json_t *watch;            /* session id -> [running, permissions, pending forms] last seen */
+    json_t *alerts;           /* queued {session, kind, title, text} */
+    int64_t alert_from;       /* oc_now_ms() before which the first sync is not news */
+    json_t *attached;         /* name -> {uri, name}: dropped files for the next prompt */
+    char wt_made[512];        /* the last worktree made */
+    json_t *projects;         /* directory -> project id, from GET /api/location when the store has none */
 };
 
 static void note(oc_app *a, const char *fmt, const char *arg)
@@ -69,6 +77,10 @@ oc_app *oc_app_new(const oc_core_cfg *cfg)
     a->picked = json_object();
     a->diffs = json_array();
     a->entries = json_array();
+    a->tabs = json_array();
+    a->watch = json_object();
+    a->alerts = json_array();
+    a->attached = json_object();
     return a;
 }
 
@@ -82,6 +94,11 @@ void oc_app_free(oc_app *a)
     json_decref(a->diffs);
     json_decref(a->entries);
     json_decref(a->info);
+    json_decref(a->tabs);
+    json_decref(a->watch);
+    json_decref(a->alerts);
+    json_decref(a->attached);
+    json_decref(a->projects);
     free(a->file_buf);
     free(a);
 }
@@ -104,11 +121,75 @@ const char *oc_app_connection(oc_app *a)
     }
 }
 
-typedef struct seen { const char *sel; unsigned bits; } seen;
+typedef struct seen { const char *sel; unsigned bits; oc_app *a; } seen;
+
+static int tab_index(const oc_app *a, const char *id)
+{
+    size_t i;
+    json_t *v;
+    json_array_foreach(a->tabs, i, v) if (!strcmp(json_string_value(v), id)) return (int)i;
+    return -1;
+}
+
+static size_t pending_forms(const json_t *forms)
+{
+    size_t i, n = 0;
+    json_t *f;
+    json_array_foreach(forms, i, f) {
+        const char *st = json_string_value(json_object_get(json_object_get(f, "state"), "status"));
+        if (!st || !*st || !strcmp(st, "pending")) n++;
+    }
+    return n;
+}
+
+static void alert(oc_app *a, const char *id, const char *kind, const char *text)
+{
+    oc_store *st = oc_core_store(a->core);
+    json_t *s = oc_store_session(st, id);
+    if (!s) s = json_object_get(a->listed, id);
+    const char *t = json_string_value(json_object_get(s, "title"));
+    json_array_append_new(a->alerts, json_pack("{s:s,s:s,s:s,s:s}", "session", id, "kind", kind,
+                                               "title", t && *t ? t : "OpenCode", "text", text));
+    while (json_array_size(a->alerts) > 16) json_array_remove(a->alerts, 0);
+}
+
+/* what is new about one session since we last looked: a run that ended, a permission request
+ * or a question more than before */
+static void watch_session(oc_app *a, const char *id, unsigned what)
+{
+    oc_store *st = oc_core_store(a->core);
+    json_t *w = json_object_get(a->watch, id);
+    int fresh = !w;
+    if (fresh) { w = json_pack("[i,i,i]", 0, 0, 0); json_object_set_new(a->watch, id, w); }
+    int quiet = fresh && oc_now_ms() < a->alert_from;
+    int run = oc_store_running(st, id) != 0;
+    json_t *perms = oc_store_permissions(st, id);
+    size_t np = json_array_size(perms), nf = pending_forms(oc_store_forms(st, id));
+    int was_run = (int)json_integer_value(json_array_get(w, 0));
+    size_t was_p = (size_t)json_integer_value(json_array_get(w, 1)), was_f = (size_t)json_integer_value(json_array_get(w, 2));
+    if (!quiet && (what & OC_TOUCH_STATUS) && was_run && !run) alert(a, id, "finished", "Finished its run.");
+    if (!quiet && (what & OC_TOUCH_PERMS) && np > was_p) {
+        char text[300], buf[260];
+        oc_view_permission(json_array_get(perms, np - 1), buf, sizeof buf);
+        snprintf(text, sizeof text, "Asks to allow %s", buf);
+        alert(a, id, "permission", text);
+    }
+    if (!quiet && (what & OC_TOUCH_FORMS) && nf > was_f) alert(a, id, "question", "Has a question for you.");
+    json_array_set_new(w, 0, json_integer(run));
+    json_array_set_new(w, 1, json_integer((json_int_t)np));
+    json_array_set_new(w, 2, json_integer((json_int_t)nf));
+}
 
 static void on_change(void *ctx, const oc_store_change *c)
 {
     seen *s = ctx;
+    if (*c->session && (c->what & (OC_TOUCH_STATUS | OC_TOUCH_PERMS | OC_TOUCH_FORMS))) {
+        size_t before = json_array_size(s->a->alerts);
+        watch_session(s->a, c->session, c->what);
+        if (json_array_size(s->a->alerts) > before) s->bits |= OC_APP_ALERT;
+    }
+    if (*c->session && tab_index(s->a, c->session) >= 0 &&
+        (c->what & (OC_TOUCH_SESSION | OC_TOUCH_STATUS | OC_TOUCH_PERMS | OC_TOUCH_FORMS))) s->bits |= OC_APP_TABS;
     if (c->what & OC_TOUCH_SESSION) s->bits |= OC_APP_ROWS;
     if (c->what & (OC_TOUCH_LOCATION | OC_TOUCH_PROJECTS)) s->bits |= OC_APP_CATALOG;
     int mine = *s->sel && (!*c->session || !strcmp(c->session, s->sel));
@@ -125,7 +206,7 @@ unsigned oc_app_pump(oc_app *a)
 {
     oc_pump(a->core);
     oc_store *st = oc_core_store(a->core);
-    seen s = { a->selected, 0 };
+    seen s = { a->selected, 0, a };
     if (st) {
         uint64_t rev = oc_store_revision(st);
         if (rev != a->rev) {
@@ -148,6 +229,7 @@ unsigned oc_app_pump(oc_app *a)
         }
         oc_app_relist(a);
         a->def_next = 0;
+        if (!a->alert_from) a->alert_from = oc_now_ms() + 5000;   /* the first sync is not news */
     } else if (ns.stream != OC_CONN_CONNECTED) a->was_connected = 0;
     /* a fresh server answers null until its model list has loaded: ask again every 3 s */
     if (ns.stream == OC_CONN_CONNECTED && !*a->def_model && !a->def_pending && oc_now_ms() >= a->def_next) {
@@ -165,9 +247,67 @@ unsigned oc_app_pump(oc_app *a)
     return bits;
 }
 
+static void open_tab(oc_app *a, const char *id)
+{
+    if (!*id || tab_index(a, id) >= 0) return;
+    json_array_append_new(a->tabs, json_string(id));
+    /* too many: the oldest tab that is not the selected one goes */
+    while (json_array_size(a->tabs) > OC_APP_TABS_MAX) {
+        size_t i;
+        json_t *v;
+        json_array_foreach(a->tabs, i, v)
+            if (strcmp(json_string_value(v), id) && strcmp(json_string_value(v), a->selected)) break;
+        if (i >= json_array_size(a->tabs)) break;
+        json_array_remove(a->tabs, i);
+    }
+    a->extra |= OC_APP_TABS;
+}
+
+const json_t *oc_app_tabs(oc_app *a) { return a->tabs; }
+
+void oc_app_open_tabs(oc_app *a, const json_t *ids)
+{
+    size_t i;
+    json_t *v;
+    json_array_foreach(ids, i, v) if (json_is_string(v)) open_tab(a, json_string_value(v));
+}
+
+const char *oc_app_tab_next(oc_app *a, int dir)
+{
+    int n = (int)json_array_size(a->tabs);
+    if (!n) return NULL;
+    int i = *a->selected ? tab_index(a, a->selected) : -1;
+    if (i < 0) return json_string_value(json_array_get(a->tabs, dir < 0 ? n - 1 : 0));
+    return json_string_value(json_array_get(a->tabs, (size_t)((i + (dir < 0 ? n - 1 : 1)) % n)));
+}
+
+void oc_app_close_tab(oc_app *a, const char *session)
+{
+    int i = session ? tab_index(a, session) : -1;
+    if (i < 0) return;
+    int was = !strcmp(session, a->selected);
+    json_array_remove(a->tabs, (size_t)i);
+    a->extra |= OC_APP_TABS;
+    if (!was) return;
+    size_t n = json_array_size(a->tabs);
+    char next[96] = "";
+    if (n) snprintf(next, sizeof next, "%s", json_string_value(json_array_get(a->tabs, (size_t)i < n ? (size_t)i : n - 1)));
+    oc_app_select(a, *next ? next : NULL);
+}
+
+json_t *oc_app_take_alert(oc_app *a)
+{
+    json_t *x = json_array_get(a->alerts, 0);
+    if (!x) return NULL;
+    json_incref(x);
+    json_array_remove(a->alerts, 0);
+    return x;
+}
+
 void oc_app_select(oc_app *a, const char *session)
 {
     const char *id = session ? session : "";
+    if (*id) open_tab(a, id);
     if (!strcmp(id, a->selected)) return;
     snprintf(a->selected, sizeof a->selected, "%s", id);
     a->extra |= OC_APP_SELECTED | OC_APP_TRANSCRIPT | OC_APP_STATUS | OC_APP_PERMS | OC_APP_FORMS;
@@ -209,7 +349,8 @@ static void done(void *ctx, const oc_net_reply *r)
     int ok = r->err == OC_NET_OK && r->status >= 200 && r->status < 300;
     char why[200];
     static const char *const what[] = { "new session", "prompt", "abort", "permission", "session list",
-                                        "agent", "model", "command", "form", "file search", "diff", "revert", "folder", "file", "status", "MCP", "default model" };
+                                        "agent", "model", "command", "form", "file search", "diff", "revert", "folder", "file", "status", "MCP", "default model",
+                                        "key", "plugin check", "plugin update", "worktree", "projects" };
     if (p->kind == RQ_DEFMODEL && !ok) a->def_pending = 0;
     if (p->kind == RQ_DEFMODEL && !ok) {
         /* quietly: the picker keeps saying "default model" */
@@ -217,7 +358,7 @@ static void done(void *ctx, const oc_net_reply *r)
         /* each part stands alone: one that fails shows its error in place, without a notice */
         if (p->gen == a->info_gen) {
             json_t *j = ok ? json_loadb(r->body, r->len, 0, NULL) : NULL;
-            json_t *d = json_object_get(j, "data");
+            json_t *d = json_is_array(j) ? j : json_object_get(j, "data");    /* /api/worktree is bare */
             if (ok && j) json_object_set(a->info, p->text, d ? d : json_null());
             else json_object_set_new(a->info, p->text, json_string(ok ? "bad answer" : reply_error(r, why, sizeof why)));
             json_decref(j);
@@ -264,6 +405,39 @@ static void done(void *ctx, const oc_net_reply *r)
         json_decref(j);
     } else if (p->kind == RQ_MCP) {
         info_get(a, "mcp", "/api/mcp");
+    } else if (p->kind == RQ_KEY) {
+        info_get(a, "integration", "/api/integration");
+        info_get(a, "provider", "/api/provider");
+        oc_store *st = oc_core_store(a->core);
+        if (st) { oc_store_sync_catalog(st, OC_CAT_MODEL); a->extra |= OC_APP_CATALOG; }
+    } else if (p->kind == RQ_PLUGCHECK) {
+        json_t *j = json_loadb(r->body, r->len, 0, NULL);
+        json_t *d = json_object_get(j, "data");
+        if (json_is_array(d)) { json_object_set(a->info, "plugin", d); a->extra |= OC_APP_INFO; }
+        json_decref(j);
+    } else if (p->kind == RQ_PLUGUPD) {
+        info_get(a, "plugin", "/api/plugin");
+    } else if (p->kind == RQ_PROJECTS) {
+        json_t *j = json_loadb(r->body, r->len, 0, NULL);
+        json_t *d = json_object_get(j, "data");
+        if (!d) d = j;
+        const char *dir = json_string_value(json_object_get(d, "directory"));
+        const char *pid = json_string_value(json_object_get(json_object_get(d, "project"), "id"));
+        if (!a->projects) a->projects = json_object();
+        if (dir && pid) json_object_set_new(a->projects, dir, json_string(pid));
+        if (p->text) json_object_set_new(a->projects, p->text, json_string(pid ? pid : ""));   /* asked, even if none */
+        json_decref(j);
+        if (p->gen == a->info_gen) info_get(a, "worktree", NULL);
+    } else if (p->kind == RQ_WORKTREE) {
+        if (!strcmp(p->session, "create")) {
+            json_t *j = json_loadb(r->body, r->len, 0, NULL);
+            json_t *d = json_object_get(j, "data");
+            const char *dir = json_string_value(json_object_get(d ? d : j, "directory"));
+            snprintf(a->wt_made, sizeof a->wt_made, "%s", dir ? dir : "");
+            if (dir) note(a, "Worktree made: %s", dir);
+            json_decref(j);
+        }
+        info_get(a, "worktree", NULL);
     } else if (p->kind == RQ_FIND) {
         if (p->gen == a->find_gen) {
             json_t *j = json_loadb(r->body, r->len, 0, NULL);
@@ -322,7 +496,7 @@ static int enqueue(oc_app *a, int kind, const char *method, const char *path, js
     if (kind == RQ_DIFF) p->gen = a->diff_gen;
     if (kind == RQ_DIR) p->gen = a->dir_gen;
     if (kind == RQ_READ) p->gen = a->file_gen;
-    if (kind == RQ_INFO) p->gen = a->info_gen;
+    if (kind == RQ_INFO || kind == RQ_PROJECTS) p->gen = a->info_gen;
     if (!oc_send(a->core, method, path, body, done, p)) { free(p->text); free(p); return -1; }
     a->busy++;
     a->extra |= OC_APP_STATUS;
@@ -403,9 +577,18 @@ static json_t *prompt_body(oc_app *a, const char *text)
         json_array_append_new(files, json_pack("{s:s,s:s}", "uri", u.p, "name", path));
         oc_buf_free(&u);
     }
+    const char *name;
+    json_object_foreach(a->attached, name, v) {
+        size_t n = strlen(name);
+        int named = 0;
+        for (const char *p = strchr(text, '@'); p && !named; p = strchr(p + 1, '@'))
+            if (!strncmp(p + 1, name, n) && (!p[1 + n] || strchr(" \t\n,.;:)", p[1 + n]))) named = 1;
+        if (named) json_array_append(files, v);
+    }
     if (json_array_size(files)) json_object_set(b, "files", files);
     json_decref(files);
     json_object_clear(a->picked);
+    json_object_clear(a->attached);
     return b;
 }
 
@@ -606,6 +789,27 @@ static int info_get(oc_app *a, const char *key, const char *path)
     if (!dir) return -1;
     oc_buf q = { 0 };
     int first = 1;
+    if (!path) {                         /* worktrees: by project, not by location */
+        const char *proj = oc_app_work_project(a);
+        if (!*proj && !json_object_get(a->projects, dir)) {
+            /* a folder the store has not seen a project for yet: the server's location names it */
+            oc_buf_put(&q, "/api/location");
+            oc_buf_query(&q, &first, "location[directory]", dir);
+            int rc = enqueue(a, RQ_PROJECTS, "GET", q.p, NULL, NULL, dir);
+            oc_buf_free(&q);
+            return rc;
+        }
+        if (!*proj) {
+            json_object_set_new(a->info, key, json_string("no project for this folder"));
+            a->extra |= OC_APP_INFO;
+            return 0;
+        }
+        oc_buf_put(&q, "/api/worktree");
+        oc_buf_query(&q, &first, "projectID", proj);
+        int rc = enqueue(a, RQ_INFO, "GET", q.p, NULL, NULL, key);
+        oc_buf_free(&q);
+        return rc;
+    }
     oc_buf_put(&q, path);
     oc_buf_query(&q, &first, "location[directory]", dir);
     int rc = enqueue(a, RQ_INFO, "GET", q.p, NULL, NULL, key);
@@ -619,6 +823,7 @@ int oc_app_info_refresh(oc_app *a)
         { "mcp", "/api/mcp" }, { "provider", "/api/provider" }, { "plugin", "/api/plugin" },
         { "usage", "/api/experimental/usage/limits" }, { "vcs", "/api/vcs" },
         { "vcs_status", "/api/vcs/status" }, { "branches", "/api/vcs/branch" },
+        { "integration", "/api/integration" }, { "worktree", NULL },
     };
     if (!oc_app_work_directory(a)) return -1;
     a->info_gen++;
@@ -803,3 +1008,163 @@ void oc_app_pick_file(oc_app *a, const char *path)
 {
     if (path && *path) json_object_set_new(a->picked, path, json_true());
 }
+
+/* ---------------------------------------------------------------- dropped files */
+
+static void base64(oc_buf *o, const unsigned char *d, size_t n)
+{
+    static const char t[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    char q[5] = { 0 };
+    for (size_t i = 0; i < n; i += 3) {
+        unsigned v = (unsigned)d[i] << 16 | (i + 1 < n ? (unsigned)d[i + 1] << 8 : 0) | (i + 2 < n ? d[i + 2] : 0);
+        q[0] = t[v >> 18 & 63]; q[1] = t[v >> 12 & 63];
+        q[2] = i + 1 < n ? t[v >> 6 & 63] : '=';
+        q[3] = i + 2 < n ? t[v & 63] : '=';
+        oc_buf_putn(o, q, 4);
+    }
+}
+
+const char *oc_app_mime(const char *name, const void *data, size_t len)
+{
+    static const char *const ext[][2] = {
+        { ".png", "image/png" }, { ".jpg", "image/jpeg" }, { ".jpeg", "image/jpeg" }, { ".gif", "image/gif" },
+        { ".webp", "image/webp" }, { ".pdf", "application/pdf" }, { ".json", "application/json" },
+        { ".md", "text/markdown" }, { ".html", "text/html" }, { ".c", "text/x-c" }, { ".h", "text/x-c" },
+    };
+    size_t nl = strlen(name);
+    for (size_t i = 0; i < sizeof ext / sizeof ext[0]; i++) {
+        size_t el = strlen(ext[i][0]);
+        if (nl > el) {
+            const char *e = name + nl - el;
+            size_t k = 0;
+            while (k < el && (e[k] | 32) == ext[i][0][k]) k++;
+            if (k == el) return ext[i][1];
+        }
+    }
+    return memchr(data, 0, len < 8192 ? len : 8192) ? "application/octet-stream" : "text/plain";
+}
+
+int oc_app_attach(oc_app *a, const char *name, const char *mime, const void *data, size_t len)
+{
+    if (!name || !*name || !data || !len || len > (size_t)OC_APP_ATTACH_MAX) return -1;
+    if (!mime) mime = oc_app_mime(name, data, len);
+    oc_buf u = { 0 };
+    oc_buf_put(&u, "data:");
+    oc_buf_put(&u, mime);
+    oc_buf_put(&u, ";base64,");
+    base64(&u, data, len);
+    json_t *v = u.p ? json_pack("{s:s,s:s}", "uri", u.p, "name", name) : NULL;
+    oc_buf_free(&u);
+    if (!v) return -1;
+    json_object_set_new(a->attached, name, v);
+    return 0;
+}
+
+/* ---------------------------------------------------------------- keys, plugins, worktrees */
+
+static int located(oc_app *a, int kind, const char *method, const char *head, const char *id, const char *tail,
+                   json_t *body, const char *tag)
+{
+    const char *dir = oc_app_work_directory(a);
+    if (!dir) return -1;
+    oc_buf q = { 0 }, e = { 0 };
+    int first = 1;
+    oc_buf_put(&q, head);
+    if (id) { oc_buf_put_escaped(&e, id); oc_buf_put(&q, e.p); }
+    if (tail) oc_buf_put(&q, tail);
+    oc_buf_query(&q, &first, "location[directory]", dir);
+    int rc = enqueue(a, kind, method, q.p, body, tag, NULL);
+    oc_buf_free(&q);
+    oc_buf_free(&e);
+    return rc;
+}
+
+int oc_app_set_key(oc_app *a, const char *integration, const char *key, const char *label)
+{
+    if (!integration || !*integration || !key || !*key) return -1;
+    json_t *b = json_pack("{s:s}", "key", key);
+    if (label && *label) json_object_set_new(b, "label", json_string(label));
+    int rc = located(a, RQ_KEY, "POST", "/api/integration/", integration, "/connect/key", b, NULL);
+    json_decref(b);
+    return rc;
+}
+
+int oc_app_remove_key(oc_app *a, const char *credential)
+{
+    if (!credential || !*credential) return -1;
+    oc_buf q = { 0 };
+    oc_buf_put(&q, "/api/credential/");
+    oc_buf_put_escaped(&q, credential);
+    int rc = enqueue(a, RQ_KEY, "DELETE", q.p, NULL, NULL, NULL);
+    oc_buf_free(&q);
+    return rc;
+}
+
+int oc_app_plugin_check(oc_app *a)
+{
+    json_t *b = json_object();
+    int rc = located(a, RQ_PLUGCHECK, "POST", "/api/plugin/check", NULL, NULL, b, NULL);
+    json_decref(b);
+    return rc;
+}
+
+int oc_app_plugin_update(oc_app *a, const char *const *targets, int n)
+{
+    if (n <= 0) return -1;
+    json_t *t = json_array();
+    for (int i = 0; i < n; i++) if (targets[i] && *targets[i]) json_array_append_new(t, json_string(targets[i]));
+    if (!json_array_size(t)) { json_decref(t); return -1; }
+    json_t *b = json_pack("{s:o}", "targets", t);
+    int rc = located(a, RQ_PLUGUPD, "POST", "/api/plugin/update", NULL, NULL, b, NULL);
+    json_decref(b);
+    return rc;
+}
+
+const char *oc_app_work_project(oc_app *a)
+{
+    oc_store *st = oc_core_store(a->core);
+    json_t *s = *a->selected ? oc_store_session(st, a->selected) : NULL;
+    if (!s && *a->selected) s = json_object_get(a->listed, a->selected);
+    const char *p = json_string_value(json_object_get(s, "projectID"));
+    if (p && *p) return p;
+    if (*a->project) return a->project;
+    /* the project whose directory holds the work directory, the deepest one */
+    const char *dir = oc_app_work_directory(a), *best = "", *id;
+    size_t bl = 0;
+    json_t *pj;
+    json_object_foreach(st ? oc_store_projects(st) : NULL, id, pj) {
+        const char *root = oc_view_project_dir(st, id);
+        size_t rl = root ? strlen(root) : 0;
+        if (dir && rl > bl && !strncmp(dir, root, rl) && (dir[rl] == 0 || dir[rl] == '/')) { best = id; bl = rl; }
+    }
+    if (!*best && dir) {
+        const char *pid = json_string_value(json_object_get(a->projects, dir));
+        if (pid) best = pid;
+    }
+    return best;
+}
+
+int oc_app_worktree_create(oc_app *a, const char *name, const char *branch)
+{
+    const char *proj = oc_app_work_project(a);
+    if (!*proj) return -1;
+    json_t *b = json_pack("{s:s}", "projectID", proj);
+    if (name && *name) json_object_set_new(b, "name", json_string(name));
+    if (branch && *branch) json_object_set_new(b, "branch", json_string(branch));
+    a->wt_made[0] = 0;
+    int rc = enqueue(a, RQ_WORKTREE, "POST", "/api/worktree", b, "create", NULL);
+    json_decref(b);
+    return rc;
+}
+
+int oc_app_worktree_remove(oc_app *a, const char *directory)
+{
+    const char *proj = oc_app_work_project(a);
+    if (!*proj || !directory || !*directory) return -1;
+    json_t *b = json_pack("{s:s,s:s,s:b}", "projectID", proj, "directory", directory, "force", 0);
+    int rc = enqueue(a, RQ_WORKTREE, "DELETE", "/api/worktree", b, "remove", NULL);
+    json_decref(b);
+    return rc;
+}
+
+const char *oc_app_worktree_made(oc_app *a) { return a->wt_made; }

@@ -239,8 +239,8 @@ static IPTR mDraw(struct IClass *cl, Object *obj, struct MUIP_Draw *msg)
     if (d->dirty || d->width != _mwidth(obj)) measure(d, obj);
     clamp(d, obj);
     APTR clip = MUI_AddClipping(muiRenderInfo(obj), _mleft(obj), _mtop(obj), _mwidth(obj), _mheight(obj));
-    SetAPen(rp, _pens(obj)[MPEN_SHINE]);
-    RectFill(rp, _mleft(obj), _mtop(obj), _mright(obj), _mbottom(obj));
+    /* the list background from the Zune prefs, as lists have it */
+    DoMethod(obj, MUIM_DrawBackground, _mleft(obj), _mtop(obj), _mwidth(obj), _mheight(obj), _mleft(obj), _mtop(obj), 0);
     struct ctx p = { rp, d, obj, _mleft(obj) + 4, _mwidth(obj) - 8, _mtop(obj) + 2 - d->first,
                      _mtop(obj), _mbottom(obj) + 1, 0, 0, TRUE, FALSE };
     p.x = p.x0;

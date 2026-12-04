@@ -1,0 +1,388 @@
+## version $VER: OpenCode.catalog 1.0 (03.12.2026)
+## language deutsch
+## codeset 0
+;
+MSG_ALL_PROJECTS
+Alle Projekte
+;
+MSG_WHOLE_PROJECT
+Ganzes Projekt
+;
+MSG_SEARCH
+Suchen
+;
+MSG_FOLDER
+Ordner
+;
+MSG_NEW_SESSION_BTN
+_Neue Sitzung
+;
+MSG_CHANGES_BTN
+Ä_nderungen
+;
+MSG_FILES_BTN
+_Dateien
+;
+MSG_STATUS_BTN
+S_tatus
+;
+MSG_ONCE
+_Einmal
+;
+MSG_ALWAYS
+_Immer
+;
+MSG_REJECT
+_Ablehnen
+;
+MSG_ASK_TITLE
+OpenCode fragen
+;
+MSG_PROMPT
+\33bFrage
+;
+MSG_SEND
+_Senden
+;
+MSG_ABORT
+A_bbrechen
+;
+MSG_AGENT
+Agent
+;
+MSG_MODEL
+Modell
+;
+MSG_DEFAULT_AGENT
+Standard-Agent
+;
+MSG_DEFAULT_MODEL
+Standardmodell
+;
+MSG_DEFAULT_FMT
+Standard: %s
+;
+MSG_HISTORY
+Verlauf
+;
+MSG_FULL_OUTPUT
+Volle Ausgabe
+;
+MSG_CLOSE_TAB_BTN
+Tab schließen
+;
+MSG_WELCOME
+# OpenCode\n\nWähle links eine Sitzung, oder tippe unten eine Frage, um eine zu beginnen.\n
+;
+MSG_LOADING
+Lade...
+;
+MSG_ALLOW_FMT
+%s erlauben?
+;
+MSG_ALLOW_MORE_FMT
+%s erlauben  (+%u weitere)
+;
+MSG_FOLDER_HINT
+Ordner: einen Pfad im Projekt angeben, oder einen vollen Pfad
+;
+MSG_NO_FILES
+(keine Dateien)
+;
+MSG_MENU_PROJECT
+Projekt
+;
+MSG_MENU_NEW
+Neue Sitzung
+;
+MSG_MENU_CHANGES
+Änderungen...
+;
+MSG_MENU_FILES
+Dateien...
+;
+MSG_MENU_STATUS
+Status...
+;
+MSG_MENU_QUIT
+Beenden
+;
+MSG_MENU_EDIT
+Bearbeiten
+;
+MSG_MENU_COPYT
+Verlauf kopieren
+;
+MSG_MENU_COPYR
+Letzte Antwort kopieren
+;
+MSG_MENU_SESSION
+Sitzung
+;
+MSG_MENU_ABORT
+Lauf abbrechen
+;
+MSG_MENU_FIND
+Datei suchen (@)...
+;
+MSG_MENU_NEXTTAB
+Nächster Tab
+;
+MSG_MENU_PREVTAB
+Voriger Tab
+;
+MSG_MENU_CLOSETAB
+Tab schließen
+;
+MSG_COPY_FAILED
+Kopieren fehlgeschlagen.
+;
+MSG_REPLY_COPIED
+Letzte Antwort kopiert.
+;
+MSG_TRANSCRIPT_COPIED
+Verlauf kopiert.
+;
+MSG_DIFF_TITLE
+OpenCode - Änderungen
+;
+MSG_LAST_TURN
+Letzter Zug
+;
+MSG_WORKING_COPY
+Arbeitskopie (git)
+;
+MSG_SIDE_BY_SIDE
+Nebeneinander
+;
+MSG_REVERT_TURN
+Zug _zurücknehmen
+;
+MSG_UNDO_REVERT
+Zurücknahme _aufheben
+;
+MSG_KEEP_REVERT
+Zurücknahme _behalten
+;
+MSG_CLOSE
+_Schließen
+;
+MSG_REVERTED_FMT
+Zurückgesetzt auf vor %s: Aufheben, oder Behalten, um es endgültig zu machen
+;
+MSG_FILES_FMT
+%d Datei(en)
+;
+MSG_FILES_TITLE
+OpenCode - Dateien
+;
+MSG_UP
+_Hoch
+;
+MSG_FIND
+Suche
+;
+MSG_TOP
+(oben)
+;
+MSG_SEARCH_RESULTS
+Suchergebnisse
+;
+MSG_BINARY_FMT
+(Binärdatei, %lu Bytes)
+;
+MSG_STATUS_TITLE
+OpenCode - Status
+;
+MSG_PAGE_OVERVIEW
+Übersicht
+;
+MSG_PAGE_PROVIDERS
+Anbieter
+;
+MSG_PAGE_PLUGINS
+Plugins
+;
+MSG_PAGE_WORKTREES
+Worktrees
+;
+MSG_MCP_SERVERS
+MCP-Server
+;
+MSG_CONNECT_BTN
+_Verbinden
+;
+MSG_DISCONNECT
+_Trennen
+;
+MSG_CHANGED_FILES
+Geänderte Dateien (Doppelklick: Unterschiede)
+;
+MSG_PROVIDERS
+Anbieter in Gebrauch
+;
+MSG_PLUGINS
+Plugins
+;
+MSG_REFRESH
+_Aktualisieren
+;
+MSG_NO_MCP
+Keine MCP-Server
+;
+MSG_NO_CHANGES
+Keine Änderungen
+;
+MSG_NO_PROVIDERS
+Keine Anbieter
+;
+MSG_NO_PLUGINS
+Keine Plugins
+;
+MSG_ERROR_FMT
+Fehler: %s
+;
+MSG_USAGE_WAIT
+Nutzung: ...
+;
+MSG_KEYS
+Schlüssel der Anbieter
+;
+MSG_SET_KEY
+_Schlüssel setzen...
+;
+MSG_REMOVE_KEY
+Schlüssel _entfernen
+;
+MSG_CHECK_UPDATES
+Nach _Updates suchen
+;
+MSG_UPDATE_PLUGIN
+Auswahl a_ktualisieren
+;
+MSG_WORKTREES
+Worktrees dieses Projekts
+;
+MSG_WT_NAME
+Name
+;
+MSG_WT_CREATE
+_Anlegen
+;
+MSG_WT_REMOVE
+_Entfernen
+;
+MSG_WT_OPEN
+Als Ordner ö_ffnen
+;
+MSG_NO_WORKTREES
+Keine Worktrees
+;
+MSG_NO_KEY_METHOD
+%s nimmt keinen Schlüssel; verbinde es auf dem Server.
+;
+MSG_NO_KEY_STORED
+Für %s ist kein Schlüssel gespeichert.
+;
+MSG_KEY_TITLE
+OpenCode - Schlüssel des Anbieters
+;
+MSG_KEY_FOR_FMT
+Schlüssel für %s
+;
+MSG_KEY
+Schlüssel
+;
+MSG_KEY_LABEL
+Bezeichnung
+;
+MSG_SAVE
+_Speichern
+;
+MSG_CANCEL
+_Abbrechen
+;
+MSG_KEY_NOTE
+Der Schlüssel wird auf dem Server gespeichert, nicht auf diesem Rechner.
+;
+MSG_CONNECT_TITLE
+OpenCode - verbinden
+;
+MSG_SAVED
+Gespeichert
+;
+MSG_SERVER
+Server
+;
+MSG_PASSWORD
+Passwort
+;
+MSG_PAIR_CODE
+Kopplungscode
+;
+MSG_REMEMBER
+Merken
+;
+MSG_CONNECT
+_Verbinden
+;
+MSG_NONE
+(keiner)
+;
+MSG_CANT_START
+Die Verbindung ließ sich nicht starten.
+;
+MSG_PAIR_FAILED
+Kopplung fehlgeschlagen.
+;
+MSG_QUESTION
+Frage
+;
+MSG_SUBMIT
+_Senden
+;
+MSG_OPEN_BROWSER_FMT
+%s (in einem Browser öffnen)
+;
+MSG_DROPPED_FMT
+%s angehängt.
+;
+MSG_DROP_TOO_BIG_FMT
+%s ist zu groß zum Anhängen (höchstens 4 MB).
+;
+MSG_DROP_FOLDER_FMT
+%s ist ein Ordner; Dateien ablegen.
+;
+MSG_DROP_UNREADABLE_FMT
+%s ließ sich nicht lesen.
+;
+MSG_ALERT_FINISHED
+Lauf beendet.
+;
+MSG_ALERT_PERMISSION
+Bittet um eine Erlaubnis.
+;
+MSG_ALERT_QUESTION
+Hat eine Frage an dich.
+;
+MSG_ALERT_FMT
+%s: %s
+;
+MSG_UNTITLED
+Neue Sitzung
+;
+MSG_CONN_CONNECTED
+verbunden
+;
+MSG_CONN_CONNECTING
+verbinde...
+;
+MSG_CONN_RECONNECTING
+verbinde neu...
+;
+MSG_CONN_PASSWORD
+falsches Passwort
+;
+MSG_SENDING
+, sende
+;

@@ -1,0 +1,388 @@
+## version $VER: OpenCode.catalog 1.0 (03.12.2026)
+## language nederlands
+## codeset 0
+;
+MSG_ALL_PROJECTS
+Alle projecten
+;
+MSG_WHOLE_PROJECT
+Hele project
+;
+MSG_SEARCH
+Zoeken
+;
+MSG_FOLDER
+Map
+;
+MSG_NEW_SESSION_BTN
+_Nieuwe sessie
+;
+MSG_CHANGES_BTN
+_Wijzigingen
+;
+MSG_FILES_BTN
+_Bestanden
+;
+MSG_STATUS_BTN
+S_tatus
+;
+MSG_ONCE
+_Eenmaal
+;
+MSG_ALWAYS
+_Altijd
+;
+MSG_REJECT
+_Weigeren
+;
+MSG_ASK_TITLE
+Vraag OpenCode
+;
+MSG_PROMPT
+\33bVraag
+;
+MSG_SEND
+_Verstuur
+;
+MSG_ABORT
+_Stop
+;
+MSG_AGENT
+Agent
+;
+MSG_MODEL
+Model
+;
+MSG_DEFAULT_AGENT
+standaardagent
+;
+MSG_DEFAULT_MODEL
+standaardmodel
+;
+MSG_DEFAULT_FMT
+standaard: %s
+;
+MSG_HISTORY
+Geschiedenis
+;
+MSG_FULL_OUTPUT
+Volledige uitvoer
+;
+MSG_CLOSE_TAB_BTN
+Tab sluiten
+;
+MSG_WELCOME
+# OpenCode\n\nKies links een sessie, of typ hieronder een vraag om er een te beginnen.\n
+;
+MSG_LOADING
+Laden...
+;
+MSG_ALLOW_FMT
+%s toestaan?
+;
+MSG_ALLOW_MORE_FMT
+%s toestaan  (+%u meer)
+;
+MSG_FOLDER_HINT
+Map: geef een pad binnen het project, of een volledig pad
+;
+MSG_NO_FILES
+(geen bestanden)
+;
+MSG_MENU_PROJECT
+Project
+;
+MSG_MENU_NEW
+Nieuwe sessie
+;
+MSG_MENU_CHANGES
+Wijzigingen...
+;
+MSG_MENU_FILES
+Bestanden...
+;
+MSG_MENU_STATUS
+Status...
+;
+MSG_MENU_QUIT
+Stoppen
+;
+MSG_MENU_EDIT
+Bewerken
+;
+MSG_MENU_COPYT
+Gesprek kopiëren
+;
+MSG_MENU_COPYR
+Laatste antwoord kopiëren
+;
+MSG_MENU_SESSION
+Sessie
+;
+MSG_MENU_ABORT
+Run stoppen
+;
+MSG_MENU_FIND
+Bestand zoeken (@)...
+;
+MSG_MENU_NEXTTAB
+Volgende tab
+;
+MSG_MENU_PREVTAB
+Vorige tab
+;
+MSG_MENU_CLOSETAB
+Tab sluiten
+;
+MSG_COPY_FAILED
+Kopiëren mislukt.
+;
+MSG_REPLY_COPIED
+Laatste antwoord gekopieerd.
+;
+MSG_TRANSCRIPT_COPIED
+Gesprek gekopieerd.
+;
+MSG_DIFF_TITLE
+OpenCode - wijzigingen
+;
+MSG_LAST_TURN
+Laatste beurt
+;
+MSG_WORKING_COPY
+Werkkopie (git)
+;
+MSG_SIDE_BY_SIDE
+Naast elkaar
+;
+MSG_REVERT_TURN
+Beurt _terugdraaien
+;
+MSG_UNDO_REVERT
+Terugdraaien _ongedaan
+;
+MSG_KEEP_REVERT
+Terugdraaien _houden
+;
+MSG_CLOSE
+_Sluiten
+;
+MSG_REVERTED_FMT
+Teruggezet tot vóór %s: Ongedaan, of Houden om het definitief te maken
+;
+MSG_FILES_FMT
+%d bestand(en)
+;
+MSG_FILES_TITLE
+OpenCode - bestanden
+;
+MSG_UP
+_Omhoog
+;
+MSG_FIND
+Zoek
+;
+MSG_TOP
+(boven)
+;
+MSG_SEARCH_RESULTS
+Zoekresultaten
+;
+MSG_BINARY_FMT
+(binair bestand, %lu bytes)
+;
+MSG_STATUS_TITLE
+OpenCode - status
+;
+MSG_PAGE_OVERVIEW
+Overzicht
+;
+MSG_PAGE_PROVIDERS
+Aanbieders
+;
+MSG_PAGE_PLUGINS
+Plugins
+;
+MSG_PAGE_WORKTREES
+Worktrees
+;
+MSG_MCP_SERVERS
+MCP-servers
+;
+MSG_CONNECT_BTN
+_Verbinden
+;
+MSG_DISCONNECT
+Verbinding ver_breken
+;
+MSG_CHANGED_FILES
+Gewijzigde bestanden (dubbelklik: verschillen)
+;
+MSG_PROVIDERS
+Aanbieders in gebruik
+;
+MSG_PLUGINS
+Plugins
+;
+MSG_REFRESH
+_Vernieuwen
+;
+MSG_NO_MCP
+Geen MCP-servers
+;
+MSG_NO_CHANGES
+Geen wijzigingen
+;
+MSG_NO_PROVIDERS
+Geen aanbieders
+;
+MSG_NO_PLUGINS
+Geen plugins
+;
+MSG_ERROR_FMT
+Fout: %s
+;
+MSG_USAGE_WAIT
+Gebruik: ...
+;
+MSG_KEYS
+Sleutels van aanbieders
+;
+MSG_SET_KEY
+_Sleutel instellen...
+;
+MSG_REMOVE_KEY
+Sleutel _verwijderen
+;
+MSG_CHECK_UPDATES
+Op _updates controleren
+;
+MSG_UPDATE_PLUGIN
+Selectie _bijwerken
+;
+MSG_WORKTREES
+Worktrees van dit project
+;
+MSG_WT_NAME
+Naam
+;
+MSG_WT_CREATE
+_Maken
+;
+MSG_WT_REMOVE
+_Verwijderen
+;
+MSG_WT_OPEN
+_Openen als map
+;
+MSG_NO_WORKTREES
+Geen worktrees
+;
+MSG_NO_KEY_METHOD
+%s neemt geen sleutel; verbind het op de server.
+;
+MSG_NO_KEY_STORED
+Er is geen sleutel opgeslagen voor %s.
+;
+MSG_KEY_TITLE
+OpenCode - sleutel van aanbieder
+;
+MSG_KEY_FOR_FMT
+Sleutel voor %s
+;
+MSG_KEY
+Sleutel
+;
+MSG_KEY_LABEL
+Label
+;
+MSG_SAVE
+_Opslaan
+;
+MSG_CANCEL
+_Annuleren
+;
+MSG_KEY_NOTE
+De sleutel wordt op de server bewaard, niet op deze machine.
+;
+MSG_CONNECT_TITLE
+OpenCode - verbinden
+;
+MSG_SAVED
+Bewaard
+;
+MSG_SERVER
+Server
+;
+MSG_PASSWORD
+Wachtwoord
+;
+MSG_PAIR_CODE
+Koppelcode
+;
+MSG_REMEMBER
+Onthouden
+;
+MSG_CONNECT
+_Verbinden
+;
+MSG_NONE
+(geen)
+;
+MSG_CANT_START
+Kon de verbinding niet starten.
+;
+MSG_PAIR_FAILED
+Koppelen mislukt.
+;
+MSG_QUESTION
+Vraag
+;
+MSG_SUBMIT
+_Versturen
+;
+MSG_OPEN_BROWSER_FMT
+%s (open in een browser)
+;
+MSG_DROPPED_FMT
+%s bijgevoegd.
+;
+MSG_DROP_TOO_BIG_FMT
+%s is te groot om bij te voegen (hoogstens 4 MB).
+;
+MSG_DROP_FOLDER_FMT
+%s is een map; sleep bestanden.
+;
+MSG_DROP_UNREADABLE_FMT
+Kon %s niet lezen.
+;
+MSG_ALERT_FINISHED
+Klaar met de run.
+;
+MSG_ALERT_PERMISSION
+Vraagt om toestemming.
+;
+MSG_ALERT_QUESTION
+Heeft een vraag voor je.
+;
+MSG_ALERT_FMT
+%s: %s
+;
+MSG_UNTITLED
+Nieuwe sessie
+;
+MSG_CONN_CONNECTED
+verbonden
+;
+MSG_CONN_CONNECTING
+verbinden...
+;
+MSG_CONN_RECONNECTING
+opnieuw verbinden...
+;
+MSG_CONN_PASSWORD
+verkeerd wachtwoord
+;
+MSG_SENDING
+, verzenden
+;

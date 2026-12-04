@@ -679,7 +679,8 @@ int oc_view_plugins(const json_t *plugins, oc_view_item *items, int max)
         char label[200];
         snprintf(label, sizeof label, "%s%s%s: %s%s%.80s", *id ? id : from, *id ? " - " : "", *id ? from : "",
                  *s ? s : "unknown", *err ? " - " : "", err);
-        n = put_item(items, n, max, *id ? id : from, label);
+        /* a package is updated by its target */
+        n = put_item(items, n, max, !strcmp(type, "package") ? jstr(src, "target") : *id ? id : from, label);
     }
     if (builtin) {
         char label[80];
@@ -769,4 +770,98 @@ void oc_view_usage(const json_t *usage, char *buf, size_t n)
     }
     snprintf(buf, n, "%s", b.p ? b.p : "");
     oc_buf_free(&b);
+}
+
+/* ---------------------------------------------------------------- keys, worktrees, tabs */
+
+static const json_t *integration_of(const json_t *list, const char *id)
+{
+    size_t i;
+    json_t *v;
+    json_array_foreach(list, i, v) if (!strcmp(jstr(v, "id"), id)) return v;
+    return NULL;
+}
+
+const char *oc_view_integration_credential(const json_t *integrations, const char *id)
+{
+    size_t i;
+    json_t *c;
+    json_array_foreach(json_object_get(integration_of(integrations, id), "connections"), i, c)
+        if (!strcmp(jstr(c, "type"), "credential") && *jstr(c, "id")) return jstr(c, "id");
+    return NULL;
+}
+
+int oc_view_integration_takes_key(const json_t *integrations, const char *id)
+{
+    size_t i;
+    json_t *m;
+    json_array_foreach(json_object_get(integration_of(integrations, id), "methods"), i, m)
+        if (!strcmp(jstr(m, "type"), "key")) return 1;
+    return 0;
+}
+
+int oc_view_integrations(const json_t *integrations, oc_view_item *items, int max)
+{
+    static const char *const popular[] = { "opencode-go", "opencode", "openai", "anthropic", "claude-agent",
+                                           "github-copilot", "google", "openrouter", "vercel", NULL };
+    int n = 0;
+    for (int pass = 0; pass < 3; pass++) {
+        size_t i;
+        json_t *v;
+        json_array_foreach(integrations, i, v) {
+            const char *id = jstr(v, "id"), *name = jstr(v, "name");
+            json_t *cs = json_object_get(v, "connections");
+            int conn = json_array_size(cs) > 0, pop = 0;
+            for (int k = 0; popular[k]; k++) if (!strcmp(popular[k], id)) pop = 1;
+            if (!*id || (pass == 0) != conn || (pass == 1 && !pop) || (pass == 2 && pop)) continue;
+            char how[160] = "not connected";
+            json_t *c = json_array_get(cs, 0);
+            if (c && !strcmp(jstr(c, "type"), "credential"))
+                snprintf(how, sizeof how, "%s '%s'%s", jstr(c, "method"), jstr(c, "label"),
+                         json_array_size(cs) > 1 ? ", more" : "");
+            else if (c) snprintf(how, sizeof how, "env %s", jstr(c, "name"));
+            char label[200];
+            snprintf(label, sizeof label, "%s (%s): %s", *name ? name : id, id, how);
+            n = put_item(items, n, max, id, label);
+        }
+    }
+    return n;
+}
+
+int oc_view_worktrees(const json_t *worktrees, oc_view_item *items, int max)
+{
+    int n = 0;
+    size_t i;
+    json_t *v;
+    json_array_foreach(worktrees, i, v) {
+        const char *d = jstr(v, "directory");
+        if (!*d) continue;
+        const char *base = d;
+        for (const char *c = d; *c; c++) if (*c == '/' && c[1]) base = c + 1;
+        char label[200];
+        snprintf(label, sizeof label, "%s  %s", base, d);
+        n = put_item(items, n, max, d, label);
+    }
+    return n;
+}
+
+void oc_view_tab_label(oc_store *s, const json_t *listed, const char *id, const char *untitled, int max_chars,
+                       char *buf, size_t n)
+{
+    json_t *info = oc_store_session(s, id);
+    if (!info) info = json_object_get(listed, id);
+    const char *t = jstr(info, "title");
+    size_t forms = 0, i;
+    json_t *f;
+    json_array_foreach(oc_store_forms(s, id), i, f) {
+        const char *st = jstr(json_object_get(f, "state"), "status");
+        if (!*st || !strcmp(st, "pending")) forms++;
+    }
+    const char *mark = json_array_size(oc_store_permissions(s, id)) || forms ? "! " : oc_store_running(s, id) ? "* " : "";
+    if (!*t) t = untitled ? untitled : "New session";
+    /* cut at a character boundary: count UTF-8 lead bytes */
+    size_t end = 0;
+    int chars = 0;
+    while (t[end] && chars < max_chars) { end++; while ((t[end] & 0xC0) == 0x80) end++; chars++; }
+    snprintf(buf, n, "%s%.*s%s", mark, (int)end, t, t[end] ? "..." : "");
 }

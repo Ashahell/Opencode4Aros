@@ -23,6 +23,13 @@
 #include <proto/iffparse.h>
 #include <rexx/storage.h>
 #include <aros/asmcall.h>
+#include <workbench/workbench.h>
+#include <workbench/startup.h>
+#include <libraries/locale.h>
+#include <proto/locale.h>
+#include <libraries/application.h>
+#include <proto/application.h>
+#include <proto/graphics.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -35,8 +42,30 @@
 #include "diffview.h"
 #include "oc_diff.h"
 #include "oc_rexx.h"
+#include "strings.h"
 
-#define VERSION "0.7.0"
+/* application.library is optional (notifications): opened by hand, never auto-opened */
+struct Library *ApplicationBase;
+
+/* ---------------------------------------------------------------- strings (locale.library) */
+
+static struct Catalog *catalog;
+
+/* the text of a string id in the user's language, else the built-in English */
+static const char *T(long id)
+{
+    const char *def = id >= 1 && id <= OC_STRINGS_COUNT ? oc_strings[id - 1].text : "";
+    return catalog ? (const char *)GetCatalogStr(catalog, id, (CONST_STRPTR)def) : def;
+}
+
+static void open_catalog(const char *language)
+{
+    struct TagItem t[] = { { OC_BuiltInLanguage, (IPTR)"english" },
+                           { language ? OC_Language : TAG_IGNORE, (IPTR)language }, { TAG_DONE, 0 } };
+    catalog = OpenCatalogA(NULL, (CONST_STRPTR)"OpenCode.catalog", t);
+}
+
+#define VERSION "0.8.0"
 static const char vers[] __attribute__((used)) = "$VER: OpenCode " VERSION " (03.12.2026)";
 
 enum { ID_CONNECT = 1, ID_SELECT, ID_NEW, ID_SEND, ID_ABORT, ID_ONCE, ID_ALWAYS, ID_REJECT, ID_TOOLS,
@@ -45,7 +74,10 @@ enum { ID_CONNECT = 1, ID_SELECT, ID_NEW, ID_SEND, ID_ABORT, ID_ONCE, ID_ALWAYS,
        ID_LOC, ID_LOCTYPE, ID_SEARCH, ID_DIFF, ID_DSRC, ID_DSIDES, ID_DFILE, ID_DREVERT, ID_DUNDO, ID_DKEEP,
        ID_DCLOSE, ID_FILES, ID_FPICK, ID_FUP, ID_FFIND, ID_FCLOSE,
        ID_STATUS, ID_SREFRESH, ID_SCONNECT, ID_SDISCONNECT, ID_SFILE, ID_SCLOSE,
-       ID_COPYT, ID_COPYR, ID_POPCLOSE };
+       ID_COPYT, ID_COPYR, ID_POPCLOSE,
+       ID_TABCLOSE, ID_TABNEXT, ID_TABPREV, ID_SETKEY, ID_KEYSAVE, ID_KEYCANCEL, ID_REMOVEKEY,
+       ID_PLUGCHECK, ID_PLUGUPDATE, ID_WTCREATE, ID_WTREMOVE, ID_WTOPEN,
+       ID_TAB0 = 200 };   /* ID_TAB0 + i: the i-th tab */
 
 #define MAX_ROWS 200
 #define MAX_ITEMS 96
@@ -65,6 +97,27 @@ static struct {
     Object *win, *list, *tr, *prop, *input, *status, *notice, *permgrp, *permtext, *tools;
     struct MUI_CustomClass *trc, *dvc;
     Object *locstr, *search;
+    /* tabs */
+    Object *tabrow, *tabgrp, *tabbtn[OC_APP_TABS_MAX];
+    int ntabbtn;
+    char tablabels[OC_APP_TABS_MAX][80];
+    char tabids[OC_APP_TABS_MAX][96];
+    char tabs_saved[OC_APP_TABS_MAX * 100];
+    /* notifications */
+    ULONG appid;
+    struct MsgPort *appport;
+    int alerts, notified, notify_all, alert_clicks;
+    char last_alert[200];
+    /* dropped files */
+    int drops;
+    char last_drop[200];
+    /* status pages: provider keys, plugins, worktrees; the key window */
+    Object *sreg, *skeys, *swt, *swtname, *kwin, *kfor, *kkey, *klabel;
+    char skey_ids[MAX_ROWS][100], splug_ids[MAX_ROWS][160], swt_ids[MAX_ROWS][400];
+    int nskeys, nsplug, nswt;
+    char key_for[100];
+    int autokey, autowt, autoplug, status_mark_plug;
+    char key_result[200], wt_result[300], plug_result[100];
     /* diff window */
     Object *dwin, *dfiles, *dview, *dprop, *dsrc, *dsides, *dstatus;
     /* files window */
@@ -209,11 +262,13 @@ static oc_view_item *pick_active(pick *p)
     return a >= 0 && a < p->n ? &p->items[a] : NULL;
 }
 
+/* fallback is in the system codeset (a catalog string), ids and labels are UTF-8 */
 static void pick_show(pick *p, const char *id, const char *fallback)
 {
     for (int i = 0; i < p->n; i++)
         if (!strcmp(p->items[i].id, id)) { set_text_utf8(p->text, p->items[i].label); return; }
-    set_text_utf8(p->text, *id ? id : fallback);
+    if (*id) set_text_utf8(p->text, id);
+    else set(p->text, MUIA_Text_Contents, (IPTR)fallback);
 }
 
 /* ---------------------------------------------------------------- refresh */
@@ -229,9 +284,10 @@ static void refresh_choice(void)
     if (!*agent) snprintf(agent, sizeof agent, "%s", oc_app_chosen_agent(G.oc));
     if (!*model) snprintf(model, sizeof model, "%s", oc_app_chosen_model(G.oc));
     const char *dname = NULL, *dmodel = oc_app_default_model(G.oc, &dname);
-    char dlabel[200] = "default model";
-    if (*dmodel) snprintf(dlabel, sizeof dlabel, "default: %s", *dname ? dname : dmodel);
-    pick_show(&G.pagent, agent, "default agent");
+    char dlabel[200];
+    snprintf(dlabel, sizeof dlabel, "%s", T(MSG_DEFAULT_MODEL));
+    if (*dmodel) snprintf(dlabel, sizeof dlabel, T(MSG_DEFAULT_FMT), *dname ? dname : dmodel);
+    pick_show(&G.pagent, agent, T(MSG_DEFAULT_AGENT));
     pick_show(&G.pmodel, model, dlabel);
     snprintf(G.model_shown, sizeof G.model_shown, "%s", *model ? model : dlabel);
 }
@@ -242,7 +298,7 @@ static void refresh_catalog(void)
     n = oc_view_projects(store(), G.pproj.items, MAX_ITEMS);
     G.pproj.n = n < MAX_ITEMS ? n : MAX_ITEMS;
     if (n > G.projects_max) G.projects_max = n;
-    pick_fill(&G.pproj, "All projects");
+    pick_fill(&G.pproj, T(MSG_ALL_PROJECTS));
     n = oc_view_agents(store(), G.pagent.items, MAX_ITEMS);
     G.pagent.n = n < MAX_ITEMS ? n : MAX_ITEMS;
     if (n > G.agents_max) G.agents_max = n;
@@ -311,8 +367,12 @@ static void refresh_transcript(void)
         oc_view_transcript_tools(m, G.flags, G.toggled, G.anchors, &b);
         oc_view_pending(oc_store_pending(store(), sel), &b);
     }
-    else if (*sel) oc_buf_put(&b, "Loading...\n");
-    else oc_buf_put(&b, "# OpenCode\n\nPick a session on the left, or type a prompt below to start one.\n");
+    else if (*sel) { oc_buf_put(&b, T(MSG_LOADING)); oc_buf_put(&b, "\n"); }
+    else {
+        char *u = cs_to_utf8(T(MSG_WELCOME));     /* the transcript takes UTF-8 */
+        oc_buf_put(&b, u ? u : "");
+        free(u);
+    }
     DoMethod(G.tr, MUIM_Transcript_Set, (IPTR)b.p, (IPTR)b.len);
     G.transcript_sets++;
     if (b.p && strstr(b.p, "## You\n\n") && G.prompt_sent) G.prompt_seen = 1;
@@ -371,8 +431,13 @@ static void refresh_status(void)
     json_t *s = *sel ? oc_store_session(store(), sel) : NULL;
     if (s) oc_view_status(s, oc_store_running(store(), sel), st, sizeof st);
     int busy = oc_app_busy(G.oc);
-    snprintf(line, sizeof line, "%s%s%s%s", oc_app_connection(G.oc), busy ? ", sending" : "", *st ? "  |  " : "", st);
-    set_text_utf8(G.status, line);
+    const char *c = oc_app_connection(G.oc);
+    const char *cl = T(!strcmp(c, "connected") ? MSG_CONN_CONNECTED : !strcmp(c, "reconnecting") ? MSG_CONN_RECONNECTING
+                       : !strcmp(c, "password") ? MSG_CONN_PASSWORD : MSG_CONN_CONNECTING);
+    char *lst = cs_to_local(st, -1);
+    snprintf(line, sizeof line, "%s%s%s%s", cl, busy ? T(MSG_SENDING) : "", *st ? "  |  " : "", lst ? lst : "");
+    free(lst);
+    set(G.status, MUIA_Text_Contents, (IPTR)line);
 }
 
 static void refresh_perms(void)
@@ -384,9 +449,11 @@ static void refresh_perms(void)
     char line[300], text[260];
     oc_view_permission(first, text, sizeof text);
     size_t more = json_array_size(p) - 1;
-    if (more) snprintf(line, sizeof line, "Allow %s  (+%u more)", text, (unsigned)more);
-    else snprintf(line, sizeof line, "Allow %s ?", text);
-    set_text_utf8(G.permtext, line);
+    char *lt = cs_to_local(text, -1);
+    if (more) snprintf(line, sizeof line, T(MSG_ALLOW_MORE_FMT), lt ? lt : "", (unsigned)more);
+    else snprintf(line, sizeof line, T(MSG_ALLOW_FMT), lt ? lt : "");
+    free(lt);
+    set(G.permtext, MUIA_Text_Contents, (IPTR)line);
     snprintf(G.perm_id, sizeof G.perm_id, "%s", json_string_value(json_object_get(first, "id")) ?: "");
     set(G.permgrp, MUIA_ShowMe, TRUE);
 }
@@ -488,7 +555,7 @@ static void form_open(json_t *form)
     memset(&F, 0, sizeof F);
     F.form = json_incref(form);
     snprintf(F.id, sizeof F.id, "%s", fstr(form, "id"));
-    char *t = cs_to_local(*fstr(form, "title") ? fstr(form, "title") : "Question", -1);
+    char *t = *fstr(form, "title") ? cs_to_local(fstr(form, "title"), -1) : strdup(T(MSG_QUESTION));
     snprintf(F.title, sizeof F.title, "OpenCode - %s", t ? t : "");
     free(t);
     Object *grp = ColGroup(2), End;
@@ -521,8 +588,8 @@ static void form_open(json_t *form)
             }
         } else if (!strcmp(type, "external")) {
             char line[400];
-            snprintf(line, sizeof line, "%s (open in a browser)", fstr(f, "url"));
-            w = text_local(line);
+            snprintf(line, sizeof line, T(MSG_OPEN_BROWSER_FMT), fstr(f, "url"));
+            w = TextObject, MUIA_Text_Contents, (IPTR)line, End;
         } else {
             char init[64] = "";
             if (json_is_string(d)) snprintf(init, sizeof init, "%s", json_string_value(d));
@@ -551,9 +618,9 @@ static void form_open(json_t *form)
             Child, (IPTR)grp,
             Child, (IPTR)(F.err = TextObject, MUIA_Text_Contents, (IPTR)"", End),
             Child, (IPTR)(HGroup,
-                Child, (IPTR)(ok = SimpleButton("_Submit")),
+                Child, (IPTR)(ok = SimpleButton(T(MSG_SUBMIT))),
                 Child, (IPTR)HSpace(0),
-                Child, (IPTR)(cancel = SimpleButton("_Cancel")),
+                Child, (IPTR)(cancel = SimpleButton(T(MSG_CANCEL))),
             End),
         End),
     End;
@@ -638,7 +705,7 @@ static void show_found(void)
         snprintf(it->label, sizeof it->label, "%s", p);
     }
     if (G.pfile.n) G.files_found++;
-    pick_fill(&G.pfile, G.pfile.n ? NULL : "(no files)");
+    pick_fill(&G.pfile, G.pfile.n ? NULL : T(MSG_NO_FILES));
     if (G.autofind) {
         /* unattended: take the first match and send the composer */
         G.autofind = 0;
@@ -677,9 +744,9 @@ static void refresh_locations(void)
     const char *proj = oc_app_project(G.oc);
     int n = oc_view_locations(store(), oc_app_listed(G.oc), proj, G.ploc.items, MAX_ITEMS);
     G.ploc.n = n < MAX_ITEMS ? n : MAX_ITEMS;
-    pick_fill(&G.ploc, "Whole project");
+    pick_fill(&G.ploc, T(MSG_WHOLE_PROJECT));
     const char *loc = oc_app_location(G.oc);
-    if (!*loc) { set_text_utf8(G.ploc.text, "Whole project"); return; }
+    if (!*loc) { set(G.ploc.text, MUIA_Text_Contents, (IPTR)T(MSG_WHOLE_PROJECT)); return; }
     char rel[400];
     const char *root = oc_view_project_dir(store(), proj);
     size_t rl = strlen(root);
@@ -697,7 +764,7 @@ static int use_typed_location(const char *text)
     char dir[400];
     if (!text || !*text) { oc_app_set_location(G.oc, NULL); refresh_locations(); return 0; }
     if (oc_view_location_resolve(root, text, dir, sizeof dir)) {
-        set_text_utf8(G.notice, "Folder: give a path below the project, or a full path");
+        set(G.notice, MUIA_Text_Contents, (IPTR)T(MSG_FOLDER_HINT));
         return -1;
     }
     oc_app_set_location(G.oc, dir);
@@ -712,9 +779,9 @@ static void diff_status(void)
     if (!G.dstatus) return;
     const char *r = oc_app_reverted(G.oc);
     char line[200];
-    if (*r) snprintf(line, sizeof line, "Reverted to before %s: Undo, or Keep to make it final", r);
-    else snprintf(line, sizeof line, "%d file(s)", (int)json_array_size(oc_app_diffs(G.oc)));
-    set_text_utf8(G.dstatus, line);
+    if (*r) snprintf(line, sizeof line, T(MSG_REVERTED_FMT), r);
+    else snprintf(line, sizeof line, T(MSG_FILES_FMT), (int)json_array_size(oc_app_diffs(G.oc)));
+    set(G.dstatus, MUIA_Text_Contents, (IPTR)line);
     if (*r) G.revert_seen = 1;
 }
 
@@ -733,7 +800,7 @@ static void request_diff(void)
     LONG src = XGET(G.dsrc, MUIA_Cycle_Active);
     if (src == 0) oc_app_diff_turn(G.oc, NULL);
     else oc_app_diff_working(G.oc);
-    set_text_utf8(G.dstatus, "Loading...");
+    set(G.dstatus, MUIA_Text_Contents, (IPTR)T(MSG_LOADING));
 }
 
 static void show_diffs(void)
@@ -764,20 +831,22 @@ static void show_diffs(void)
 
 static Object *make_diff_window(void)
 {
-    static const char *sources[] = { "Last turn", "Working copy (git)", NULL };
+    static const char *sources[3];
+    sources[0] = T(MSG_LAST_TURN);
+    sources[1] = T(MSG_WORKING_COPY);
     Object *brev, *bundo, *bkeep, *bclose;
     Object *w = WindowObject,
-        MUIA_Window_Title, (IPTR)"OpenCode - changes",
+        MUIA_Window_Title, (IPTR)T(MSG_DIFF_TITLE),
         MUIA_Window_ID, MAKE_ID('O','C','D','F'),
         WindowContents, (IPTR)(VGroup,
             Child, (IPTR)(HGroup,
                 Child, (IPTR)(G.dsrc = CycleObject, MUIA_Cycle_Entries, (IPTR)sources, MUIA_CycleChain, 1, End),
                 Child, (IPTR)(G.dsides = checkmark(FALSE)),
-                Child, (IPTR)Label1("Side by side"),
+                Child, (IPTR)Label1(T(MSG_SIDE_BY_SIDE)),
                 Child, (IPTR)HSpace(0),
-                Child, (IPTR)(brev = SimpleButton("_Revert turn")),
-                Child, (IPTR)(bundo = SimpleButton("_Undo revert")),
-                Child, (IPTR)(bkeep = SimpleButton("_Keep revert")),
+                Child, (IPTR)(brev = SimpleButton(T(MSG_REVERT_TURN))),
+                Child, (IPTR)(bundo = SimpleButton(T(MSG_UNDO_REVERT))),
+                Child, (IPTR)(bkeep = SimpleButton(T(MSG_KEEP_REVERT))),
             End),
             Child, (IPTR)(HGroup,
                 Child, (IPTR)(ListviewObject, MUIA_HorizWeight, 30, MUIA_CycleChain, 1,
@@ -787,14 +856,14 @@ static Object *make_diff_window(void)
                 End),
                 Child, (IPTR)BalanceObject, End,
                 Child, (IPTR)(HGroup, MUIA_HorizWeight, 100, MUIA_Group_Spacing, 0,
-                    Child, (IPTR)(G.dview = NewObject(G.dvc->mcc_Class, NULL, MUIA_Frame, MUIV_Frame_Text,
+                    Child, (IPTR)(G.dview = NewObject(G.dvc->mcc_Class, NULL, MUIA_Frame, MUIV_Frame_Text, MUIA_Background, MUII_ReadListBack,
                         MUIA_FillArea, FALSE, TAG_DONE)),
                     Child, (IPTR)(G.dprop = ScrollbarObject, MUIA_Prop_UseWinBorder, 0, End),
                 End),
             End),
             Child, (IPTR)(HGroup,
                 Child, (IPTR)(G.dstatus = TextObject, MUIA_Text_Contents, (IPTR)"", End),
-                Child, (IPTR)(bclose = SimpleButton("_Close")),
+                Child, (IPTR)(bclose = SimpleButton(T(MSG_CLOSE))),
             End),
         End),
     End;
@@ -834,7 +903,8 @@ static void flist_add(const char *path, const char *label)
 static void show_dir(void)
 {
     const char *dir = oc_app_dir_path(G.oc);
-    set_text_utf8(G.fpath, *dir ? dir : "(top)");
+    if (*dir) set_text_utf8(G.fpath, dir);
+    else set(G.fpath, MUIA_Text_Contents, (IPTR)T(MSG_TOP));
     flist_clear();
     if (*dir) flist_add("..", "../");
     for (int pass = 0; pass < 2; pass++) {
@@ -868,7 +938,7 @@ static void show_file(void)
     oc_diff *d;
     if (binary) {
         char note[96];
-        snprintf(note, sizeof note, "(binary file, %lu bytes)", (unsigned long)len);
+        snprintf(note, sizeof note, T(MSG_BINARY_FMT), (unsigned long)len);
         d = oc_diff_text(note, strlen(note));
     } else d = oc_diff_text(b, len);
     DoMethod(G.fview, MUIM_DiffView_Set, (IPTR)d);
@@ -881,7 +951,7 @@ static void show_file(void)
 static void show_found_files(void)
 {
     G.ffind_pending = 0;
-    set_text_utf8(G.fpath, "Search results");
+    set(G.fpath, MUIA_Text_Contents, (IPTR)T(MSG_SEARCH_RESULTS));
     flist_clear();
     size_t i;
     json_t *e;
@@ -916,13 +986,13 @@ static Object *make_files_window(void)
 {
     Object *bup, *bclose;
     Object *w = WindowObject,
-        MUIA_Window_Title, (IPTR)"OpenCode - files",
+        MUIA_Window_Title, (IPTR)T(MSG_FILES_TITLE),
         MUIA_Window_ID, MAKE_ID('O','C','F','L'),
         WindowContents, (IPTR)(VGroup,
             Child, (IPTR)(HGroup,
-                Child, (IPTR)(bup = SimpleButton("_Up")),
+                Child, (IPTR)(bup = SimpleButton(T(MSG_UP))),
                 Child, (IPTR)(G.fpath = TextObject, TextFrame, MUIA_Background, MUII_TextBack, MUIA_Text_Contents, (IPTR)"", End),
-                Child, (IPTR)Label2("Find"),
+                Child, (IPTR)Label2(T(MSG_FIND)),
                 Child, (IPTR)(G.ffind = StringObject, StringFrame, MUIA_String_MaxLen, 200, MUIA_CycleChain, 1,
                     MUIA_HorizWeight, 40, End),
             End),
@@ -936,13 +1006,13 @@ static Object *make_files_window(void)
                 Child, (IPTR)(VGroup, MUIA_HorizWeight, 100,
                     Child, (IPTR)(G.fname = TextObject, MUIA_Text_Contents, (IPTR)"", End),
                     Child, (IPTR)(HGroup, MUIA_Group_Spacing, 0,
-                        Child, (IPTR)(G.fview = NewObject(G.dvc->mcc_Class, NULL, MUIA_Frame, MUIV_Frame_Text,
+                        Child, (IPTR)(G.fview = NewObject(G.dvc->mcc_Class, NULL, MUIA_Frame, MUIV_Frame_Text, MUIA_Background, MUII_ReadListBack,
                             MUIA_FillArea, FALSE, TAG_DONE)),
                         Child, (IPTR)(G.fprop = ScrollbarObject, MUIA_Prop_UseWinBorder, 0, End),
                     End),
                 End),
             End),
-            Child, (IPTR)(HGroup, Child, (IPTR)HSpace(0), Child, (IPTR)(bclose = SimpleButton("_Close")), End),
+            Child, (IPTR)(HGroup, Child, (IPTR)HSpace(0), Child, (IPTR)(bclose = SimpleButton(T(MSG_CLOSE))), End),
         End),
     End;
     if (!w) return NULL;
@@ -977,7 +1047,9 @@ static int part_items(const json_t *part, int (*fmt)(const json_t *, oc_view_ite
 {
     if (json_is_string(part)) {
         snprintf(it[0].id, sizeof it[0].id, "%s", "");
-        snprintf(it[0].label, sizeof it[0].label, "Error: %s", json_string_value(part));
+        char *l = cs_to_utf8(T(MSG_ERROR_FMT));   /* labels are UTF-8 */
+        snprintf(it[0].label, sizeof it[0].label, l ? l : "%s", json_string_value(part));
+        free(l);
         return -1;
     }
     return fmt(part, it, max);
@@ -1002,22 +1074,33 @@ static void show_status(void)
     oc_view_vcs(json_object_get(in, "vcs"), json_object_get(in, "vcs_status"), json_object_get(in, "branches"), line, sizeof line);
     set_text_utf8(G.svcs, line);
     oc_view_usage(json_object_get(in, "usage"), line, sizeof line);
-    set_text_utf8(G.susage, json_object_get(in, "usage") ? line : "Usage: ...");
+    if (json_object_get(in, "usage")) set_text_utf8(G.susage, line);
+    else set(G.susage, MUIA_Text_Contents, (IPTR)T(MSG_USAGE_WAIT));
 
     n = part_items(json_object_get(in, "mcp"), oc_view_mcp, it, MAX_ROWS);
     G.nsmcp = n > 0 ? n : 0;
     for (int i = 0; i < G.nsmcp; i++) snprintf(G.smcp_ids[i], sizeof G.smcp_ids[i], "%s", it[i].id);
-    fill_items(G.smcp, it, n < 0 ? 1 : n, json_object_get(in, "mcp") ? "No MCP servers" : "...");
+    fill_items(G.smcp, it, n < 0 ? 1 : n, json_object_get(in, "mcp") ? T(MSG_NO_MCP) : "...");
     if (n > G.s_mcp) G.s_mcp = n;
     n = part_items(json_object_get(in, "vcs_status"), oc_view_vcs_files, it, MAX_ROWS);
-    fill_items(G.sfiles, it, n < 0 ? 1 : n, json_object_get(in, "vcs_status") ? "No changes" : "...");
+    fill_items(G.sfiles, it, n < 0 ? 1 : n, json_object_get(in, "vcs_status") ? T(MSG_NO_CHANGES) : "...");
     if (n > G.s_files) G.s_files = n;
     n = part_items(json_object_get(in, "provider"), oc_view_providers, it, MAX_ROWS);
-    fill_items(G.sprov, it, n < 0 ? 1 : n, json_object_get(in, "provider") ? "No providers" : "...");
+    fill_items(G.sprov, it, n < 0 ? 1 : n, json_object_get(in, "provider") ? T(MSG_NO_PROVIDERS) : "...");
     if (n > G.s_prov) G.s_prov = n;
     n = part_items(json_object_get(in, "plugin"), oc_view_plugins, it, MAX_ROWS);
-    fill_items(G.splug, it, n < 0 ? 1 : n, json_object_get(in, "plugin") ? "No plugins" : "...");
+    G.nsplug = n > 0 ? n : 0;
+    for (int i = 0; i < G.nsplug; i++) snprintf(G.splug_ids[i], sizeof G.splug_ids[i], "%s", it[i].id);
+    fill_items(G.splug, it, n < 0 ? 1 : n, json_object_get(in, "plugin") ? T(MSG_NO_PLUGINS) : "...");
     if (n > G.s_plug) G.s_plug = n;
+    n = part_items(json_object_get(in, "integration"), oc_view_integrations, it, MAX_ROWS);
+    G.nskeys = n > 0 ? n : 0;
+    for (int i = 0; i < G.nskeys; i++) snprintf(G.skey_ids[i], sizeof G.skey_ids[i], "%s", it[i].id);
+    fill_items(G.skeys, it, n < 0 ? 1 : n, json_object_get(in, "integration") ? T(MSG_NO_PROVIDERS) : "...");
+    n = part_items(json_object_get(in, "worktree"), oc_view_worktrees, it, MAX_ROWS);
+    G.nswt = n > 0 ? n : 0;
+    for (int i = 0; i < G.nswt; i++) snprintf(G.swt_ids[i], sizeof G.swt_ids[i], "%s", it[i].id);
+    fill_items(G.swt, it, n < 0 ? 1 : n, json_object_get(in, "worktree") ? T(MSG_NO_WORKTREES) : "...");
     G.status_answers++;
     if (G.automcp == 1 && G.status_answers > G.mcp_mark) {
         /* the MCP list fetched again after the unattended connect or disconnect */
@@ -1050,49 +1133,203 @@ static Object *string_list(void)
 
 static Object *make_status_window(void)
 {
-    Object *bcon, *bdis, *bref, *bclose;
+    static const char *pages[5];
+    pages[0] = T(MSG_PAGE_OVERVIEW);
+    pages[1] = T(MSG_PAGE_PROVIDERS);
+    pages[2] = T(MSG_PAGE_PLUGINS);
+    pages[3] = T(MSG_PAGE_WORKTREES);
+    Object *bcon, *bdis, *bref, *bclose, *bkey, *bunkey, *bcheck, *bupd, *bwtc, *bwtr, *bwto;
     Object *w = WindowObject,
-        MUIA_Window_Title, (IPTR)"OpenCode - status",
+        MUIA_Window_Title, (IPTR)T(MSG_STATUS_TITLE),
         MUIA_Window_ID, MAKE_ID('O','C','S','T'),
         MUIA_Window_Width, MUIV_Window_Width_Visible(60),
         MUIA_Window_Height, MUIV_Window_Height_Visible(55),
         WindowContents, (IPTR)(VGroup,
-            Child, (IPTR)(G.svcs = TextObject, TextFrame, MUIA_Background, MUII_TextBack, MUIA_Text_Contents, (IPTR)"", End),
-            Child, (IPTR)(HGroup,
+            Child, (IPTR)(G.sreg = RegisterGroup(pages), MUIA_CycleChain, 1,
+                /* overview: git, MCP, changed files, providers in use, usage */
                 Child, (IPTR)(VGroup,
-                    Child, (IPTR)labelled("MCP servers", G.smcp = string_list()),
+                    Child, (IPTR)(G.svcs = TextObject, TextFrame, MUIA_Background, MUII_TextBack, MUIA_Text_Contents, (IPTR)"", End),
                     Child, (IPTR)(HGroup,
-                        Child, (IPTR)(bcon = SimpleButton("C_onnect")),
-                        Child, (IPTR)(bdis = SimpleButton("_Disconnect")),
+                        Child, (IPTR)(VGroup,
+                            Child, (IPTR)labelled(T(MSG_MCP_SERVERS), G.smcp = string_list()),
+                            Child, (IPTR)(HGroup,
+                                Child, (IPTR)(bcon = SimpleButton(T(MSG_CONNECT_BTN))),
+                                Child, (IPTR)(bdis = SimpleButton(T(MSG_DISCONNECT))),
+                            End),
+                        End),
+                        Child, (IPTR)BalanceObject, End,
+                        Child, (IPTR)labelled(T(MSG_CHANGED_FILES), G.sfiles = string_list()),
+                    End),
+                    Child, (IPTR)labelled(T(MSG_PROVIDERS), G.sprov = string_list()),
+                    Child, (IPTR)(G.susage = TextObject, TextFrame, MUIA_Background, MUII_TextBack, MUIA_Text_Contents, (IPTR)"", End),
+                End),
+                /* providers: keys stored on the server */
+                Child, (IPTR)(VGroup,
+                    Child, (IPTR)labelled(T(MSG_KEYS), G.skeys = string_list()),
+                    Child, (IPTR)(HGroup,
+                        Child, (IPTR)(bkey = SimpleButton(T(MSG_SET_KEY))),
+                        Child, (IPTR)(bunkey = SimpleButton(T(MSG_REMOVE_KEY))),
+                        Child, (IPTR)HSpace(0),
                     End),
                 End),
-                Child, (IPTR)BalanceObject, End,
-                Child, (IPTR)labelled("Changed files (double-click: diff)", G.sfiles = string_list()),
+                /* plugins */
+                Child, (IPTR)(VGroup,
+                    Child, (IPTR)labelled(T(MSG_PLUGINS), G.splug = string_list()),
+                    Child, (IPTR)(HGroup,
+                        Child, (IPTR)(bcheck = SimpleButton(T(MSG_CHECK_UPDATES))),
+                        Child, (IPTR)(bupd = SimpleButton(T(MSG_UPDATE_PLUGIN))),
+                        Child, (IPTR)HSpace(0),
+                    End),
+                End),
+                /* worktrees */
+                Child, (IPTR)(VGroup,
+                    Child, (IPTR)labelled(T(MSG_WORKTREES), G.swt = string_list()),
+                    Child, (IPTR)(HGroup,
+                        Child, (IPTR)Label2(T(MSG_WT_NAME)),
+                        Child, (IPTR)(G.swtname = StringObject, StringFrame, MUIA_String_MaxLen, 100, MUIA_CycleChain, 1, End),
+                        Child, (IPTR)(bwtc = SimpleButton(T(MSG_WT_CREATE))),
+                    End),
+                    Child, (IPTR)(HGroup,
+                        Child, (IPTR)(bwto = SimpleButton(T(MSG_WT_OPEN))),
+                        Child, (IPTR)(bwtr = SimpleButton(T(MSG_WT_REMOVE))),
+                        Child, (IPTR)HSpace(0),
+                    End),
+                End),
             End),
-            Child, (IPTR)BalanceObject, End,
             Child, (IPTR)(HGroup,
-                Child, (IPTR)labelled("Providers", G.sprov = string_list()),
-                Child, (IPTR)BalanceObject, End,
-                Child, (IPTR)labelled("Plugins", G.splug = string_list()),
-            End),
-            Child, (IPTR)(G.susage = TextObject, TextFrame, MUIA_Background, MUII_TextBack, MUIA_Text_Contents, (IPTR)"", End),
-            Child, (IPTR)(HGroup,
-                Child, (IPTR)(bref = SimpleButton("_Refresh")),
+                Child, (IPTR)(bref = SimpleButton(T(MSG_REFRESH))),
                 Child, (IPTR)HSpace(0),
-                Child, (IPTR)(bclose = SimpleButton("_Close")),
+                Child, (IPTR)(bclose = SimpleButton(T(MSG_CLOSE))),
             End),
         End),
     End;
     if (!w) return NULL;
-    DoMethod(bcon, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_SCONNECT);
-    DoMethod(bdis, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_SDISCONNECT);
-    DoMethod(bref, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_SREFRESH);
-    DoMethod(bclose, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_SCLOSE);
+    struct { Object *o; ULONG id; } b[] = { { bcon, ID_SCONNECT }, { bdis, ID_SDISCONNECT }, { bref, ID_SREFRESH },
+        { bclose, ID_SCLOSE }, { bkey, ID_SETKEY }, { bunkey, ID_REMOVEKEY }, { bcheck, ID_PLUGCHECK },
+        { bupd, ID_PLUGUPDATE }, { bwtc, ID_WTCREATE }, { bwtr, ID_WTREMOVE }, { bwto, ID_WTOPEN } };
+    for (size_t i = 0; i < sizeof b / sizeof b[0]; i++)
+        DoMethod(b[i].o, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, b[i].id);
     DoMethod(w, MUIM_Notify, MUIA_Window_CloseRequest, TRUE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_SCLOSE);
     Object *lv = (Object *)XGET(G.sfiles, MUIA_Parent);
     if (lv) DoMethod(lv, MUIM_Notify, MUIA_Listview_DoubleClick, TRUE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_SFILE);
+    lv = (Object *)XGET(G.skeys, MUIA_Parent);
+    if (lv) DoMethod(lv, MUIM_Notify, MUIA_Listview_DoubleClick, TRUE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_SETKEY);
     return w;
 }
+
+/* the key window: one secret field; the key goes to the server and is cleared here at once */
+static Object *make_key_window(void)
+{
+    Object *bsave, *bcancel;
+    Object *w = WindowObject,
+        MUIA_Window_Title, (IPTR)T(MSG_KEY_TITLE),
+        MUIA_Window_ID, MAKE_ID('O','C','K','Y'),
+        WindowContents, (IPTR)(VGroup,
+            Child, (IPTR)(G.kfor = TextObject, MUIA_Text_Contents, (IPTR)"", MUIA_Text_PreParse, (IPTR)"\33b", End),
+            Child, (IPTR)(ColGroup(2),
+                Child, (IPTR)Label2(T(MSG_KEY)),
+                Child, (IPTR)(G.kkey = StringObject, StringFrame, MUIA_String_Secret, TRUE, MUIA_String_MaxLen, 512,
+                    MUIA_CycleChain, 1, End),
+                Child, (IPTR)Label2(T(MSG_KEY_LABEL)),
+                Child, (IPTR)(G.klabel = StringObject, StringFrame, MUIA_String_MaxLen, 100, MUIA_CycleChain, 1, End),
+            End),
+            Child, (IPTR)(TextObject, MUIA_Text_Contents, (IPTR)T(MSG_KEY_NOTE), End),
+            Child, (IPTR)(HGroup,
+                Child, (IPTR)(bsave = SimpleButton(T(MSG_SAVE))),
+                Child, (IPTR)HSpace(0),
+                Child, (IPTR)(bcancel = SimpleButton(T(MSG_CANCEL))),
+            End),
+        End),
+    End;
+    if (!w) return NULL;
+    DoMethod(bsave, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_KEYSAVE);
+    DoMethod(G.kkey, MUIM_Notify, MUIA_String_Acknowledge, MUIV_EveryTime, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_KEYSAVE);
+    DoMethod(bcancel, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_KEYCANCEL);
+    DoMethod(w, MUIM_Notify, MUIA_Window_CloseRequest, TRUE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_KEYCANCEL);
+    return w;
+}
+
+static void key_close(void)
+{
+    set(G.kkey, MUIA_String_Contents, (IPTR)"");
+    set(G.klabel, MUIA_String_Contents, (IPTR)"");
+    set(G.kwin, MUIA_Window_Open, FALSE);
+}
+
+static const char *active_id(Object *list, char ids[][100], int n)
+{
+    LONG i = XGET(list, MUIA_List_Active);
+    return i >= 0 && i < n ? ids[i] : NULL;
+}
+
+static void status_act(ULONG id)
+{
+    const json_t *ig = json_object_get(oc_app_info(G.oc), "integration");
+    char line[300];
+    switch (id) {
+    case ID_SETKEY: {
+        const char *k = active_id(G.skeys, G.skey_ids, G.nskeys);
+        if (!k) break;
+        if (!oc_view_integration_takes_key(ig, k)) {
+            snprintf(line, sizeof line, T(MSG_NO_KEY_METHOD), k);
+            set(G.notice, MUIA_Text_Contents, (IPTR)line);
+            break;
+        }
+        snprintf(G.key_for, sizeof G.key_for, "%s", k);
+        snprintf(line, sizeof line, T(MSG_KEY_FOR_FMT), k);
+        set(G.kfor, MUIA_Text_Contents, (IPTR)line);
+        set(G.kwin, MUIA_Window_Open, TRUE);
+        set(G.kwin, MUIA_Window_ActiveObject, (IPTR)G.kkey);
+        break;
+    }
+    case ID_KEYSAVE: {
+        char *key = cs_to_utf8((const char *)XGET(G.kkey, MUIA_String_Contents));
+        char *lab = cs_to_utf8((const char *)XGET(G.klabel, MUIA_String_Contents));
+        if (key && *key && *G.key_for) oc_app_set_key(G.oc, G.key_for, key, lab && *lab ? lab : "AROS");
+        if (key) memset(key, 0, strlen(key));
+        free(key);
+        free(lab);
+        key_close();
+        break;
+    }
+    case ID_KEYCANCEL: key_close(); break;
+    case ID_REMOVEKEY: {
+        const char *k = active_id(G.skeys, G.skey_ids, G.nskeys);
+        const char *cred = k ? oc_view_integration_credential(ig, k) : NULL;
+        if (cred) oc_app_remove_key(G.oc, cred);
+        else if (k) {
+            snprintf(line, sizeof line, T(MSG_NO_KEY_STORED), k);
+            set(G.notice, MUIA_Text_Contents, (IPTR)line);
+        }
+        break;
+    }
+    case ID_PLUGCHECK: oc_app_plugin_check(G.oc); break;
+    case ID_PLUGUPDATE: {
+        LONG i = XGET(G.splug, MUIA_List_Active);
+        if (i >= 0 && i < G.nsplug && *G.splug_ids[i]) {
+            const char *t = G.splug_ids[i];
+            oc_app_plugin_update(G.oc, &t, 1);
+        }
+        break;
+    }
+    case ID_WTCREATE: {
+        char *name = cs_to_utf8((const char *)XGET(G.swtname, MUIA_String_Contents));
+        oc_app_worktree_create(G.oc, name && *name ? name : NULL, NULL);
+        free(name);
+        break;
+    }
+    case ID_WTREMOVE: case ID_WTOPEN: {
+        LONG i = XGET(G.swt, MUIA_List_Active);
+        if (i < 0 || i >= G.nswt) break;
+        if (id == ID_WTREMOVE) oc_app_worktree_remove(G.oc, G.swt_ids[i]);
+        else { oc_app_set_location(G.oc, G.swt_ids[i]); refresh_locations(); refresh_rows(); }
+        break;
+    }
+    }
+}
+
+static void refresh_tabs(void);
+static void show_alerts(void);
 
 static void pump(void)
 {
@@ -1113,6 +1350,8 @@ static void pump(void)
     if (w & OC_APP_CATALOG) refresh_catalog();
     else if (w & (OC_APP_SELECTED | OC_APP_STATUS | OC_APP_TRANSCRIPT)) refresh_choice();
     if (w & OC_APP_NOTICE) { set_text_utf8(G.notice, oc_app_notice(G.oc)); G.notices++; }
+    if (w & (OC_APP_TABS | OC_APP_SELECTED | OC_APP_ROWS)) refresh_tabs();
+    if (w & OC_APP_ALERT) show_alerts();
 }
 
 /* ---------------------------------------------------------------- windows */
@@ -1120,26 +1359,26 @@ static void pump(void)
 static Object *make_connect_window(const char *url)
 {
     return WindowObject,
-        MUIA_Window_Title, (IPTR)"OpenCode - connect",
+        MUIA_Window_Title, (IPTR)T(MSG_CONNECT_TITLE),
         MUIA_Window_ID, MAKE_ID('O','C','C','N'),
         WindowContents, (IPTR)(VGroup,
             Child, (IPTR)(ColGroup(2),
-                Child, (IPTR)Label2("Saved"),
-                Child, (IPTR)make_pick(&G.psrv, ID_SRV, "(none)"),
-                Child, (IPTR)Label2("Server"),
+                Child, (IPTR)Label2(T(MSG_SAVED)),
+                Child, (IPTR)make_pick(&G.psrv, ID_SRV, T(MSG_NONE)),
+                Child, (IPTR)Label2(T(MSG_SERVER)),
                 Child, (IPTR)(G.curl = StringObject, StringFrame, MUIA_String_Contents, (IPTR)(url ? url : "http://"),
                     MUIA_String_MaxLen, 256, MUIA_CycleChain, 1, End),
-                Child, (IPTR)Label2("Password"),
+                Child, (IPTR)Label2(T(MSG_PASSWORD)),
                 Child, (IPTR)(G.cpw = StringObject, StringFrame, MUIA_String_Secret, TRUE, MUIA_String_MaxLen, 256,
                     MUIA_CycleChain, 1, End),
-                Child, (IPTR)Label2("Pair code"),
+                Child, (IPTR)Label2(T(MSG_PAIR_CODE)),
                 Child, (IPTR)(G.cpair = StringObject, StringFrame, MUIA_String_MaxLen, 64, MUIA_CycleChain, 1, End),
-                Child, (IPTR)Label1("Remember"),
+                Child, (IPTR)Label1(T(MSG_REMEMBER)),
                 Child, (IPTR)(HGroup, Child, (IPTR)(G.csave = checkmark(TRUE)), Child, (IPTR)HSpace(0), End),
             End),
             Child, (IPTR)(G.cmsg = TextObject, MUIA_Text_Contents, (IPTR)"", End),
             Child, (IPTR)(HGroup, Child, (IPTR)HSpace(0),
-                Child, (IPTR)(G.cbtn = SimpleButton("_Connect")), End),
+                Child, (IPTR)(G.cbtn = SimpleButton(T(MSG_CONNECT))), End),
         End),
     End;
 }
@@ -1216,7 +1455,7 @@ static int copy_text(int reply, char *res, size_t n)
     if (back) FreeVec(back);
     free(l);
     if (!rc) G.copies++;
-    set_text_utf8(G.notice, rc ? "Copy failed." : reply ? "Last reply copied." : "Transcript copied.");
+    set(G.notice, MUIA_Text_Contents, (IPTR)T(rc ? MSG_COPY_FAILED : reply ? MSG_REPLY_COPIED : MSG_TRANSCRIPT_COPIED));
     return rc;
 }
 
@@ -1293,6 +1532,242 @@ static struct MUI_Command *rexx_commands(void)
     return rexx_cmds;
 }
 
+/* ---------------------------------------------------------------- tabs */
+
+static void act(ULONG id);
+
+/* the open sessions as a row of buttons above the transcript; rebuilt only when a label,
+ * the order or the selection changed */
+static void refresh_tabs(void)
+{
+    if (!G.oc || !G.tabgrp) return;
+    const json_t *tabs = oc_app_tabs(G.oc);
+    int n = (int)json_array_size(tabs);
+    if (n > OC_APP_TABS_MAX) n = OC_APP_TABS_MAX;
+    const char *sel = oc_app_selected(G.oc);
+    char labels[OC_APP_TABS_MAX][80], ids[OC_APP_TABS_MAX][96];
+    int same = n == G.ntabbtn;
+    for (int i = 0; i < n; i++) {
+        const char *id = json_string_value(json_array_get(tabs, (size_t)i));
+        char lab[160];
+        char *untitled = cs_to_utf8(T(MSG_UNTITLED));
+        oc_view_tab_label(store(), oc_app_listed(G.oc), id, untitled, 22, lab, sizeof lab);
+        free(untitled);
+        char *l = cs_to_local(lab, -1);
+        snprintf(labels[i], sizeof labels[i], "%s%s", !strcmp(id, sel) ? "\33b" : "", l ? l : "?");
+        free(l);
+        snprintf(ids[i], sizeof ids[i], "%s", id);
+        if (same && (strcmp(labels[i], G.tablabels[i]) || strcmp(ids[i], G.tabids[i]))) same = 0;
+    }
+    if (same) return;
+    DoMethod(G.tabgrp, MUIM_Group_InitChange);
+    struct List *kids = (struct List *)XGET(G.tabgrp, MUIA_Group_ChildList);
+    Object *o, *state = kids ? (Object *)kids->lh_Head : NULL;
+    Object *old[OC_APP_TABS_MAX + 2];
+    int nold = 0;
+    while (state && (o = NextObject(&state)) && nold < OC_APP_TABS_MAX + 2) old[nold++] = o;
+    for (int i = 0; i < nold; i++) { DoMethod(G.tabgrp, OM_REMMEMBER, (IPTR)old[i]); MUI_DisposeObject(old[i]); }
+    G.ntabbtn = 0;
+    for (int i = 0; i < n; i++) {
+        int on = !strcmp(ids[i], sel);
+        Object *b = TextObject, ButtonFrame, MUIA_Font, MUIV_Font_Button, MUIA_Text_PreParse, (IPTR)"\33c",
+            MUIA_Text_Contents, (IPTR)labels[i], MUIA_InputMode, MUIV_InputMode_RelVerify,
+            MUIA_Background, on ? MUII_SelectedBack : MUII_ButtonBack, MUIA_CycleChain, 1, End;
+        if (!b) continue;
+        DoMethod(G.tabgrp, OM_ADDMEMBER, (IPTR)b);
+        DoMethod(b, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_TAB0 + i);
+        G.tabbtn[G.ntabbtn] = b;
+        snprintf(G.tablabels[G.ntabbtn], sizeof G.tablabels[0], "%s", labels[i]);
+        snprintf(G.tabids[G.ntabbtn], sizeof G.tabids[0], "%s", ids[i]);
+        G.ntabbtn++;
+    }
+    Object *sp = HSpace(0);
+    if (sp) DoMethod(G.tabgrp, OM_ADDMEMBER, (IPTR)sp);
+    DoMethod(G.tabgrp, MUIM_Group_ExitChange);
+    set(G.tabrow, MUIA_ShowMe, n > 0);
+    /* the open tabs are kept per server, so they come back after a restart */
+    char line[sizeof G.tabs_saved] = "";
+    for (int i = 0; i < n; i++) snprintf(line + strlen(line), sizeof line - strlen(line), "%s%s", i ? " " : "", ids[i]);
+    if (*G.base && strcmp(line, G.tabs_saved)) {
+        snprintf(G.tabs_saved, sizeof G.tabs_saved, "%s", line);
+        char *v = strdup(line);
+        if (v) { oc_local_set_pick(G.local, G.base, "tabs", v); oc_local_save(G.local); free(v); }
+    }
+}
+
+static void restore_tabs(void)
+{
+    const char *saved = oc_local_pick(G.local, G.base, "tabs");
+    snprintf(G.tabs_saved, sizeof G.tabs_saved, "%s", saved);
+    json_t *ids = json_array();
+    char buf[sizeof G.tabs_saved];
+    snprintf(buf, sizeof buf, "%s", saved);
+    for (char *t = strtok(buf, " "); t; t = strtok(NULL, " ")) json_array_append_new(ids, json_string(t));
+    oc_app_open_tabs(G.oc, ids);
+    json_decref(ids);
+}
+
+/* ---------------------------------------------------------------- notifications */
+
+/* application.library, when the system has it: a pop-up for a session that finished or asks
+ * for something while its window is not in front; double-clicking it opens the session */
+static void app_register(void)
+{
+    ApplicationBase = OpenLibrary((CONST_STRPTR)"application.library", 0);
+    if (!ApplicationBase) return;
+    struct TagItem t[] = { { REGAPP_Description, (IPTR)"OpenCode client" }, { TAG_DONE, 0 } };
+    G.appid = RegisterApplicationA((CONST_STRPTR)"OpenCode", t);
+    if (!G.appid) return;
+    struct TagItem g[] = { { APPATTR_Port, (IPTR)&G.appport }, { TAG_DONE, 0 } };
+    GetApplicationAttrsA(G.appid, g);
+}
+
+static void app_unregister(void)
+{
+    if (G.appid) UnregisterApplicationA(G.appid, NULL);
+    if (ApplicationBase) CloseLibrary(ApplicationBase);
+    G.appid = 0;
+    G.appport = NULL;
+    ApplicationBase = NULL;
+}
+
+static void to_front(void)
+{
+    set(G.win, MUIA_Window_Open, TRUE);
+    DoMethod(G.win, MUIM_Window_ToFront);
+    set(G.win, MUIA_Window_Activate, TRUE);
+}
+
+/* 1 when the user asked to quit through the application */
+static int app_messages(void)
+{
+    int quit = 0;
+    struct ApplicationMsg *m;
+    while (G.appport && (m = (struct ApplicationMsg *)GetMsg(G.appport))) {
+        if (m->type == APPLIBMT_CustomMsg) {
+            const char *sid = ((struct ApplicationCustomMsg *)m)->customMsg;
+            if (sid && *sid && G.oc) { oc_app_select(G.oc, sid); G.alert_clicks++; }
+            to_front();
+        } else if (m->type == APPLIBMT_ToFront || m->type == APPLIBMT_Unhide) to_front();
+        else if (m->type == APPLIBMT_Quit || m->type == APPLIBMT_ForceQuit) quit = 1;
+        ReplyMsg(&m->msg);
+    }
+    return quit;
+}
+
+static void show_alerts(void)
+{
+    json_t *x;
+    while ((x = oc_app_take_alert(G.oc))) {
+        const char *sid = json_string_value(json_object_get(x, "session")) ?: "";
+        const char *kind = json_string_value(json_object_get(x, "kind")) ?: "";
+        G.alerts++;
+        int watching = XGET(G.win, MUIA_Window_Activate) && !strcmp(sid, oc_app_selected(G.oc));
+        if (watching && !G.notify_all) { json_decref(x); continue; }
+        const char *text = T(!strcmp(kind, "finished") ? MSG_ALERT_FINISHED :
+                             !strcmp(kind, "permission") ? MSG_ALERT_PERMISSION : MSG_ALERT_QUESTION);
+        char *title = cs_to_local(json_string_value(json_object_get(x, "title")) ?: "OpenCode", -1);
+        char t64[APPNOTIFY_TITLE_MAX], t160[APPNOTIFY_TEXT_MAX];
+        snprintf(t64, sizeof t64, "%s", title ? title : "OpenCode");
+        snprintf(t160, sizeof t160, "%s", text);
+        ULONG rc = 1;
+        if (G.appid) {
+            struct TagItem t[] = { { APPNOTIFY_Title, (IPTR)t64 }, { APPNOTIFY_Text, (IPTR)t160 },
+                                   { APPNOTIFY_PubScreenName, (IPTR)"FRONT" }, { APPNOTIFY_BackMsg, (IPTR)sid },
+                                   { APPNOTIFY_CloseOnDC, TRUE }, { TAG_DONE, 0 } };
+            rc = NotifyA(G.appid, t);
+        }
+        char line[300];
+        snprintf(line, sizeof line, T(MSG_ALERT_FMT), t64, t160);
+        if (rc != APPNOTIFY_OK_MSGQUEUED) set(G.notice, MUIA_Text_Contents, (IPTR)line);   /* no pop-up: the notice line */
+        G.notified++;
+        snprintf(G.last_alert, sizeof G.last_alert, "%s %s", kind, G.appid ? (rc == 0 ? "pop-up" : "refused") : "notice");
+        free(title);
+        json_decref(x);
+    }
+}
+
+/* ---------------------------------------------------------------- dropped files */
+
+static struct Hook drop_hook;
+
+/* a file from this machine, dropped on the window: attached inline to the next prompt that
+ * names it, and named in the composer */
+static void drop_path(const char *path)
+{
+    const char *name = (const char *)FilePart((CONST_STRPTR)path);
+    char line[300];
+    BPTR lock = Lock((CONST_STRPTR)path, ACCESS_READ);
+    struct FileInfoBlock *fib = AllocDosObject(DOS_FIB, NULL);
+    int dir = lock && fib && Examine(lock, fib) && fib->fib_DirEntryType > 0;
+    if (fib) FreeDosObject(DOS_FIB, fib);
+    if (lock) UnLock(lock);
+    if (dir || !*name) {
+        snprintf(line, sizeof line, T(MSG_DROP_FOLDER_FMT), path);
+        set(G.notice, MUIA_Text_Contents, (IPTR)line);
+        return;
+    }
+    BPTR fh = Open((CONST_STRPTR)path, MODE_OLDFILE);
+    size_t cap = 65536, len = 0;
+    char *buf = fh ? malloc(cap) : NULL;
+    int too_big = 0;
+    while (buf) {
+        if (len == cap) {
+            if (cap > (size_t)OC_APP_ATTACH_MAX) { too_big = 1; break; }
+            char *nb = realloc(buf, cap * 2);
+            if (!nb) { free(buf); buf = NULL; break; }
+            buf = nb;
+            cap *= 2;
+        }
+        LONG got = Read(fh, buf + len, (LONG)(cap - len));
+        if (got <= 0) break;
+        len += (size_t)got;
+    }
+    if (fh) Close(fh);
+    char *uname = cs_to_utf8(name);
+    int rc = buf && !too_big && len <= (size_t)OC_APP_ATTACH_MAX && uname ? oc_app_attach(G.oc, uname, NULL, buf, len) : -1;
+    free(buf);
+    free(uname);
+    if (rc) {
+        snprintf(line, sizeof line, T(too_big || len > (size_t)OC_APP_ATTACH_MAX ? MSG_DROP_TOO_BIG_FMT : MSG_DROP_UNREADABLE_FMT), name);
+        set(G.notice, MUIA_Text_Contents, (IPTR)line);
+        return;
+    }
+    /* "@name " at the end of the composer */
+    const char *t = (const char *)XGET(G.input, MUIA_String_Contents);
+    char *c = malloc(strlen(t ? t : "") + strlen(name) + 4);
+    if (c) {
+        size_t tl = strlen(t ? t : "");
+        sprintf(c, "%s%s@%s ", t ? t : "", tl && t[tl - 1] != ' ' ? " " : "", name);
+        set(G.input, MUIA_String_Contents, (IPTR)c);
+        free(c);
+    }
+    snprintf(line, sizeof line, T(MSG_DROPPED_FMT), name);
+    set(G.notice, MUIA_Text_Contents, (IPTR)line);
+    snprintf(G.last_drop, sizeof G.last_drop, "%s %lu bytes", name, (unsigned long)len);
+    G.drops++;
+    set(G.win, MUIA_Window_ActiveObject, (IPTR)G.input);
+}
+
+AROS_UFH3(IPTR, drop_entry,
+          AROS_UFHA(struct Hook *, h, A0),
+          AROS_UFHA(Object *, obj, A2),
+          AROS_UFHA(IPTR *, params, A1))
+{
+    AROS_USERFUNC_INIT
+    (void)h; (void)obj;
+    struct AppMessage *am = (struct AppMessage *)params[0];
+    for (LONG i = 0; am && G.oc && i < am->am_NumArgs; i++) {
+        struct WBArg *wa = &am->am_ArgList[i];
+        char path[1024];
+        if (!NameFromLock(wa->wa_Lock, (STRPTR)path, sizeof path)) continue;
+        if (wa->wa_Name && *wa->wa_Name) AddPart((STRPTR)path, wa->wa_Name, sizeof path);
+        drop_path(path);
+    }
+    return 0;
+    AROS_USERFUNC_EXIT
+}
+
 /* ---------------------------------------------------------------- menus */
 
 static Object *menu_item(const char *title, const char *key, ULONG id)
@@ -1303,42 +1778,53 @@ static Object *menu_item(const char *title, const char *key, ULONG id)
 static Object *make_menus(void)
 {
     return MenustripObject,
-        MUIA_Family_Child, (IPTR)(MenuObject, MUIA_Menu_Title, (IPTR)"Project",
-            MUIA_Family_Child, (IPTR)menu_item("New session", "N", ID_NEW),
-            MUIA_Family_Child, (IPTR)menu_item("Changes...", "D", ID_DIFF),
-            MUIA_Family_Child, (IPTR)menu_item("Files...", "F", ID_FILES),
-            MUIA_Family_Child, (IPTR)menu_item("Status...", "T", ID_STATUS),
+        MUIA_Family_Child, (IPTR)(MenuObject, MUIA_Menu_Title, (IPTR)T(MSG_MENU_PROJECT),
+            MUIA_Family_Child, (IPTR)menu_item(T(MSG_MENU_NEW), "N", ID_NEW),
+            MUIA_Family_Child, (IPTR)menu_item(T(MSG_MENU_CHANGES), "D", ID_DIFF),
+            MUIA_Family_Child, (IPTR)menu_item(T(MSG_MENU_FILES), "F", ID_FILES),
+            MUIA_Family_Child, (IPTR)menu_item(T(MSG_MENU_STATUS), "T", ID_STATUS),
             MUIA_Family_Child, (IPTR)(MenuitemObject, MUIA_Menuitem_Title, (IPTR)NM_BARLABEL, End),
-            MUIA_Family_Child, (IPTR)menu_item("Quit", "Q", MUIV_Application_ReturnID_Quit),
+            MUIA_Family_Child, (IPTR)menu_item(T(MSG_MENU_QUIT), "Q", MUIV_Application_ReturnID_Quit),
         End),
-        MUIA_Family_Child, (IPTR)(MenuObject, MUIA_Menu_Title, (IPTR)"Edit",
-            MUIA_Family_Child, (IPTR)menu_item("Copy transcript", "Y", ID_COPYT),
-            MUIA_Family_Child, (IPTR)menu_item("Copy last reply", "L", ID_COPYR),
+        MUIA_Family_Child, (IPTR)(MenuObject, MUIA_Menu_Title, (IPTR)T(MSG_MENU_EDIT),
+            MUIA_Family_Child, (IPTR)menu_item(T(MSG_MENU_COPYT), "Y", ID_COPYT),
+            MUIA_Family_Child, (IPTR)menu_item(T(MSG_MENU_COPYR), "L", ID_COPYR),
         End),
-        MUIA_Family_Child, (IPTR)(MenuObject, MUIA_Menu_Title, (IPTR)"Session",
-            MUIA_Family_Child, (IPTR)menu_item("Abort run", "B", ID_ABORT),
-            MUIA_Family_Child, (IPTR)menu_item("Find file (@)...", "@", ID_FIND),
+        MUIA_Family_Child, (IPTR)(MenuObject, MUIA_Menu_Title, (IPTR)T(MSG_MENU_SESSION),
+            MUIA_Family_Child, (IPTR)menu_item(T(MSG_MENU_ABORT), "B", ID_ABORT),
+            MUIA_Family_Child, (IPTR)menu_item(T(MSG_MENU_FIND), "@", ID_FIND),
+            MUIA_Family_Child, (IPTR)(MenuitemObject, MUIA_Menuitem_Title, (IPTR)NM_BARLABEL, End),
+            MUIA_Family_Child, (IPTR)menu_item(T(MSG_MENU_NEXTTAB), ".", ID_TABNEXT),
+            MUIA_Family_Child, (IPTR)menu_item(T(MSG_MENU_PREVTAB), ",", ID_TABPREV),
+            MUIA_Family_Child, (IPTR)menu_item(T(MSG_MENU_CLOSETAB), "W", ID_TABCLOSE),
         End),
     End;
 }
 
 static Object *make_main_window(void)
 {
-    Object *bnew, *bsend, *babort, *bonce, *balways, *breject, *bdiff, *bfiles, *bstat;
+    Object *bnew, *bsend, *babort, *bonce, *balways, *breject, *bdiff, *bfiles, *bstat, *bclosetab;
     Object *w = WindowObject,
         MUIA_Window_Title, (IPTR)"OpenCode",
-        MUIA_Window_ID, MAKE_ID('O','C','M','N'),
+        /* no MUIA_Window_ID: the main window always opens filling the screen below its title
+         * bar, so Zune knows its size from the start (a ChangeWindowBox after opening raced
+         * with the first relayout and was undone) */
+        MUIA_Window_LeftEdge, 0,
+        MUIA_Window_TopEdge, MUIV_Window_TopEdge_Delta(0),
+        MUIA_Window_Width, MUIV_Window_Width_Screen(100),
+        MUIA_Window_Height, MUIV_Window_Height_Screen(100),
         MUIA_Window_Menustrip, (IPTR)make_menus(),
+        MUIA_Window_AppWindow, TRUE,          /* files dropped from Wanderer are attached */
         WindowContents, (IPTR)(HGroup,
             Child, (IPTR)(VGroup, MUIA_HorizWeight, 30,
                 Child, (IPTR)(HGroup,
-                    Child, (IPTR)Label2("Search"),
+                    Child, (IPTR)Label2(T(MSG_SEARCH)),
                     Child, (IPTR)(G.search = StringObject, StringFrame, MUIA_String_MaxLen, 120, MUIA_CycleChain, 1, End),
                 End),
-                Child, (IPTR)make_pick(&G.pproj, ID_PROJECT, "All projects"),
-                Child, (IPTR)make_pick(&G.ploc, ID_LOC, "Whole project"),
+                Child, (IPTR)make_pick(&G.pproj, ID_PROJECT, T(MSG_ALL_PROJECTS)),
+                Child, (IPTR)make_pick(&G.ploc, ID_LOC, T(MSG_WHOLE_PROJECT)),
                 Child, (IPTR)(HGroup,
-                    Child, (IPTR)Label2("Folder"),
+                    Child, (IPTR)Label2(T(MSG_FOLDER)),
                     Child, (IPTR)(G.locstr = StringObject, StringFrame, MUIA_String_MaxLen, 380, MUIA_CycleChain, 1, End),
                 End),
                 Child, (IPTR)(ListviewObject, MUIA_CycleChain, 1,
@@ -1347,45 +1833,51 @@ static Object *make_main_window(void)
                         MUIA_List_DestructHook, MUIV_List_DestructHook_String, End),
                 End),
                 Child, (IPTR)(HGroup,
-                    Child, (IPTR)(bnew = SimpleButton("_New session")),
-                    Child, (IPTR)(bdiff = SimpleButton("_Changes")),
-                    Child, (IPTR)(bfiles = SimpleButton("_Files")),
-                    Child, (IPTR)(bstat = SimpleButton("S_tatus")),
+                    Child, (IPTR)(bnew = SimpleButton(T(MSG_NEW_SESSION_BTN))),
+                    Child, (IPTR)(bdiff = SimpleButton(T(MSG_CHANGES_BTN))),
+                    Child, (IPTR)(bfiles = SimpleButton(T(MSG_FILES_BTN))),
+                    Child, (IPTR)(bstat = SimpleButton(T(MSG_STATUS_BTN))),
                 End),
             End),
             Child, (IPTR)BalanceObject, End,
             Child, (IPTR)(VGroup, MUIA_HorizWeight, 100,
+                /* tabs: the open sessions, rebuilt by refresh_tabs() */
+                Child, (IPTR)(G.tabrow = HGroup, MUIA_ShowMe, FALSE,
+                    Child, (IPTR)(G.tabgrp = HGroup, MUIA_Group_Spacing, 2, MUIA_HorizWeight, 1000,
+                        Child, (IPTR)HSpace(0), End),
+                    Child, (IPTR)(bclosetab = SimpleButton(T(MSG_CLOSE_TAB_BTN))),
+                End),
                 Child, (IPTR)(HGroup, MUIA_Group_Spacing, 0,
                     Child, (IPTR)(G.tr = NewObject(G.trc->mcc_Class, NULL, MUIA_Frame, MUIV_Frame_Text,
-                        MUIA_FillArea, FALSE, TAG_DONE)),
+                        MUIA_Background, MUII_ReadListBack, MUIA_FillArea, FALSE, TAG_DONE)),
                     Child, (IPTR)(G.prop = ScrollbarObject, MUIA_Prop_UseWinBorder, 0, End),
                 End),
                 Child, (IPTR)(G.permgrp = HGroup, MUIA_ShowMe, FALSE, GroupFrame,
                     Child, (IPTR)(G.permtext = TextObject, MUIA_Text_Contents, (IPTR)"", End),
-                    Child, (IPTR)(bonce = SimpleButton("_Once")),
-                    Child, (IPTR)(balways = SimpleButton("Al_ways")),
-                    Child, (IPTR)(breject = SimpleButton("_Reject")),
+                    Child, (IPTR)(bonce = SimpleButton(T(MSG_ONCE))),
+                    Child, (IPTR)(balways = SimpleButton(T(MSG_ALWAYS))),
+                    Child, (IPTR)(breject = SimpleButton(T(MSG_REJECT))),
                 End),
                 /* the composer: framed and titled so it is plain where a prompt goes */
-                Child, (IPTR)(VGroup, GroupFrameT("Ask OpenCode"),
+                Child, (IPTR)(VGroup, GroupFrameT(T(MSG_ASK_TITLE)),
                     Child, (IPTR)(HGroup,
-                        Child, (IPTR)(TextObject, MUIA_Text_Contents, (IPTR)"\33bPrompt", MUIA_HorizWeight, 0, End),
+                        Child, (IPTR)(TextObject, MUIA_Text_Contents, (IPTR)T(MSG_PROMPT), MUIA_HorizWeight, 0, End),
                         Child, (IPTR)(G.input = StringObject, StringFrame, MUIA_String_MaxLen, 4096,
                             MUIA_CycleChain, 1, MUIA_HorizWeight, 500, End),
-                        Child, (IPTR)(bsend = SimpleButton("_Send")),
-                        Child, (IPTR)(babort = SimpleButton("_Abort")),
+                        Child, (IPTR)(bsend = SimpleButton(T(MSG_SEND))),
+                        Child, (IPTR)(babort = SimpleButton(T(MSG_ABORT))),
                     End),
                     Child, (IPTR)(HGroup,
                         /* widths follow the values: an agent name is one word, a model
                          * id is long, and a pop-up list is only as wide as its button, so
                          * commands, files and history get room for their entries */
-                        Child, (IPTR)Label1("Agent"),
+                        Child, (IPTR)Label1(T(MSG_AGENT)),
                         Child, (IPTR)(HGroup, MUIA_HorizWeight, 12,
-                            Child, (IPTR)make_pick(&G.pagent, ID_AGENT, "default agent"),
+                            Child, (IPTR)make_pick(&G.pagent, ID_AGENT, T(MSG_DEFAULT_AGENT)),
                         End),
-                        Child, (IPTR)Label1("Model"),
+                        Child, (IPTR)Label1(T(MSG_MODEL)),
                         Child, (IPTR)(HGroup, MUIA_HorizWeight, 100,
-                            Child, (IPTR)make_pick(&G.pmodel, ID_MODEL, "default model"),
+                            Child, (IPTR)make_pick(&G.pmodel, ID_MODEL, T(MSG_DEFAULT_MODEL)),
                         End),
                         Child, (IPTR)(HGroup, MUIA_HorizWeight, 45,
                             Child, (IPTR)make_pick(&G.pcmd, ID_CMD, "/"),
@@ -1394,14 +1886,14 @@ static Object *make_main_window(void)
                             Child, (IPTR)make_pick(&G.pfile, ID_FILE, "@"),
                         End),
                         Child, (IPTR)(HGroup, MUIA_HorizWeight, 60,
-                            Child, (IPTR)make_pick(&G.phist, ID_HIST, "History"),
+                            Child, (IPTR)make_pick(&G.phist, ID_HIST, T(MSG_HISTORY)),
                         End),
                     End),
                 End),
                 Child, (IPTR)(HGroup,
                     Child, (IPTR)(G.status = TextObject, MUIA_Text_Contents, (IPTR)"", End),
                     Child, (IPTR)(G.tools = checkmark(FALSE)),
-                    Child, (IPTR)Label1("Full output"),
+                    Child, (IPTR)Label1(T(MSG_FULL_OUTPUT)),
                 End),
                 Child, (IPTR)(G.notice = TextObject, MUIA_Text_Contents, (IPTR)"", End),
             End),
@@ -1441,6 +1933,13 @@ static Object *make_main_window(void)
     DoMethod(breject, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_REJECT);
     DoMethod(G.tools, MUIM_Notify, MUIA_Selected, MUIV_EveryTime, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_TOOLS);
     DoMethod(G.tr, MUIM_Notify, MUIA_Transcript_Clicked, MUIV_EveryTime, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_TCLICK);
+    DoMethod(bclosetab, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_TABCLOSE);
+    /* a file dropped on the prompt, the transcript or the session list */
+    drop_hook.h_Entry = (HOOKFUNC)drop_entry;
+    Object *targets[] = { G.input, G.tr, G.list };
+    for (int i = 0; i < 3; i++)
+        DoMethod(targets[i], MUIM_Notify, MUIA_AppMessage, MUIV_EveryTime, (IPTR)targets[i], 3, MUIM_CallHook,
+                 (IPTR)&drop_hook, MUIV_TriggerValue);
     DoMethod(w, MUIM_Notify, MUIA_Window_CloseRequest, TRUE, (IPTR)G.app, 2,
              MUIM_Application_ReturnID, MUIV_Application_ReturnID_Quit);
     set(w, MUIA_Window_ActiveObject, (IPTR)G.input);
@@ -1455,7 +1954,12 @@ static void maximize(Object *win)
     if (!w || !w->WScreen) return;
     struct Screen *scr = w->WScreen;
     WORD top = scr->BarHeight + 1;
+    if (w->LeftEdge == 0 && w->TopEdge == top && w->Width == scr->Width && w->Height == scr->Height - top) return;
     ChangeWindowBox(w, 0, top, scr->Width, scr->Height - top);
+    /* Intuition applies the box later; let Zune see the new size before anything relayouts,
+     * or its next relayout sizes the window back */
+    for (int i = 0; i < 50 && !(w->TopEdge == top && w->Height == scr->Height - top); i++) Delay(1);
+    DoMethod(G.app, MUIM_Application_InputBuffered);
 }
 
 /* ---------------------------------------------------------------- connect */
@@ -1469,6 +1973,7 @@ static int start(const char *url, const char *pw)
     snprintf(G.base, sizeof G.base, "%s", url);
     if (*oc_local_pick(G.local, G.base, "agent")) oc_app_set_agent(G.oc, oc_local_pick(G.local, G.base, "agent"));
     if (*oc_local_pick(G.local, G.base, "model")) oc_app_set_model(G.oc, oc_local_pick(G.local, G.base, "model"));
+    restore_tabs();
     oc_events_signal(oc_app_core(G.oc), FindTask(NULL), G.sigbit);
     if (oc_app_connect(G.oc)) { oc_app_free(G.oc); G.oc = NULL; return -1; }
     return 0;
@@ -1530,8 +2035,9 @@ static void act(ULONG id)
 {
     switch (id) {
     case ID_SELECT: {
+        /* a refresh clears the list, which sends this with no row active: not a choice */
         LONG a = XGET(G.list, MUIA_List_Active);
-        oc_app_select(G.oc, a >= 0 && a < G.nids ? G.ids[a] : NULL);
+        if (a >= 0 && a < G.nids && strcmp(G.ids[a], oc_app_selected(G.oc))) oc_app_select(G.oc, G.ids[a]);
         break;
     }
     case ID_NEW: oc_app_new_session(G.oc, NULL); break;
@@ -1539,7 +2045,8 @@ static void act(ULONG id)
     case ID_PROJECT: {
         oc_view_item *it = pick_active(&G.pproj);
         oc_app_set_project(G.oc, it ? it->id : NULL);
-        set_text_utf8(G.pproj.text, it ? it->label : "All projects");
+        if (it) set_text_utf8(G.pproj.text, it->label);
+        else set(G.pproj.text, MUIA_Text_Contents, (IPTR)T(MSG_ALL_PROJECTS));
         refresh_locations();
         break;
     }
@@ -1653,6 +2160,23 @@ static void act(ULONG id)
         G.flags = XGET(G.tools, MUIA_Selected) ? OC_VIEW_TOOLS_FULL | OC_VIEW_REASONING : 0;
         refresh_transcript();
         break;
+    case ID_TABCLOSE: oc_app_close_tab(G.oc, oc_app_selected(G.oc)); break;
+    case ID_TABNEXT: case ID_TABPREV: {
+        const char *n = oc_app_tab_next(G.oc, id == ID_TABNEXT ? 1 : -1);
+        if (n) { char k[96]; snprintf(k, sizeof k, "%s", n); oc_app_select(G.oc, k); }
+        break;
+    }
+    case ID_SETKEY: case ID_KEYSAVE: case ID_KEYCANCEL: case ID_REMOVEKEY: case ID_PLUGCHECK: case ID_PLUGUPDATE:
+    case ID_WTCREATE: case ID_WTREMOVE: case ID_WTOPEN:
+        status_act(id);
+        break;
+    default:
+        if (id >= ID_TAB0 && id < ID_TAB0 + OC_APP_TABS_MAX && (int)(id - ID_TAB0) < G.ntabbtn) {
+            char k[96];
+            snprintf(k, sizeof k, "%s", G.tabids[id - ID_TAB0]);
+            oc_app_select(G.oc, k);
+        }
+        break;
     }
 }
 
@@ -1665,14 +2189,21 @@ static ULONG now_s(void)
 
 int main(void)
 {
-    IPTR args[15] = { 0 };  /* URL, PASSWORD, SECS, PROMPT, SAVE, AUTOFORM, FIND, TOGGLE, FOLDER, DIFF, REVERT, FILE, SEARCH, STATUS, MCP */
-    struct RDArgs *rda = ReadArgs("URL,PASSWORD/K,SECS/K/N,PROMPT/K,SAVE/S,AUTOFORM/S,FIND/K,TOGGLE/S,FOLDER/K,DIFF/K,REVERT/S,FILE/K,SEARCH/K,STATUS/S,MCP/K",
+    /* URL, PASSWORD, SECS, PROMPT, SAVE, AUTOFORM, FIND, TOGGLE, FOLDER, DIFF, REVERT, FILE, SEARCH, STATUS, MCP,
+     * LANG (15), DROP (16), ALERTS (17), KEYTEST (18), WORKTREE (19), PLUGINS (20), TABS (21) */
+    IPTR args[22] = { 0 };
+    struct RDArgs *rda = ReadArgs("URL,PASSWORD/K,SECS/K/N,PROMPT/K,SAVE/S,AUTOFORM/S,FIND/K,TOGGLE/S,FOLDER/K,DIFF/K,REVERT/S,FILE/K,SEARCH/K,STATUS/S,MCP/K,"
+                                  "LANG/K,DROP/K,ALERTS/S,KEYTEST/K,WORKTREE/K,PLUGINS/S,TABS/S",
                                   (IPTR *)args, NULL);
     if (!rda) { PrintFault(IoErr(), "OpenCode"); return 10; }
     const char *url = (const char *)args[0], *pw = (const char *)args[1], *prompt = (const char *)args[3];
     LONG secs = args[2] ? *(LONG *)args[2] : 0;
     const char *find = (const char *)args[6];
     G.autoform = args[5] != 0;
+    G.notify_all = args[17] != 0;
+    const char *drop = (const char *)args[16], *keytest = (const char *)args[18], *wtname = (const char *)args[19];
+    int statusish = args[13] || args[14] || keytest || wtname || args[20];
+    open_catalog((const char *)args[15]);
     G.autotoggle = args[7] != 0;
     G.toggled = json_object();
     int rc = 20;
@@ -1705,7 +2236,10 @@ int main(void)
     G.dwin = make_diff_window();
     G.fwin = make_files_window();
     G.swin = make_status_window();
-    if (!G.dwin || !G.fwin || !G.swin) { printf("OpenCode: no diff, files or status window\n"); goto out; }
+    G.kwin = make_key_window();
+    if (!G.dwin || !G.fwin || !G.swin || !G.kwin) { printf("OpenCode: no diff, files, status or key window\n"); goto out; }
+    DoMethod(G.app, OM_ADDMEMBER, (IPTR)G.kwin);
+    app_register();
     DoMethod(G.app, OM_ADDMEMBER, (IPTR)G.dwin);
     DoMethod(G.app, OM_ADDMEMBER, (IPTR)G.fwin);
     DoMethod(G.app, OM_ADDMEMBER, (IPTR)G.swin);
@@ -1733,7 +2267,8 @@ int main(void)
     if (connected) { set(G.win, MUIA_Window_Open, TRUE); maximize(G.win); refresh_transcript(); refresh_status(); }
 
     ULONG t0 = now_s(), sigs = 0;
-    int prompted = 0;
+    int prompted = 0, tabstage = 0, tabprev_ok = 0, tabs_after = -1, drop_seen = 0;
+    char tabfirst[96] = "", key_cred[96] = "", wt_made[512] = "";
     for (;;) {
         ULONG id = DoMethod(G.app, MUIM_Application_NewInput, (IPTR)&sigs);
         if (id == MUIV_Application_ReturnID_Quit) break;
@@ -1747,7 +2282,7 @@ int main(void)
                 /* a pair code from the host's UI: the token it gives is the password from now on */
                 char err[CURL_ERROR_SIZE + 64];
                 token = oc_pair(u, code, NULL, err, sizeof err);
-                if (!token) { set_text_utf8(G.cmsg, *err ? err : "Pairing failed."); continue; }
+                if (!token) { if (*err) set_text_utf8(G.cmsg, err); else set(G.cmsg, MUIA_Text_Contents, (IPTR)T(MSG_PAIR_FAILED)); continue; }
                 set(G.cpw, MUIA_String_Contents, (IPTR)token);
                 set(G.cpair, MUIA_String_Contents, (IPTR)"");
                 p = (const char *)XGET(G.cpw, MUIA_String_Contents);
@@ -1760,7 +2295,7 @@ int main(void)
                 maximize(G.win);
                 refresh_transcript(); refresh_status();
                 connected = 1;
-            } else set(G.cmsg, MUIA_Text_Contents, (IPTR)"Could not start the connection.");
+            } else set(G.cmsg, MUIA_Text_Contents, (IPTR)T(MSG_CANT_START));
         } else if (id && connected) act(id);
         const char *folder = (const char *)args[8];
         if (connected && folder && !folder_done && !strcmp(oc_app_connection(G.oc), "connected")
@@ -1809,13 +2344,14 @@ int main(void)
             oc_app_set_search(G.oc, u);
             free(u);
         }
-        if (live && (args[13] || args[14]) && !G.autostatus && oc_core_directory(oc_app_core(G.oc))
+        if (live && statusish && !G.autostatus && oc_core_directory(oc_app_core(G.oc))
             && (!folder || folder_done)) {
             set(G.swin, MUIA_Window_Open, TRUE);
             oc_app_info_refresh(G.oc);
             G.autostatus = 1;
         }
-        if (live && args[14] && !G.automcp && json_object_size(oc_app_info(G.oc)) == 7 && oc_app_busy(G.oc) == 0) {
+        int info_full = json_object_size(oc_app_info(G.oc)) == 9 && oc_app_busy(G.oc) == 0;
+        if (live && args[14] && !G.automcp && info_full) {
             /* MCP=name: flip that server, connected -> disconnect, anything else -> connect */
             char *u = cs_to_utf8((const char *)args[14]);
             snprintf(G.mcp_name, sizeof G.mcp_name, "%s", u ? u : "");
@@ -1825,7 +2361,92 @@ int main(void)
             G.mcp_mark = G.status_answers;
             G.automcp = st && oc_app_mcp(G.oc, G.mcp_name, strcmp(st, "connected") != 0) == 0 ? 1 : 3;
         }
-        if (connected && prompt && !prompted && (!folder || folder_done) && !strcmp(oc_app_connection(G.oc), "connected")) {
+        /* KEYTEST=integration: a test key is stored, shows as a connection, and is removed */
+        if (live && keytest && G.autostatus && info_full) {
+            const json_t *ig = json_object_get(oc_app_info(G.oc), "integration");
+            const char *cred = oc_view_integration_credential(ig, keytest);
+            if (G.autokey == 0) {
+                G.autokey = oc_app_set_key(G.oc, keytest, "test-not-a-real-key", "aros test") == 0 ? 1 : 9;
+                snprintf(G.key_result, sizeof G.key_result, "%s", cred ? "had one -> " : "");
+            } else if (G.autokey == 1 && cred) {
+                snprintf(key_cred, sizeof key_cred, "%s", cred);
+                strcat(G.key_result, "stored -> ");
+                G.autokey = oc_app_remove_key(G.oc, key_cred) == 0 ? 2 : 9;
+            } else if (G.autokey == 2 && !cred) {
+                strcat(G.key_result, "removed");
+                G.autokey = 3;
+            }
+        }
+        /* WORKTREE=name (with FOLDER= a git repository): made, listed, removed */
+        if (live && wtname && G.autostatus && info_full && json_is_array(json_object_get(oc_app_info(G.oc), "worktree"))) {
+            int listed = 0;
+            for (int i = 0; i < G.nswt; i++) listed |= *wt_made && !strcmp(G.swt_ids[i], wt_made);
+            if (G.autowt == 0) G.autowt = oc_app_worktree_create(G.oc, wtname, NULL) == 0 ? 1 : 9;
+            else if (G.autowt == 1 && *oc_app_worktree_made(G.oc)) {
+                snprintf(wt_made, sizeof wt_made, "%s", oc_app_worktree_made(G.oc));
+                G.autowt = 2;
+            } else if (G.autowt == 2 && listed) {
+                snprintf(G.wt_result, sizeof G.wt_result, "made %s, listed", wt_made);
+                G.autowt = oc_app_worktree_remove(G.oc, wt_made) == 0 ? 3 : 9;
+            } else if (G.autowt == 3 && !listed) {
+                strcat(G.wt_result, ", removed");
+                G.autowt = 4;
+            }
+        }
+        /* PLUGINS: the update check answers */
+        if (live && args[20] && G.autostatus && info_full && G.autoplug < 2) {
+            if (G.autoplug == 0) { G.autoplug = oc_app_plugin_check(G.oc) == 0 ? 1 : 9; G.status_mark_plug = G.status_answers; }
+            else if (G.status_answers > G.status_mark_plug) {
+                snprintf(G.plug_result, sizeof G.plug_result, "checked, %d listed", G.nsplug);
+                G.autoplug = 2;
+            }
+        }
+        /* DROP=path: as if the file had been dropped on the window, before PROMPT */
+        if (live && drop && !G.drops && !*G.last_drop) {
+            drop_path(drop);
+            if (!G.drops) snprintf(G.last_drop, sizeof G.last_drop, "failed");
+        }
+        if (drop && G.prompt_seen && !drop_seen) {
+            json_t *m = oc_store_messages(store(), oc_app_selected(G.oc));
+            json_t *q = oc_store_pending(store(), oc_app_selected(G.oc));
+            char *d = json_dumps(m, 0), *e = json_dumps(q, 0);
+            const char *nm = (const char *)FilePart((CONST_STRPTR)drop);
+            char want[200];
+            snprintf(want, sizeof want, "\"%s\"", nm);
+            drop_seen = (d && strstr(d, want) && strstr(d, "\"mime\"")) || (e && strstr(e, want) && strstr(e, "\"mime\""));
+            free(d);
+            free(e);
+        }
+        /* TABS: select a session, make a second one, step back with the previous-tab key, close */
+        if (live && args[21]) {
+            const json_t *tb = oc_app_tabs(G.oc);
+            const char *sel = oc_app_selected(G.oc);
+            if (tabstage == 0 && G.nids > 0 && (!prompt || G.reply_seen) && (!drop || drop_seen)) {
+                snprintf(tabfirst, sizeof tabfirst, "%s", *sel ? sel : G.ids[0]);
+                oc_app_select(G.oc, tabfirst);
+                tabstage = 1;
+            } else if (tabstage == 1 && !strcmp(sel, tabfirst) && json_array_size(tb) >= 1) {
+                oc_app_new_session(G.oc, NULL);
+                tabstage = 2;
+            } else if (tabstage == 2 && *sel && strcmp(sel, tabfirst) && G.ntabbtn >= 2) {
+                snprintf(tabfirst, sizeof tabfirst, "%s", oc_app_tab_next(G.oc, -1));   /* the tab to its left */
+                act(ID_TABPREV);
+                tabstage = 3;
+            } else if (tabstage == 3 && !strcmp(sel, tabfirst)) {
+                tabprev_ok = 1;
+                tabs_after = (int)json_array_size(tb);
+                act(ID_TABNEXT);            /* back to the new one, then close it */
+                tabstage = 4;
+            } else if (tabstage == 4 && strcmp(sel, tabfirst)) {
+                act(ID_TABCLOSE);
+                tabstage = 5;
+            } else if (tabstage == 5) {
+                tabs_after = G.ntabbtn * 100 + tabs_after;
+                tabstage = 6;
+            }
+        }
+        if (connected && prompt && !prompted && (!folder || folder_done) && (!drop || G.drops || *G.last_drop)
+            && !strcmp(oc_app_connection(G.oc), "connected")) {
             char *u = strdup(prompt);
             if (u && oc_app_submit(G.oc, u) == 0) G.prompt_sent = 1;
             free(u);
@@ -1843,8 +2464,11 @@ int main(void)
         }
         if (secs && now_s() - t0 >= (ULONG)secs) break;
         if (sigs) {
-            ULONG got = Wait(sigs | (1UL << G.sigbit) | SIGBREAKF_CTRL_C);
+            ULONG appsig = G.appport ? 1UL << G.appport->mp_SigBit : 0;
+            ULONG got = Wait(sigs | (1UL << G.sigbit) | SIGBREAKF_CTRL_C | appsig);
             if (got & SIGBREAKF_CTRL_C) break;
+            if ((got & appsig) && app_messages()) break;
+            got &= ~appsig;
             if ((got & (1UL << G.sigbit)) && connected) pump();
             sigs = got & ~(1UL << G.sigbit);
         } else if (connected) pump();
@@ -1854,11 +2478,14 @@ int main(void)
         LONG draws = 0, len = 0, height = 0, laid = 0, measures = 0, lines = 0;
         DoMethod(G.tr, MUIM_Transcript_Stats, (IPTR)&draws, (IPTR)&len, (IPTR)&height, (IPTR)&laid,
                  (IPTR)&measures, (IPTR)&lines);
-        int ok = connected && G.rows_max > 0 && (!prompt || G.prompt_seen) && G.agents_max > 0 && G.models_max > 0
+        int ok = connected && (G.rows_max > 0 || args[8]) && (!prompt || G.prompt_seen) && G.agents_max > 0 && G.models_max > 0
                  && (!args[7] || G.autotoggle == 2)
                  && (!args[9] || (G.diff_answers && (strncmp((const char *)args[9], "turn", 4) || G.diff_files > 0)))
                  && (!args[10] || G.revert_seen) && (!args[11] || (G.file_bytes > 0 && G.file_rows > 0)) && (!args[8] || *oc_app_location(G.oc))
-                 && (!args[13] || json_object_size(oc_app_info(G.oc)) == 7) && (!args[14] || G.automcp == 2);
+                 && (!args[13] || json_object_size(oc_app_info(G.oc)) == 9) && (!args[14] || G.automcp == 2)
+                 && (!keytest || G.autokey == 3) && (!wtname || G.autowt == 4) && (!args[20] || G.autoplug == 2)
+                 && (!drop || (G.drops && drop_seen)) && (!args[21] || (tabstage == 6 && tabprev_ok))
+                 && (!args[17] || G.notified > 0);
         char tog[1000] = "";
         if (args[7]) snprintf(tog, sizeof tog, ", toggles %d (%ld -> %ld bytes)", G.toggles, G.toggle_before, G.toggle_after);
         if (args[9]) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", changes %d files %d rows",
@@ -1883,6 +2510,27 @@ int main(void)
         if (args[14])
             snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", mcp %s: %s -> %s", G.mcp_name, G.mcp_before,
                      *G.mcp_after ? G.mcp_after : "no answer");
+        if (keytest) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", key %s: %s (%d providers)", keytest,
+                              *G.key_result ? G.key_result : "not tried", G.nskeys);
+        if (wtname) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", worktree %s (stage %d)",
+                             *G.wt_result ? G.wt_result : "none", G.autowt);
+        if (args[20]) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", plugins %s", *G.plug_result ? G.plug_result : "no answer");
+        if (drop) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", drop %s, %s", *G.last_drop ? G.last_drop : "none",
+                           drop_seen ? "sent inline" : "not in the session");
+        if (drop && !drop_seen) {
+            json_t *m = oc_store_messages(store(), oc_app_selected(G.oc));
+            char *d = json_dumps(json_array_get(m, json_array_size(m) ? json_array_size(m) - 1 : 0), 0);
+            printf("drop check: session %s, %d messages, last %.400s\n", oc_app_selected(G.oc), (int)json_array_size(m), d ? d : "-");
+            free(d);
+            if (json_array_size(m) > 1) { d = json_dumps(json_array_get(m, 0), 0); printf("drop check: first %.400s\n", d ? d : "-"); free(d); }
+        }
+        if (args[21]) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", tabs stage %d, previous-tab %s, %d buttons after close (%d tabs before), now %d tabs %d buttons",
+                               tabstage, tabprev_ok ? "ok" : "missing", tabs_after >= 0 ? tabs_after / 100 : -1, tabs_after >= 0 ? tabs_after % 100 : -1,
+                               (int)json_array_size(oc_app_tabs(G.oc)), G.ntabbtn);
+        if (args[17]) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", alerts %d shown %d (%s, %s)", G.alerts, G.notified,
+                               ApplicationBase ? "application.library" : "no application.library", *G.last_alert ? G.last_alert : "none");
+        if (args[15]) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", lang %s: %s", catalog ? (const char *)args[15] : "built-in",
+                               T(MSG_NEW_SESSION_BTN));
         if (args[8]) {
             oc_view_row rr[MAX_ROWS];
             const char *pj = oc_app_project(G.oc);
@@ -1904,6 +2552,7 @@ int main(void)
         rc = ok ? 0 : 5;
     }
 out:
+    app_unregister();
     json_decref(F.form);
     json_decref(G.toggled);
     json_decref(G.anchors);
@@ -1914,6 +2563,7 @@ out:
     DiffView_Delete(G.dvc);
     for (int i = 0; i < G.nfent; i++) free(G.fent[i]);
     if (G.sigbit >= 0) FreeSignal(G.sigbit);
+    if (catalog) CloseCatalog(catalog);
     cs_close();
     curl_global_cleanup();
     json_decref(G.local);

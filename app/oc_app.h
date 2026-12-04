@@ -29,6 +29,8 @@ enum oc_app_what {
     OC_APP_DIR        = 1 << 10,  /* a new directory listing */
     OC_APP_FILE       = 1 << 11,  /* a file's content arrived */
     OC_APP_INFO       = 1 << 12,  /* a part of the status panel arrived */
+    OC_APP_TABS       = 1 << 13,  /* the open tabs, or the state of a session in one */
+    OC_APP_ALERT      = 1 << 14,  /* a session finished or asks for something: oc_app_take_alert() */
 };
 
 oc_app     *oc_app_new(const oc_core_cfg *cfg);
@@ -39,6 +41,22 @@ unsigned    oc_app_pump(oc_app *a);
 
 void        oc_app_select(oc_app *a, const char *session);   /* NULL: none */
 const char *oc_app_selected(oc_app *a);                       /* "" when none */
+
+/* Tabs: the sessions open side by side, in order (an array of ids). Selecting a session opens
+ * its tab; past OC_APP_TABS_MAX the oldest other tab closes. Closing the selected tab selects
+ * its neighbour (none when it was the last). oc_app_open_tabs() restores a saved row. */
+#define OC_APP_TABS_MAX 8
+const json_t *oc_app_tabs(oc_app *a);
+void        oc_app_close_tab(oc_app *a, const char *session);
+void        oc_app_open_tabs(oc_app *a, const json_t *ids);
+/* The tab beside the selected one (dir -1 left, +1 right, wrapping), or NULL. */
+const char *oc_app_tab_next(oc_app *a, int dir);
+
+/* Alerts: a session's run ended, or it asks for a permission or an answer. Each arrives once,
+ * for any session, with OC_APP_ALERT; the UI decides whether to show it (for instance only when
+ * its window is not active). Returns {session, kind: finished|permission|question, title, text}
+ * (the caller frees it), or NULL when there is none. */
+json_t     *oc_app_take_alert(oc_app *a);
 
 /* The server's session list (object id -> Session.Info), read on connect, on reconnect, on
  * a project change and by oc_app_relist(). */
@@ -95,6 +113,24 @@ const json_t *oc_app_info(oc_app *a);
 /* Connects (1) or disconnects (0) an MCP server until the server restarts; "mcp" is fetched
  * again when it is done. */
 int           oc_app_mcp(oc_app *a, const char *server, int connect);
+/* The status panel also holds "integration" [Integration.Info] (providers that can take a key,
+ * with their connections) and "worktree" [Worktree.Directory] of the work directory's project.
+ * Keys: stored on the server for an integration (label may be NULL); removing deletes one
+ * stored credential (a connection's id). "integration" and "provider" are fetched again after. */
+int           oc_app_set_key(oc_app *a, const char *integration, const char *key, const char *label);
+int           oc_app_remove_key(oc_app *a, const char *credential);
+/* Plugins: check asks the registry for updates (the answer replaces "plugin", outdated ones
+ * marked); update installs the given package targets, then "plugin" is fetched again. */
+int           oc_app_plugin_check(oc_app *a);
+int           oc_app_plugin_update(oc_app *a, const char *const *targets, int n);
+/* Worktrees of the work directory's project: make one (name and branch may be NULL; the new
+ * directory is in oc_app_worktree_made() afterwards) or remove one; "worktree" is fetched again. */
+int           oc_app_worktree_create(oc_app *a, const char *name, const char *branch);
+int           oc_app_worktree_remove(oc_app *a, const char *directory);
+const char   *oc_app_worktree_made(oc_app *a);
+/* The project of the work directory (the selected session's, the chosen one, or the one whose
+ * directory holds the work directory), "" when unknown. */
+const char   *oc_app_work_project(oc_app *a);
 
 /* The server's default model ("providerID/modelID", "" until known) and its display name;
  * fetched on every connect, OC_APP_CATALOG when it arrives. */
@@ -131,6 +167,12 @@ int           oc_app_find(oc_app *a, const char *query);
 const json_t *oc_app_found(oc_app *a);
 /* Marks a path as picked: a prompt that still names "@path" attaches the file. */
 void          oc_app_pick_file(oc_app *a, const char *path);
+/* A file from this machine (dropped on the window): sent inline as a data: URL with the next
+ * prompt that still names "@name". 0, or -1 (empty, or over OC_APP_ATTACH_MAX bytes). */
+#define OC_APP_ATTACH_MAX (4L * 1024 * 1024)
+int           oc_app_attach(oc_app *a, const char *name, const char *mime, const void *data, size_t len);
+/* A guess at a MIME type from a file name ("text/plain" for anything unknown that is text). */
+const char   *oc_app_mime(const char *name, const void *data, size_t len);
 
 /* The connection as one word: "connecting", "connected", "reconnecting", "password", ... */
 const char *oc_app_connection(oc_app *a);

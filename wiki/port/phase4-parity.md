@@ -1,12 +1,12 @@
 # Phase 4 Desktop Parity
 
 > Sources: project work log, 2026-12-03
-> Raw: [Phase 4 log](../../raw/port/2026-12-03-phase4-log.md)
-> Updated: 2026-12-03
+> Raw: [Phase 4 log](../../raw/port/2026-12-03-phase4-log.md); [Phase 4 finish log](../../raw/port/2026-12-04-phase4-finish-log.md)
+> Updated: 2026-12-04
 
 ## Summary
 
-Phase 4 brings the AROS desktop closer to the upstream desktop app. The first slice adds a changes (diff) viewer with revert, a file browser and session search. The second adds a status window: MCP servers (connect and disconnect), providers, plugins, usage limits and git state. The third adds an ARexx port, menus with Amiga-key shortcuts and clipboard copy. All pass on QEMU and the Dell; on the Dell a model's edit was shown as a diff and reverted on disk from the AROS desktop.
+Phase 4 brings the AROS desktop closer to the upstream desktop app. The first slice adds a changes (diff) viewer with revert, a file browser and session search. The second adds a status window: MCP servers (connect and disconnect), providers, plugins, usage limits and git state. The third adds an ARexx port, menus with Amiga-key shortcuts and clipboard copy. The last slice adds keys, plugin updates, worktrees, session tabs, notifications, file drop, locale catalogs and Zune theming, and the deviation notes; Phase 4 is complete. All pass on QEMU and the Dell; on the Dell a model's edit was shown as a diff and reverted on disk from the AROS desktop.
 
 ## Changes and revert
 
@@ -36,6 +36,22 @@ Copy writes FTXT to clipboard unit 0 through iffparse and reads it back. Menus c
 
 A model or agent pick stays until the next pick: it goes to the open session and to every new session, and it is saved per server in the client settings, so it also holds after a restart. The model picker shows what a session really ran with: the session's own choice, else the model on its newest reply, else the pick, else "default: <name>" from `/api/model/default` (asked again every 3 s while a fresh server has none). The main window opens filling the screen. Below the prompt, each drop-down is sized to its values: Agent narrow, Model widest, and "/", "@" and History wide enough for their lists (a pop-up list is only as wide as its button). A drop-down closes when the focus moves elsewhere (Zune closes a pop-up only on a choice, its button or its close request). The prompt field sits in a frame titled "Ask OpenCode" with a bold "Prompt" label and has keyboard focus when the window opens.
 
+## Keys, plugins and worktrees
+
+The status window became a register with four pages: Overview, Providers, Plugins and Worktrees, and its panel now has 9 parts (integration and worktree added). Providers lists integrations from `GET /api/integration`; Set key... stores a key with `POST /api/integration/{id}/connect/key`, Remove key uses `DELETE /api/credential/{id}`. Keys show by label only: `GET /api/credential` returns key values, so the app never calls it. Plugins checks with `POST /api/plugin/check` and updates the selected ones. Worktrees lists, creates and removes them per project; for a folder whose project is not known yet it asks `GET /api/location` first.
+
+## Tabs, notifications and file drop
+
+Open sessions get a tab row (at most 8; past 8 the oldest unselected tab closes), with Next tab ".", Previous tab "," and Close tab "W" in the menu; tabs are saved per server. Alerts (a run finished, a permission or question waits) go to `application.library` pop-ups where the library exists (the Dell) and to the notice line elsewhere (QEMU); a double-click on a pop-up opens that session. The window is an AppWindow: a dropped file is attached and "@name " added to the prompt, and the prompt carries it as a data: URL (4 MB at most).
+
+## Catalogs and theming
+
+All window strings (128) come from `OpenCode.cd` through `locale.library`; Dutch and German catalogs ship, built by `tools/catcomp.py`, which `make test` also uses to check each translation. Notices from the shared C core stay English. The transcript and changes viewer backgrounds follow Zune prefs.
+
+## Deviation notes
+
+`parity/deviations/AR01`..`AR07` record where the AROS app differs from the TypeScript app, in the upstream cli-rs format: tabs capped, dropped files inline, notifications, catalogs, keys by label, Zune theme, worktree project lookup.
+
 ## Results
 
 | Lane | Result |
@@ -47,11 +63,14 @@ A model or agent pick stays until the next pick: it goes to the open session and
 | QEMU, ARexx | PROMPT then LASTREPLY `PONG`; COPY `161 bytes, read back 161`; `P` -> 20, unknown session -> 10; QUIT ended the app |
 | Dell, ARexx | LASTREPLY `PONG`; COPY `161 bytes, read back 161`; `P` -> 20; QUIT ended the app |
 | QEMU and Dell, 0.7.0 | the PONG session shows Agent Build and Model Big Pickle (opencode) |
+| Host, finish | `PASS view: 135 checks`; live `PASS core: 9 checks`, `PASS app: 130 checks` |
+| QEMU, finish | drop `note.txt 15 bytes, sent inline`; alerts through the notice line; TABS stage 6, previous-tab ok; KEYTEST=deepseek `stored -> removed`; worktree made, listed, removed; plugins checked |
+| Dell, finish | `tabs stage 6, previous-tab ok`, `alerts 1 shown 1 (application.library, finished pop-up)`, `lang nederlands: _Nieuwe sessie`, `drop note.txt 15 bytes, sent inline`; `status 9 parts`, `key deepseek: stored -> removed (200 providers)`, `plugins checked` |
 | Dell | model edit in a scratch project, then `changes 1 files 4 rows, revert staged`; the file was back to "hello world" on disk |
 
-## Still to do in Phase 4
+## Fixes from the Dell
 
-Worktrees, provider credentials, plugin updates; several windows or tabs, notifications, file drop; locale catalogs, keyboard shortcuts, theming; parity deviation notes.
+On the Dell the first tab run failed: a refresh of the session list sends the list's select notification with no row active, and the app deselected the session. The list's select now acts only on a real row that differs from the selection.
 
 ## See Also
 

@@ -51,11 +51,24 @@ int  oc_view_location_resolve(const char *root, const char *text, char *out, siz
 
 /* The status panel (oc_app_info() parts). Items: MCP servers (id: name, label
  * "name (title): connected" or "name: failed - error"), providers (id, "Name (id): activation"),
- * plugins (id or source, "id - source: active"; built-ins as one "N built-in, M active" row, id ""), changed files (id: file, "M file  +1 -0"). */
+ * plugins (id, or the package target for packages, "id - source: active"; built-ins as one "N built-in, M active" row, id ""), changed files (id: file, "M file  +1 -0"). */
 int  oc_view_mcp(const json_t *servers, oc_view_item *items, int max);
 int  oc_view_providers(const json_t *providers, oc_view_item *items, int max);
 int  oc_view_plugins(const json_t *plugins, oc_view_item *items, int max);
 int  oc_view_vcs_files(const json_t *status, oc_view_item *items, int max);
+/* Providers that take a key (Integration.Info): id, "Name (id): key 'label'" / "env NAME" / "not
+ * connected"; connected ones first, then the popular ones, then the rest in the server's order. */
+int  oc_view_integrations(const json_t *integrations, oc_view_item *items, int max);
+/* The first stored credential of an integration (its id, for removing), or NULL; whether it
+ * takes a key at all. */
+const char *oc_view_integration_credential(const json_t *integrations, const char *id);
+int  oc_view_integration_takes_key(const json_t *integrations, const char *id);
+/* Worktrees: id the directory, label "name  directory". */
+int  oc_view_worktrees(const json_t *worktrees, oc_view_item *items, int max);
+/* A tab's label: the session title (untitled when it has none), cut to max_chars characters,
+ * after a mark: "* " while it runs, "! " while it waits for a permission or an answer. */
+void oc_view_tab_label(oc_store *s, const json_t *listed, const char *id, const char *untitled, int max_chars,
+                       char *buf, size_t n);
 /* "git, on main, 3 branches; 2 changed files, +5 -1"; a string part is shown as the error. */
 void oc_view_vcs(const json_t *vcs, const json_t *status, const json_t *branches, char *buf, size_t n);
 /* "Workspace w. Go: rolling 12%, ...; budget $1.20 of $10.00 this month", or not signed in. */

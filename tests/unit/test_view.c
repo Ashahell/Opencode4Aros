@@ -454,6 +454,34 @@ static void status_panel(void)
     CHECK(!strcmp(it[0].label, "p1 - oc-x@1.2, update available: active"), "plugin 0: %s", it[0].label);
     CHECK(!strcmp(it[1].id, "/p/y.ts") && !strcmp(it[1].label, "/p/y.ts: failed - boom"), "plugin 1: %s", it[1].label);
     json_decref(pl);
+    {
+        oc_view_item it2[8];
+        json_t *pl2 = J("[{\"id\":\"p1\",\"source\":{\"type\":\"package\",\"target\":\"oc-x\"},\"state\":{\"status\":\"active\"}}]");
+        CHECK(oc_view_plugins(pl2, it2, 8) == 1 && !strcmp(it2[0].id, "oc-x"), "a package's item id is its target: %s", it2[0].id);
+        json_decref(pl2);
+    }
+
+    /* providers that take a key: connected first, then popular, then the rest */
+    json_t *ig = J("[{\"id\":\"zed\",\"name\":\"Zed\",\"methods\":[{\"type\":\"key\"}],\"connections\":[]},"
+                   "{\"id\":\"openai\",\"name\":\"OpenAI\",\"methods\":[{\"type\":\"oauth\"}],\"connections\":[]},"
+                   "{\"id\":\"deepseek\",\"name\":\"DeepSeek\",\"methods\":[{\"type\":\"key\"},{\"type\":\"env\",\"names\":[\"D\"]}],"
+                   "\"connections\":[{\"type\":\"credential\",\"id\":\"cred_1\",\"label\":\"work\",\"method\":\"key\"}]},"
+                   "{\"id\":\"nv\",\"name\":\"NV\",\"methods\":[],\"connections\":[{\"type\":\"env\",\"name\":\"NV_KEY\"}]}]");
+    n = oc_view_integrations(ig, it, 8);
+    CHECK(n == 4, "integrations: %d", n);
+    CHECK(!strcmp(it[0].label, "DeepSeek (deepseek): key 'work'"), "integration 0: %s", it[0].label);
+    CHECK(!strcmp(it[1].label, "NV (nv): env NV_KEY"), "integration 1: %s", it[1].label);
+    CHECK(!strcmp(it[2].id, "openai") && !strcmp(it[3].label, "Zed (zed): not connected"), "popular before the rest: %s, %s", it[2].id, it[3].label);
+    CHECK(!strcmp(oc_view_integration_credential(ig, "deepseek") ?: "", "cred_1") && !oc_view_integration_credential(ig, "nv"),
+          "credential of an integration");
+    CHECK(oc_view_integration_takes_key(ig, "zed") && !oc_view_integration_takes_key(ig, "openai")
+          && !oc_view_integration_takes_key(ig, "none"), "takes a key");
+    json_decref(ig);
+
+    json_t *wt = J("[{\"directory\":\"/w/proj-feature\",\"strategy\":\"git\"},{}]");
+    n = oc_view_worktrees(wt, it, 8);
+    CHECK(n == 1 && !strcmp(it[0].id, "/w/proj-feature") && !strcmp(it[0].label, "proj-feature  /w/proj-feature"), "worktree: %s", it[0].label);
+    json_decref(wt);
 
     json_t *st = J("[{\"file\":\"a.txt\",\"additions\":1,\"deletions\":0,\"status\":\"modified\"},"
                    "{\"file\":\"b.txt\",\"additions\":2,\"deletions\":3,\"status\":\"added\"}]");
