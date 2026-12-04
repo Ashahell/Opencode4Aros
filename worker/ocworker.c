@@ -12,6 +12,7 @@
  *   SECS   stop after n seconds (0 = run until Ctrl-C); ONCE: do not reconnect when the link drops.
  * The link drops on any decrypt, decode or frame error; the worker then reconnects with "-". */
 #include "oc_mfs.h"
+#include "oc_mproc.h"
 #include "oc_noise.h"
 #include <curl/curl.h>
 #include <jansson.h>
@@ -24,6 +25,7 @@
 #include <errno.h>
 #include <unistd.h>
 #ifdef __AROS__
+#include <dos/dosextens.h>
 #include <proto/dos.h>
 #include <proto/exec.h>
 void oc_aros_tls_task_exit(void);
@@ -33,11 +35,13 @@ struct Library *Curl_aros_SocketBase(void);
 #define SocketBase Curl_aros_SocketBase()
 #include <proto/bsdsocket.h>
 #define OS_NAME "aros"
+#define SHELL_NAME "AmigaShell"   /* the home sends [SHELL_NAME, "-c", line] */
 static int stop_asked(void) { return (SetSignal(0, SIGBREAKF_CTRL_C) & SIGBREAKF_CTRL_C) != 0; }
 static void nap(void) { Delay(10); }
 #else
 #include <sys/select.h>
 #define OS_NAME "linux"
+#define SHELL_NAME NULL           /* none named: the home sends ["sh", "-c", line] */
 static volatile sig_atomic_t stop_flag;
 static void on_sig(int s) { (void)s; stop_flag = 1; }
 static int stop_asked(void) { return stop_flag; }
@@ -46,12 +50,17 @@ static void nap(void) { usleep(200000); }
 
 #define PIECE   65518                    /* plaintext bytes in a non-final frame */
 #define MSG_MAX (160L * 1024 * 1024)     /* the wire's message limit */
-#define KEEPALIVE 20000                  /* ms without a message before we ping */
+#define KEEPALIVE 15000                  /* ms we may stay silent before we ping (the home's interval is 30 s) */
 
 static CURL *ws;
+static time_t last_sent;   /* when the home last heard from us: it drops a link silent for a ping interval */
 static oc_link L;
 static oc_mfs_cfg cfg;
-static struct { long fs, refused, sent, frames; } n;
+static struct { long fs, refused, sent, frames, started, outputs; } n;
+
+#define MAXPROC 64
+static struct proc { char id[96]; oc_mproc *p; size_t sent; int attached, exit_sent; } procs[MAXPROC];
+static int nprocs;
 
 static long b64url_dec(const char *in, uint8_t *out, size_t cap)
 {
@@ -78,6 +87,7 @@ static int send_bin(const uint8_t *b, size_t len)
         if (rc) return -1;
         off += sent;
     }
+    last_sent = time(NULL);
     return 0;
 }
 
@@ -108,8 +118,8 @@ static long recv_msg(uint8_t *buf, size_t cap, int ms)
         if (rc == CURLE_AGAIN) {
             if (!have && waited >= ms) return -2;
             if (stop_asked()) return -2;
-            if (readable(200) < 0) { snprintf(last_err, sizeof last_err, "select failed (errno %d)", errno); return -1; }
-            waited += 200;
+            if (readable(ms < 200 ? (ms > 0 ? ms : 1) : 200) < 0) { snprintf(last_err, sizeof last_err, "select failed (errno %d)", errno); return -1; }
+            waited += ms < 200 ? (ms > 0 ? ms : 1) : 200;
             continue;
         }
         if (rc) { snprintf(last_err, sizeof last_err, "%s", curl_easy_strerror(rc)); return -1; }
@@ -118,7 +128,9 @@ static long recv_msg(uint8_t *buf, size_t cap, int ms)
             /* answer it ourselves: not every curl build does (the AROS one does not), and the home drops a
              * link it has not heard from for a whole ping interval (30 s) */
             size_t sent = 0;
-            curl_ws_send(ws, buf + have, got, &sent, 0, CURLWS_PONG);
+            CURLcode pr = curl_ws_send(ws, buf + have, got, &sent, 0, CURLWS_PONG);
+            if (!pr) last_sent = time(NULL);
+            if (getenv("OCWORKER_LOG")) printf("ping from the home, pong %s\n", pr ? curl_easy_strerror(pr) : "sent");
             continue;
         }
         if (m->flags & CURLWS_PONG) continue;
@@ -177,17 +189,139 @@ static int send_json(json_t *j)
 
 static void refuse(const json_t *m, const char *type)
 {
-    const char *why = "processes are not supported by this worker yet";
-    json_t *id = json_object_get(m, "id");
     json_t *r = NULL;
-    if (!strcmp(type, "start") || !strcmp(type, "attach") || !strcmp(type, "kill"))
-        r = json_pack("{s:s,s:O,s:s,s:s}", "type", "failed", "id", id, "request", type, "message", why);
-    else if (!strcmp(type, "stdin"))
-        r = json_pack("{s:s,s:O,s:O,s:b,s:s}", "type", "stdin", "id", id, "req", json_object_get(m, "req"), "ok", 0, "message", why);
-    else if (!strncmp(type, "peer-", 5))
+    if (!strncmp(type, "peer-", 5))
         r = json_pack("{s:s,s:O,s:b,s:s}", "type", "peer", "req", json_object_get(m, "req"), "ok", 0,
                       "message", "peer links are not supported by this worker");
     if (r) { send_json(r); json_decref(r); n.refused++; }
+}
+
+static struct proc *find_proc(const char *id)
+{
+    for (int i = 0; id && i < nprocs; i++) if (!strcmp(procs[i].id, id)) return &procs[i];
+    return NULL;
+}
+
+static void proc_failed(const char *id, const char *request, const char *message)
+{
+    json_t *r = json_pack("{s:s,s:s,s:s,s:s}", "type", "failed", "id", id ? id : "", "request", request, "message", message);
+    send_json(r);
+    json_decref(r);
+}
+
+/* start, stdin, attach, kill, release */
+static void process_call(const json_t *m, const char *type)
+{
+    const char *id = json_string_value(json_object_get(m, "id"));
+    struct proc *pr = find_proc(id);
+    if (!strcmp(type, "start")) {
+        char err[300];
+        if (!id || pr) { proc_failed(id, "start", "a process with that id exists"); return; }
+        if (nprocs == MAXPROC) { proc_failed(id, "start", "too many processes; release some"); return; }
+        oc_mproc *p = oc_mproc_start(&cfg, SHELL_NAME, json_object_get(m, "argv"), json_string_value(json_object_get(m, "cwd")),
+                                     json_object_get(m, "env"), json_is_true(json_object_get(m, "stdin")), err, sizeof err);
+        if (!p) { proc_failed(id, "start", err); return; }
+        pr = &procs[nprocs++];
+        memset(pr, 0, sizeof *pr);
+        snprintf(pr->id, sizeof pr->id, "%s", id);
+        pr->p = p;
+        pr->attached = 1;    /* a start attaches from byte 0 */
+        json_t *r = json_pack("{s:s,s:s,s:I}", "type", "started", "id", id, "pid", (json_int_t)oc_mproc_pid(p));
+        send_json(r);
+        json_decref(r);
+        n.started++;
+        if (getenv("OCWORKER_LOG")) printf("start %s pid %ld\n", id, oc_mproc_pid(p));
+    } else if (!strcmp(type, "attach")) {
+        if (!pr) { proc_failed(id, "attach", "no such process"); return; }
+        json_int_t from = json_integer_value(json_object_get(m, "from"));
+        pr->sent = from < 0 ? 0 : (size_t)from > oc_mproc_bytes(pr->p) ? oc_mproc_bytes(pr->p) : (size_t)from;
+        pr->attached = 1;
+        pr->exit_sent = 0;
+    } else if (!strcmp(type, "kill")) {
+        if (!pr) { proc_failed(id, "kill", "no such process"); return; }
+        oc_mproc_kill(pr->p, json_string_value(json_object_get(m, "signal")) ? json_string_value(json_object_get(m, "signal")) : "SIGTERM");
+    } else if (!strcmp(type, "stdin")) {
+        json_t *data = json_object_get(m, "data");
+        int rc = -1;
+        const char *why = "no such process";
+        if (pr && json_is_null(data)) { rc = oc_mproc_stdin_close(pr->p); why = "stdin is not open"; }
+        else if (pr) {
+            unsigned char *b = NULL;
+            long k = oc_b64_decode(json_string_value(data) ? json_string_value(data) : "", &b);
+            rc = k < 0 ? -1 : oc_mproc_stdin(pr->p, b, (size_t)k);
+            why = k < 0 ? "bad base64" : "stdin is not open";
+            free(b);
+        }
+        json_t *r = rc ? json_pack("{s:s,s:s,s:O,s:b,s:s}", "type", "stdin", "id", id ? id : "", "req", json_object_get(m, "req"), "ok", 0, "message", why)
+                       : json_pack("{s:s,s:s,s:O,s:b}", "type", "stdin", "id", id ? id : "", "req", json_object_get(m, "req"), "ok", 1);
+        send_json(r);
+        json_decref(r);
+    } else if (!strcmp(type, "release")) {
+        if (!pr) return;
+        oc_mproc_free(pr->p);
+        *pr = procs[--nprocs];
+    }
+}
+
+/* new output to the attached, then the exit once every byte is sent; 1 while something is still to come */
+#define OUT_PIECE 32768
+static int pump_procs(void)
+{
+    int busy = 0;
+    for (int i = 0; i < nprocs; i++) {
+        struct proc *pr = &procs[i];
+        oc_mproc_poll(pr->p);
+        if (oc_mproc_running(pr->p)) busy = 1;
+        if (!pr->attached) continue;
+        const char *stream;
+        const unsigned char *d;
+        size_t k;
+        while ((k = oc_mproc_output(pr->p, pr->sent, OUT_PIECE, &stream, &d)) > 0) {
+            char *b64;
+            if (oc_b64_encode(d, k, &b64) < 0) break;
+            json_t *r = json_pack("{s:s,s:s,s:I,s:s,s:s}", "type", "output", "id", pr->id, "offset", (json_int_t)pr->sent,
+                                  "stream", stream, "data", b64);
+            free(b64);
+            int bad = send_json(r);
+            json_decref(r);
+            if (bad) return busy;
+            pr->sent += k;
+            n.outputs++;
+        }
+        if (!oc_mproc_running(pr->p) && !pr->exit_sent && pr->sent == oc_mproc_bytes(pr->p)) {
+            const char *sig = NULL;
+            int code = oc_mproc_code(pr->p, &sig);
+            json_t *r = sig ? json_pack("{s:s,s:s,s:I,s:n,s:s}", "type", "exit", "id", pr->id, "bytes", (json_int_t)pr->sent, "code", "signal", sig)
+                            : json_pack("{s:s,s:s,s:I,s:i}", "type", "exit", "id", pr->id, "bytes", (json_int_t)pr->sent, "code", code);
+            if (!send_json(r)) pr->exit_sent = 1;
+            json_decref(r);
+            if (getenv("OCWORKER_LOG")) printf("exit %s code %d%s%s, %zu bytes\n", pr->id, code, sig ? " " : "", sig ? sig : "", pr->sent);
+        }
+        if (pr->attached && (pr->sent < oc_mproc_bytes(pr->p) || !pr->exit_sent)) busy = 1;
+    }
+    return busy;
+}
+
+/* the hello's list: every process still held, running or exited */
+static json_t *held_processes(void)
+{
+    json_t *a = json_array();
+    for (int i = 0; i < nprocs; i++) {
+        oc_mproc *p = procs[i].p;
+        oc_mproc_poll(p);
+        json_t *e = json_pack("{s:s,s:I,s:I}", "id", procs[i].id, "pid", (json_int_t)oc_mproc_pid(p), "bytes", (json_int_t)oc_mproc_bytes(p));
+        if (oc_mproc_running(p)) json_object_set_new(e, "state", json_string("running"));
+        else {
+            const char *sig = NULL;
+            int code = oc_mproc_code(p, &sig);
+            json_object_set_new(e, "state", json_string("exited"));
+            json_object_set_new(e, "code", sig ? json_null() : json_integer(code));
+            if (sig) json_object_set_new(e, "signal", json_string(sig));
+        }
+        json_array_append_new(a, e);
+        procs[i].attached = 0;   /* the home attaches again after this hello */
+    }
+    return a;
 }
 
 static void handle(const char *text, size_t len)
@@ -203,7 +337,9 @@ static void handle(const char *text, size_t len)
         if (getenv("OCWORKER_LOG"))
             printf("fs %s %s\n", json_string_value(json_object_get(m, "call")),
                    json_string_value(json_object_get(m, json_object_get(m, "path") ? "path" : "from")));
-    } else if (strcmp(type, "release")) refuse(m, type);
+    } else if (!strcmp(type, "start") || !strcmp(type, "stdin") || !strcmp(type, "attach") || !strcmp(type, "kill")
+               || !strcmp(type, "release")) process_call(m, type);
+    else refuse(m, type);
     json_decref(m);
 }
 
@@ -231,8 +367,9 @@ static int session(const char *base, const oc_ident *id, const uint8_t home[32],
     if (k < 0 || oc_link_welcome(&L, buf, (size_t)k)) { printf("link: not welcomed (%ld)\n", k); goto drop; }
     printf("link: welcomed as \"%s\" (%s)\n", L.machine, secret ? "join" : "reconnect");
 
-    json_t *hello = json_pack("{s:s,s:i,s:s,s:s,s:s,s:s,s:[]}", "type", "hello", "protocol", 3, "os", OS_NAME,
-                              "arch", "x86_64", "home", home_posix, "instance", instance, "processes");
+    json_t *hello = json_pack("{s:s,s:i,s:s,s:s,s:s,s:s,s:o}", "type", "hello", "protocol", 3, "os", OS_NAME,
+                              "arch", "x86_64", "home", home_posix, "instance", instance, "processes", held_processes());
+    if (SHELL_NAME) json_object_set_new(hello, "shell", json_string(SHELL_NAME));
     int bad = send_json(hello);
     json_decref(hello);
     if (bad) goto drop;
@@ -242,13 +379,17 @@ static int session(const char *base, const oc_ident *id, const uint8_t home[32],
     for (;;) {
         int left = end ? (int)(end - time(NULL)) * 1000 : 3600000;
         if (left <= 0 || stop_asked()) { free(msg); curl_easy_cleanup(ws); return 0; }
-        k = recv_msg(buf, sizeof buf, left < KEEPALIVE ? left : KEEPALIVE);
-        if (k == -2) {
-            /* quiet for a while: a ping of our own keeps the link alive whatever the home's pings do */
+        /* a ping of our own whenever we have said nothing for a while, whatever the home sends us */
+        if (time(NULL) - last_sent >= KEEPALIVE / 1000) {
             size_t sent = 0;
             if (curl_ws_send(ws, "", 0, &sent, 0, CURLWS_PING) != CURLE_OK) { printf("link: keepalive failed\n"); free(msg); goto drop; }
-            continue;
+            last_sent = time(NULL);
+            if (getenv("OCWORKER_LOG")) printf("keepalive ping\n");
         }
+        int busy = pump_procs();
+        int wait = busy ? 50 : 1000;
+        k = recv_msg(buf, sizeof buf, left < wait ? left : wait);
+        if (k == -2) continue;
         if (k < 0) { printf("link: closed by the home (%ld%s%s)\n", k, k == -1 ? ": " : "", k == -1 ? last_err : ""); free(msg); goto drop; }
         int more;
         long p = oc_link_open(&L, buf, (size_t)k, &more, pt, sizeof pt - 1);
@@ -292,6 +433,8 @@ int main(int argc, char **argv)
     if (!homedir) homedir = getcwd(cwd, sizeof cwd);
 #ifdef __AROS__
     cfg.aros = 1;
+    /* a path on a volume that is not mounted must fail, not open an "insert volume" requester nobody sees */
+    ((struct Process *)FindTask(NULL))->pr_WindowPtr = (APTR)-1;
     if (!homedir || !strchr(homedir, ':')) {
         /* a relative AROS folder: its full name */
         static char full[512];
@@ -362,8 +505,9 @@ int main(int argc, char **argv)
         printf("link: reconnecting in 3 s\n");
         for (int i = 0; i < 15 && !stop_asked(); i++) nap();
     }
-    printf("%s worker: machine %s, %d link(s), %ld file calls, %ld refused, %ld messages in %ld frames sent\n",
-           links ? "PASS" : "FAIL", L.machine[0] ? L.machine : "-", links, n.fs, n.refused, n.sent, n.frames);
+    printf("%s worker: machine %s, %d link(s), %ld file calls, %ld processes, %ld output messages, %ld refused, %ld messages in %ld frames sent\n",
+           links ? "PASS" : "FAIL", L.machine[0] ? L.machine : "-", links, n.fs, n.started, n.outputs, n.refused, n.sent, n.frames);
+    while (nprocs) oc_mproc_free(procs[--nprocs].p);
     curl_global_cleanup();
 #ifdef __AROS__
     oc_aros_tls_task_exit();

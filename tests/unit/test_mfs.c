@@ -6,6 +6,10 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __AROS__
+#include <dos/dosextens.h>
+#include <proto/exec.h>
+#endif
 
 static oc_mfs_cfg C;
 static int req;
@@ -47,6 +51,7 @@ int main(int argc, char **argv)
     const char *dir = argc > 1 ? argv[1] : "/tmp/oc_test_mfs";
 #ifdef __AROS__
     C.aros = 1;
+    ((struct Process *)FindTask(NULL))->pr_WindowPtr = (APTR)-1;   /* no "insert volume" requesters */
 #endif
     C.home = dir;
 

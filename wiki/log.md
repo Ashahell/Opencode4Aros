@@ -180,3 +180,7 @@
 - Disposition: New; Update
 - Raw: raw/port/2026-12-04-phase5-worker-log.md
 - Updated: Machine Link Protocol (remote tool execution)
+
+## [2026-12-04] ingest | Phase 5 Machine Worker (processes)
+- Disposition: Update
+- Raw: raw/port/2026-12-04-phase5-processes-log.md

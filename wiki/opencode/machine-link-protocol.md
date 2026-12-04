@@ -1,7 +1,7 @@
 # Machine Link Protocol (remote tool execution)
 
 > Sources: anomalyco/opencode packages/core/src/machine and protocol/groups/machine @ 2.4.3, 2026-12-02; project work log, 2026-12-04
-> Raw: [machine link sources](../../raw/opencode/machine-link-protocol-sources.md); [Phase 5 worker log](../../raw/port/2026-12-04-phase5-worker-log.md)
+> Raw: [machine link sources](../../raw/opencode/machine-link-protocol-sources.md); [Phase 5 worker log](../../raw/port/2026-12-04-phase5-worker-log.md); [Phase 5 processes log](../../raw/port/2026-12-04-phase5-processes-log.md)
 > Updated: 2026-12-04
 
 ## Overview
@@ -32,14 +32,15 @@ OpenCode 2.x lets the home server drive other "machines": a worker dials the ser
 
 - The handshake has a 10-second deadline, and a refusal closes the carrier without a reason.
 - A join string is spent on the first try, success or not, and expires after about 5 minutes.
-- The home pings each link every 30 seconds and drops one it has not heard from for a whole interval; any pong, ping or message counts.
+- The home pings each link every 30 seconds and drops one it has not heard from for a whole interval; any pong, ping or message counts. A worker that only waits for traffic from the home can still fall silent (after a process the home sends attach and release and then nothing), so the worker should ping whenever it has itself sent nothing for a while.
 - The server's file routes take only local locations; a machine's files are reached by the agent's tools with `name:/path` paths.
+- Commands: the home sends `argv = [shell, "-c", command]`, with the shell the hello names, or `sh` when it names none.
 - File calls follow upstream's local environment: write makes parent folders, remove is recursive and quiet, mkdir makes parents, stat does not follow a final symlink.
 
 ## AROS mapping notes
 
 - Paths: worker must present POSIX-style paths to the home and map them to AROS `VOL:dir/file` (never `/` right after a colon).
-- Processes: AROS has no fork; use `SystemTags()`/`CreateNewProc` with pipes (`PIPE:`) for stdout and stdin. Signals map to `SIGBREAKF_CTRL_C`.
+- Processes: AROS has no fork. The worker names `AmigaShell` as its shell and runs the line with `SystemTags()` from a runner process, output to a file in T: that it reads as it grows, stdin from `PIPE:`. Signals map to `SIGBREAKF_CTRL_C | SIGBREAKF_CTRL_D` sent to the shell process whose `pr_COS` is that file.
 - Crypto: X25519, AES-GCM and SHA-256 come from mbedTLS (AROS core `workbench/libs/mbedtls`) or OpenSSL (contrib); mbedTLS has no Ed25519, so use OpenSSL 3 or vendor Monocypher for signatures.
 
 ## See Also
