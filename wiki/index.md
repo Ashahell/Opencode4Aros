@@ -23,6 +23,7 @@ AROS platform components available for the port.
 | [AROS Core: Zune and Libraries](aros/aros-core-zune-and-libs.md) | Zune classes and system libs mapped to desktop UI elements | 2026-12-04 |
 | [Native gcc Toolchain on AROS](aros/native-gcc-toolchain.md) | gcc 16.2.0 + binutils 2.47 on QEMU and the Dell; vfork, path, stderr and stack pitfalls | 2026-12-04 |
 | [GNU Tools on AROS](aros/gnu-tools-on-aros.md) | coreutils, grep, sed, diffutils, patch, findutils, abc-shell cross-built; C library gaps and fixes; AmigaShell use; abc-shell fault | 2026-12-04 |
+| [LHA Archives for AROS](aros/lha-archives.md) | Own LHA writer (mklha.py, lh5enc.c) and reader (oc_lha_unpack): -lh0- and -lh5-, 31.2 MB releases to 8.4 MB, read by bsdtar and 7-Zip | 2026-12-04 |
 
 ## port
 

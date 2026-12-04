@@ -101,5 +101,6 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
 ## See Also
 
 - [Upstream Tracking](upstream-tracking.md)
+- [LHA Archives for AROS](../aros/lha-archives.md)
 - [Update Feeds and Release Channels](../opencode/update-and-release-channels.md)
 - [Phase 5 Machine Worker](phase5-worker.md)
