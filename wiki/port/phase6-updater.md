@@ -98,7 +98,8 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
 
 - 0.8.1 is published on the dev, beta and stable channels (`feed-dev`, `feed-beta`, `feed-stable`); `v0.8.1` is a full release, marked Latest. Each publish (`ci/release.sh ... --publish`) needs the owner's OK.
 - The build follows upstream v2.4.4 (moved with `ci/upstream.sh`).
-- Uploading to Aminet or AROS Archives is manual and needs the uploader's name and address (`OC_UPLOADER`).
+- Aminet packages: `ci/aminet.sh 0.8.1` writes `OpenCode.lha` (aros-x86_64) and `OpenCode-smp.lha` (aros-x86_64-dell) with their `.readme`, from the signed release archives; it checks Aminet's rules (names at most 30 characters, Short: at most 40, lines at most 78). Aminet lists no x86-64 AROS architecture value; the readme says `x86_64-aros`.
+- Uploading to Aminet (FTP to ftp://main.aminet.net/new) or AROS Archives is manual and needs the uploader's name and address (`OC_UPLOADER`).
 
 ## See Also
 

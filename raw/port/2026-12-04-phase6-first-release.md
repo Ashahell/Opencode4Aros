@@ -58,3 +58,12 @@
 - `ci/release.sh promote 0.8.1 stable --publish` ended with `PASS release 0.8.1 published on the stable channel`. GitHub now has the pre-release `feed-stable` ("Update feed: stable").
 - `gh release edit v0.8.1 --prerelease=false --latest`: `v0.8.1` is now a full release, marked Latest.
 - Both stable feeds, downloaded from GitHub, verified: `PASS feed stable/aros-x86_64 0.8.1` and `PASS feed stable/aros-x86_64-dell 0.8.1`. The `v0.8.1` archives on GitHub were byte-identical to the local ones.
+
+## Aminet packages for 0.8.1
+
+- Aminet's rules (https://aminet.net/upload.php, https://wiki.aminet.net/Uploading_instructions, https://wiki.aminet.net/The_Readme_file, read 2026-12-04): Short: at most 40 characters and the first line; file names at most 30 characters (letters, digits, dots, underscores, hyphens); readme lines at most 78 characters, LF only; Short:, Uploader:, Type: and Architecture: required; Uploader: needs a readable email address. Every archive gets a .readme of the same base name, uploaded beside it. The web form was "under maintainance"; uploads go by FTP to ftp://main.aminet.net/new (user anonymous, password the uploader's email address). A package is updated by uploading the same file name again.
+- The listed Architecture: values were m68k-amigaos, ppc-amigaos, ppc-morphos, ppc-powerup, ppc-warpup, i386-aros, i386-amithlon and generic. No x86-64 AROS value was listed; the readme keeps `x86_64-aros`.
+- The old readme's Short: (`Zune client for the OpenCode AI coding agent`) was over 40 characters; it is now `Client for the OpenCode AI coding agent`. The Requires: line, which held the long AROS description, is now `AROS x86-64, AROSTCP, OpenCode server 2.4.0 to before 2.5.0`; a "Two builds" section names both archives.
+- `ci/aminet.sh` now writes `build/dist/aminet/<V>/OpenCode.lha` (aros-x86_64) and `OpenCode-smp.lha` (aros-x86_64-dell), each with its `.readme`. The names carry no version. The files come from the signed release archive (unpacked with bsdtar), not from the build folder, which may hold newer code. The script checks name lengths, Short:, line lengths, CR and the required fields.
+- `ci/aminet.sh 0.8.1`: `OpenCode.lha` 8392831 bytes and `OpenCode-smp.lha` 8393590 bytes. Unpacked, each held the same files as its release archive plus `OpenCode.readme`. A Short: of 47 characters stopped the script with `FAIL aminet readme ...: Short: longer than 40`.
+- Nothing is uploaded: the Uploader line needs the owner's name and address.
