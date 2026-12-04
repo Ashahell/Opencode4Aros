@@ -29,3 +29,20 @@
 - FETCH took 4597 ms. After APPLY, STATUS printed `installed 0.8.1`, and `Version RAM:ocgh/OpenCode FULL` printed `OpenCode 0.8.1 (12/04/26)`.
 - The updated OCUpdate's CHECK printed `OpenCode 0.8.1 is up to date (dev channel)` (rc=5). ROLLBACK brought back `installed 0.8.0`.
 - The QEMU lane has no internet, because it runs in a network namespace without outside access, so it was not updated from GitHub.
+
+## Settings in ENV:, and the in-app update from GitHub on the Dell
+
+- `oc_update_cfg_load()` now reads `ENV:OpenCode/update` first and `ENVARC:OpenCode/update` only when there is none, so a test or a user can change the channel until the next reboot without changing the saved settings. The published 0.8.1 still reads only ENVARC:.
+- Host `PASS update: 57 checks, 0 failure(s)`. Both gates: `PASS gates: 23 file(s), r12=0, libpthread absent`.
+- Test build: the current source built with make aros-dell and labelled 0.8.0 (`$VER: OpenCode 0.8.0 (04.12.2026)`), put in RAM:ocapp with OCUpdate and cacert.pem.
+- A throwaway `opencode serve` ran on 192.168.1.81:4199 with its own password, and was stopped afterwards.
+- On the Dell, `ENV:OpenCode/update` held `channel=dev`; ENV:OpenCode had no update file before the test, and the file was deleted afterwards.
+- `OpenCode http://192.168.1.81:4199 PASSWORD=... SECS=120 UPDATE` printed `update 0.8.1 ready, restarting` and `server 2.4.4 in range`. The summary line said `FAIL desktop: connected`: the update part passed, and the other part of the check, which needs things like listed sessions, was not looked into on this new server.
+- Afterwards RAM:ocapp held the 0.8.1 files from GitHub plus `Previous/`, and `Version RAM:ocapp/OpenCode FULL` printed `OpenCode 0.8.1 (12/04/26)`. The restarted app answered `RAM:ocrexx OPENCODE.1 QUIT` with `rc=0`.
+
+## 0.8.1 promoted to beta
+
+- Approved by the owner ("Yes, promote to beta").
+- Before promoting, the local archives' SHA-512 and sizes (8391687 and 8392446 bytes) matched the published dev feeds.
+- `ci/release.sh promote 0.8.1 beta --publish` ended with `PASS release 0.8.1 published on the beta channel`. GitHub now has the pre-release `feed-beta` ("Update feed: beta").
+- Both beta feeds, downloaded from GitHub, verified: `PASS feed beta/aros-x86_64 0.8.1` and `PASS feed beta/aros-x86_64-dell 0.8.1`. The `v0.8.1` archives, downloaded again after the re-upload, were byte-identical to the local ones.

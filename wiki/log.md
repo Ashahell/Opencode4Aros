@@ -235,3 +235,11 @@
 - Disposition: New
 - Raw: raw/port/2026-12-04-phase6-slice2.md
 - Updated: Phase 6 Updater and Release Pipeline
+
+## [2026-12-04] ingest | Phase 6 Updater and Release Pipeline (in-app update from GitHub)
+- Disposition: Update
+- Raw: raw/port/2026-12-04-phase6-first-release.md
+
+## [2026-12-04] ingest | Phase 6 Updater and Release Pipeline (0.8.1 on beta)
+- Disposition: Update
+- Raw: raw/port/2026-12-04-phase6-first-release.md

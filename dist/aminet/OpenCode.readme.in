@@ -46,7 +46,7 @@ updates..." in the Project menu does it at once). Updates are signed with
 Ed25519 and checked before anything is installed; the files they replace go
 to the drawer "Previous", and "OCUpdate ROLLBACK" puts them back. Settings
 live in ENVARC:OpenCode/update (channel=stable|beta|dev, check=0 to stop the
-checks).
+checks); ENV:OpenCode/update, when it exists, is used instead until reboot.
 
 Source and licence
 ------------------

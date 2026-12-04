@@ -138,12 +138,15 @@ void oc_update_cfg_load(oc_update_cfg *c)
     c->check = 1;
     char p[512];
 #ifdef __AROS__
-    snprintf(p, sizeof p, "ENVARC:OpenCode/update");
+    /* ENV: (this boot, "SetEnv OpenCode/update ..."), else ENVARC: (kept; copied to ENV: at boot) */
+    snprintf(p, sizeof p, "ENV:OpenCode/update");
+    FILE *f = fopen(p, "r");
+    if (!f) f = fopen("ENVARC:OpenCode/update", "r");
 #else
     const char *h = getenv("HOME");
     snprintf(p, sizeof p, "%s/.config/opencode/update", h ? h : ".");
-#endif
     FILE *f = fopen(p, "r");
+#endif
     if (!f) return;
     char line[600];
     while (fgets(line, sizeof line, f)) {

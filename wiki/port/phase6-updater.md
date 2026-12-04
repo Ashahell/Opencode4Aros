@@ -36,7 +36,7 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
 - Feed fields: channel, target, version, upstream_version, host_min, host_max, url, sha512, size, date, notes and sig.
   - The signed bytes are a header line, then `name=value` lines for each field, then `notes_sha512=`.
   - Python and C build them the same way; the C test checks a feed signed by Python.
-- Settings: `ENVARC:OpenCode/update`. Keys: `channel=`, `feed=` (with `{channel}` and `{target}`), `ca=`, `check=0`.
+- Settings: `ENV:OpenCode/update`, else `ENVARC:OpenCode/update` (ENV: lasts until reboot). Keys: `channel=`, `feed=` (with `{channel}` and `{target}`), `ca=`, `check=0`.
 - The install folder is the program's folder:
   - `Update/` holds the next version, with `.files` and `.ready`;
   - `Previous/` holds the replaced files;
@@ -69,6 +69,7 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
 - 0.8.1, built for OpenCode 2.4.4, is published on the dev channel: GitHub pre-releases `v0.8.1` and `feed-dev`.
 - On the Dell, OCUpdate went from 0.8.0 to 0.8.1 straight from GitHub over HTTPS: CHECK 283 ms, FETCH 4597 ms. Then APPLY, `Version` printed `OpenCode 0.8.1 (12/04/26)`, and ROLLBACK worked.
 - The QEMU lane has no internet, because it runs in a network namespace without outside access.
+- In the app on the Dell, a build labelled 0.8.0 with the channel set to dev (in `ENV:`) printed `update 0.8.1 ready, restarting`. The restarted app was `OpenCode 0.8.1 (12/04/26)` and answered QUIT over ARexx.
 
 ## Results
 
@@ -94,7 +95,7 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
 
 ## Open points
 
-- Only the dev channel is published (0.8.1). Each publish (`ci/release.sh ... --publish`) needs the owner's OK. Promoting to beta or stable is still to do.
+- 0.8.1 is published on the dev and beta channels (`feed-dev`, `feed-beta`). Each publish (`ci/release.sh ... --publish`) needs the owner's OK. Promoting to stable is still to do.
 - The build follows upstream v2.4.4 (moved with `ci/upstream.sh`).
 - Uploading to Aminet or AROS Archives is manual and needs the uploader's name and address (`OC_UPLOADER`).
 

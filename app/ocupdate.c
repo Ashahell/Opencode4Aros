@@ -4,7 +4,7 @@
  *                   [HOST=version] [WAIT] [RUN]
  *
  * DIR is the install folder (PROGDIR: on AROS, "." on the host). Settings: oc_update_cfg_load()
- * (ENVARC:OpenCode/update); the command line wins. CA defaults to DIR/cacert.pem when it exists.
+ * (ENV:OpenCode/update, else ENVARC:); the command line wins. CA defaults to DIR/cacert.pem when it exists.
  * APPLY WAIT waits (up to 60 s) for the app's ARexx port OPENCODE.1 to go away first; RUN starts
  * DIR/OpenCode afterwards. HOST is the OpenCode server's version: CHECK and FETCH refuse an update
  * that needs a newer server (its host_min), and STATUS says whether this build works with it.
