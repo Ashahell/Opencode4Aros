@@ -1,0 +1,8 @@
+[Unit]
+Description=OpenCode for AROS: follow new upstream OpenCode tags (ci/upstream-cron.sh)
+
+[Service]
+Type=oneshot
+WorkingDirectory=@ROOT@
+ExecStart=@ROOT@/ci/upstream-cron.sh
+Nice=10
