@@ -46,3 +46,15 @@
 - Before promoting, the local archives' SHA-512 and sizes (8391687 and 8392446 bytes) matched the published dev feeds.
 - `ci/release.sh promote 0.8.1 beta --publish` ended with `PASS release 0.8.1 published on the beta channel`. GitHub now has the pre-release `feed-beta` ("Update feed: beta").
 - Both beta feeds, downloaded from GitHub, verified: `PASS feed beta/aros-x86_64 0.8.1` and `PASS feed beta/aros-x86_64-dell 0.8.1`. The `v0.8.1` archives, downloaded again after the re-upload, were byte-identical to the local ones.
+
+## Why the Dell in-app run said FAIL
+
+- The full summary line began `FAIL desktop: connected, 0 sessions, 1 projects, 2 agents, 10 models`.
+- The autotest passes only when the session list has at least one row (`G.rows_max > 0`, unless a folder test is asked), besides being connected and listing agents and models (app/aros/opencode.c). The throwaway server was new and had no sessions, so the line said FAIL. The update check in the same line (`U.result` containing "ready") passed.
+
+## 0.8.1 promoted to stable
+
+- Approved by the owner ("Yes, promote to stable").
+- `ci/release.sh promote 0.8.1 stable --publish` ended with `PASS release 0.8.1 published on the stable channel`. GitHub now has the pre-release `feed-stable` ("Update feed: stable").
+- `gh release edit v0.8.1 --prerelease=false --latest`: `v0.8.1` is now a full release, marked Latest.
+- Both stable feeds, downloaded from GitHub, verified: `PASS feed stable/aros-x86_64 0.8.1` and `PASS feed stable/aros-x86_64-dell 0.8.1`. The `v0.8.1` archives on GitHub were byte-identical to the local ones.

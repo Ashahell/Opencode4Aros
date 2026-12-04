@@ -81,6 +81,7 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
 | QEMU app | `update 0.8.1 ready, restarting`; the restarted app reports 0.8.1 |
 | Dell | unit 45 checks; FETCH 1603 ms, APPLY, ROLLBACK; HTTPS to GitHub works (404: nothing published yet) |
 | Release dry run | 0.8.0 signed for dev, promoted to beta |
+| Dell, in-app from GitHub | `update 0.8.1 ready, restarting`; the summary said FAIL only because the new server had `0 sessions` |
 | Slice 2, host | update 57 checks; update-live 30 checks; app 131 checks |
 | Slice 2, QEMU | FETCH of the -lh5- archive 26752 ms; the unpacked app reports `server 2.4.4 in range`; `update found 0.8.1, needs server 2.6.0`; `update 0.8.1 ready, restarting` |
 | Slice 2, Dell | update 57 checks; FETCH 3730 ms; APPLY, STATUS, ROLLBACK |
@@ -95,7 +96,7 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
 
 ## Open points
 
-- 0.8.1 is published on the dev and beta channels (`feed-dev`, `feed-beta`). Each publish (`ci/release.sh ... --publish`) needs the owner's OK. Promoting to stable is still to do.
+- 0.8.1 is published on the dev, beta and stable channels (`feed-dev`, `feed-beta`, `feed-stable`); `v0.8.1` is a full release, marked Latest. Each publish (`ci/release.sh ... --publish`) needs the owner's OK.
 - The build follows upstream v2.4.4 (moved with `ci/upstream.sh`).
 - Uploading to Aminet or AROS Archives is manual and needs the uploader's name and address (`OC_UPLOADER`).
 

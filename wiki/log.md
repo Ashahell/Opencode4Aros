@@ -243,3 +243,11 @@
 ## [2026-12-04] ingest | Phase 6 Updater and Release Pipeline (0.8.1 on beta)
 - Disposition: Update
 - Raw: raw/port/2026-12-04-phase6-first-release.md
+
+## [2026-12-04] ingest | Phase 6 Updater and Release Pipeline (Dell FAIL explained)
+- Disposition: Update
+- Raw: raw/port/2026-12-04-phase6-first-release.md
+
+## [2026-12-04] ingest | Phase 6 Updater and Release Pipeline (0.8.1 on stable)
+- Disposition: Update
+- Raw: raw/port/2026-12-04-phase6-first-release.md
