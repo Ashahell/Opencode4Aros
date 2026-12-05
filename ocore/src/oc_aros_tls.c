@@ -6,12 +6,41 @@
  * on an SDK newer than the guest's stdc.library calls a missing LVO and faults
  * before main(). These four functions are all curl needs; keys are per exec task.
  * Also supplies the mutex calls curl_share.c makes.
- * Destructors run from oc_aros_tls_task_exit() (called by ocore when a task ends). */
+ * Destructors run from oc_aros_tls_task_exit() (called by ocore when a task ends).
+ *
+ * Also defines the program-wide SocketBase. OpenSSL's socket code refers to it; left
+ * undefined, the linker takes net.lib's, whose start-up code puts up "Unable to open
+ * bsdsocket.library" and quits when no TCP/IP stack runs. Here it is opened at start when a
+ * stack runs and left NULL otherwise. curl does not use it: it opens a base per task
+ * (Curl_aros_SocketBase), and ocore checks oc_net_up() before each transfer. */
 #ifdef __AROS__
 #include <proto/exec.h>
 #include <exec/semaphores.h>
 #include <pthread.h>
 #include <stdlib.h>
+#include <errno.h>
+#include <aros/symbolsets.h>
+#include <bsdsocket/socketbasetags.h>
+#include <proto/socket.h>
+
+struct Library *SocketBase;
+
+static ULONG open_socketbase(void)
+{
+    SocketBase = OpenLibrary((CONST_STRPTR)"bsdsocket.library", 4);
+    if (SocketBase)
+        SocketBaseTags(SBTM_SETVAL(SBTC_ERRNOPTR(sizeof(errno))), (IPTR)&errno, TAG_END);
+    return TRUE;                    /* no stack is not an error here */
+}
+
+static void close_socketbase(void)
+{
+    if (SocketBase) CloseLibrary(SocketBase);
+    SocketBase = NULL;
+}
+
+ADD2INIT(open_socketbase, 10);
+ADD2EXIT(close_socketbase, 10);
 
 #define OC_TLS_KEYS  8
 #define OC_TLS_TASKS 16

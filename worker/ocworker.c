@@ -17,6 +17,7 @@
 #include "oc_mfs.h"
 #include "oc_mproc.h"
 #include "oc_noise.h"
+#include "oc_sys.h"
 #include <curl/curl.h>
 #include <jansson.h>
 #include <openssl/evp.h>
@@ -380,6 +381,7 @@ static int session(const char *base, const oc_ident *id, const uint8_t home[32],
     uint8_t m1[32], m3[193];
     char url[512];
     snprintf(url, sizeof url, "ws%s/api/experimental/machine/link", strncmp(base, "https", 5) ? base + 4 : base + 5);
+    if (!oc_net_up()) { printf("link: %s\n", OC_NET_NO_STACK); return -1; }
     ws = curl_easy_init();
     curl_easy_setopt(ws, CURLOPT_URL, url);
     curl_easy_setopt(ws, CURLOPT_CONNECT_ONLY, 2L);

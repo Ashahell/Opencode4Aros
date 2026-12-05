@@ -3,7 +3,8 @@
  *   requests (GET/POST, query, JSON), many in flight from two tasks, 401 -> EAUTH and
  *   auth_failed, set_auth recovers, a delivered-then-dropped POST -> EMAYBE (never resent),
  *   a dead port -> ECONNECT, request timeout, pairing, the event stream with merging and a
- *   reconnect, and stop with requests still queued -> ESTOPPED. */
+ *   reconnect, stop with requests still queued -> ESTOPPED, and no TCP/IP stack
+ *   (OC_TEST_NO_STACK) -> ECONNECT with OC_NET_NO_STACK, then working once it "starts". */
 #include "oc_net.h"
 #include "oc_sys.h"
 #include "t.h"
@@ -161,6 +162,31 @@ static void events(void)
     oc_net_free(n);
 }
 
+static void nostack(void)
+{
+    oc_conn_opts o = oc_conn_defaults;
+    o.reconnect_ms = 200;
+    oc_net_cfg c = { .base = base, .password = "pw", .events = 1, .stream = &o };
+    setenv("OC_TEST_NO_STACK", "1", 1);
+    oc_net *n = oc_net_new(&c);
+    oc_net_start(n);
+    oc_net_reply *r = wait_reply(n, oc_net_send(n, "GET", "/api/echo?x=1", NULL, NULL, 0, NULL), 5000);
+    CHECK(r && r->err == OC_NET_ECONNECT && !strcmp(r->error, OC_NET_NO_STACK), "no stack -> ECONNECT (%d %s)",
+          r ? r->err : -1, r ? r->error : "");
+    oc_net_reply_free(r);
+    oc_net_state s;
+    for (int t = 0; t < 100; t++) { oc_net_state_get(n, &s); if (strstr(s.error, "TCP/IP")) break; usleep(10000); }
+    CHECK(strstr(s.error, "TCP/IP") != NULL, "stream reports no stack: %s", s.error);
+    char err[128] = "";
+    char *tok = oc_pair(base, "CODE-1", NULL, err, sizeof err);
+    CHECK(!tok && !strcmp(err, OC_NET_NO_STACK), "pairing reports no stack: %s", err);
+    unsetenv("OC_TEST_NO_STACK");
+    r = wait_reply(n, oc_net_send(n, "GET", "/api/echo?x=2", NULL, NULL, 0, NULL), 5000);
+    CHECK(r && r->err == OC_NET_OK, "works once the stack runs (%d %s)", r ? r->err : -1, r ? r->error : "");
+    oc_net_reply_free(r);
+    oc_net_free(n);
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2) { fprintf(stderr, "usage: test_net PORT [DEADPORT]\n"); return 2; }
@@ -171,6 +197,7 @@ int main(int argc, char **argv)
     auth();
     failures(argc > 2 ? atoi(argv[2]) : 9);
     events();
+    nostack();
     oc_lock_free(g_lock);
     curl_global_cleanup();
     return t_done("net");

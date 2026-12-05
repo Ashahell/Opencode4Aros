@@ -1,7 +1,7 @@
 # Packaging a Program for AROS Contrib
 
 > Sources: project work log, 2026-12-04; 2026-12-05
-> Raw: [Phase 6: an AROS contrib recipe for OpenCode](../../raw/port/2026-12-04-phase6-contrib-recipe.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md)
+> Raw: [Phase 6: an AROS contrib recipe for OpenCode](../../raw/port/2026-12-04-phase6-contrib-recipe.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md); [Starting without a TCP/IP stack](../../raw/port/2026-12-05-start-without-tcpip.md)
 > Updated: 2026-12-05
 
 ## Overview
@@ -40,6 +40,8 @@ AROS contrib (aros-development-team/contrib) builds third-party programs with th
 ## A TCP/IP stack is needed at start
 
 AROS net.lib's autoinit (`_STI_200_openSockets`) opens bsdsocket.library when a program starts, if the program references `SocketBase`. All OpenCode builds link it, so without a running stack each program shows "Unable to open bsdsocket.library version 4 or later" and waits. A boot ISO starts no stack. To start AROSTCP from RAM:, copy the whole `SYS:System/Network/AROSTCP` folder (it loads `inet.prot` and other modules from `Libs` beside the program) and `Run >NIL:` it; `Run >DEBUG:` fails with "filesystem action type unknown".
+
+> **Status: Outdated (2026-12-05)** — the OpenCode programs no longer link net.lib. They define `SocketBase` themselves (OpenSSL refers to it), open it at start only when a stack runs, and check `oc_net_up()` before each transfer. Without a stack they start and report "no TCP/IP stack is running (start it in Prefs/Network)"; once AROSTCP runs, the app connects. Any program that references `SocketBase` and links `-lnet` still gets net.lib's requester; linking without `-lnet`, `strerror` and `getpid` come from `libposixc.a`.
 
 ## Building one contrib package without the whole of AROS
 

@@ -68,7 +68,7 @@ USER_INCLUDES := -I$(OPENCODE_SRC)/ocore/include -I$(OPENCODE_SRC)/ocore/gen \
 ifeq ($(TARGET_LIBATOMIC),yes)
 OPENCODE_ATOMIC_LIBS := atomic
 endif
-OPENCODE_LIBS := curl ssl crypto z zstd brotlidec brotlicommon jansson miami net $(OPENCODE_ATOMIC_LIBS)
+OPENCODE_LIBS := curl ssl crypto z zstd brotlidec brotlicommon jansson $(OPENCODE_ATOMIC_LIBS)
 
 %build_prog mmake=contrib-networking-apps-opencode-app progname=OpenCode \
     files="$(APP_FILES) $(OCORE)" targetdir=$(TARGETDIR) objdir=$(OPENCODE_OBJ)/app \

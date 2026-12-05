@@ -96,8 +96,22 @@ void oc_task_wake(oc_task *t)
     if (t && t->ready && t->sig >= 0) Signal(t->task, 1UL << t->sig);
 }
 
+int oc_net_up(void) { return Curl_aros_SocketBase() != NULL; }
+
+/* Without a stack there is no WaitSelect: wait for the wake signal or the time, a tick at a time. */
+static int wait_no_stack(oc_task *t, long timeout_ms)
+{
+    ULONG mask = t->sig >= 0 ? 1UL << t->sig : 0;
+    for (long left = timeout_ms; ; left -= 20) {
+        if (SetSignal(0, mask) & mask) return 0;
+        if (left <= 0) return 0;
+        Delay(1);
+    }
+}
+
 int oc_task_wait(oc_task *t, CURLM *multi, long timeout_ms)
 {
+    if (!oc_net_up()) return wait_no_stack(t, timeout_ms);
     fd_set r, w, e;
     int maxfd = -1;
     FD_ZERO(&r); FD_ZERO(&w); FD_ZERO(&e);
@@ -113,6 +127,7 @@ int oc_task_wait(oc_task *t, CURLM *multi, long timeout_ms)
 
 int oc_task_wait_fd(oc_task *t, curl_socket_t fd, int write, long timeout_ms)
 {
+    if (!oc_net_up()) return wait_no_stack(t, timeout_ms);
     fd_set r, w;
     FD_ZERO(&r); FD_ZERO(&w);
     if (fd != CURL_SOCKET_BAD) FD_SET(fd, write ? &w : &r);
@@ -207,6 +222,8 @@ void oc_task_join(oc_task *t)
     close(t->pipe[0]); close(t->pipe[1]);
     free(t);
 }
+
+int oc_net_up(void) { return getenv("OC_TEST_NO_STACK") == NULL; }
 
 void oc_task_wake(oc_task *t) { if (t) { char c = 1; ssize_t r = write(t->pipe[1], &c, 1); (void)r; } }
 

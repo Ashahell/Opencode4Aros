@@ -31,6 +31,13 @@ int      oc_task_wait_fd(oc_task *t, curl_socket_t fd, int write, long timeout_m
 
 int64_t  oc_now_ms(void);           /* monotonic milliseconds */
 
+/* 1 when the calling task can reach the network. On AROS that needs a running TCP/IP stack
+ * (bsdsocket.library): without one curl would call through a NULL library base, so check
+ * this before any curl transfer. The stack may be started later; this checks again each time.
+ * The POSIX build always answers 1 unless OC_TEST_NO_STACK is set (tests). */
+int      oc_net_up(void);
+#define  OC_NET_NO_STACK "no TCP/IP stack is running (start it in Prefs/Network)"
+
 /* Debug trace: when oc_trace_path is set, oc_trace() appends one line (with the time and
  * the calling task) to that file, opening and closing it each time so a hang leaves it
  * complete. Any task. */

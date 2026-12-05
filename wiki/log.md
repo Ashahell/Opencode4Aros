@@ -276,3 +276,8 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-05-upstream-v2.4.5.md
 - Updated: Phase 2 Core
+
+## [2026-12-05] ingest | Packaging a Program for AROS Contrib (start without a TCP/IP stack)
+- Disposition: Update
+- Raw: raw/port/2026-12-05-start-without-tcpip.md
+- Updated: Phase 6 Updater and Release Pipeline

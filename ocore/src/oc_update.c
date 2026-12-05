@@ -1,6 +1,7 @@
 /* oc_update.c - self-update: feed, signature, download, LHA unpack, apply, rollback; see oc_update.h. */
 #include "oc_update.h"
 #include "oc_noise.h"
+#include "oc_sys.h"
 #include <curl/curl.h>
 #include <jansson.h>
 #include <openssl/evp.h>
@@ -350,6 +351,7 @@ static size_t on_data(char *p, size_t sz, size_t nm, void *ud)
 static int fetch(const char *url, const char *cafile, sink *s, char *err, size_t errlen)
 {
     if (strncmp(url, "http://", 7) && strncmp(url, "https://", 8)) { ERR("not an http(s) URL: %s", url); return -1; }
+    if (!oc_net_up()) { ERR("%s", OC_NET_NO_STACK); return -1; }
     CURL *c = curl_easy_init();
     if (!c) { ERR("curl_easy_init failed"); return -1; }
     char ebuf[CURL_ERROR_SIZE] = "";

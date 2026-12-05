@@ -172,6 +172,7 @@ static int aros_sockopt(void *u, curl_socket_t fd, curlsocktype t)
 
 static int connect_ws(oc_ws *w)
 {
+    if (!oc_net_up()) { finish(w, OC_WS_FAILED, OC_NET_NO_STACK); return -1; }
     CURL *c = w->c = curl_easy_init();
     if (!c) { finish(w, OC_WS_FAILED, "out of memory"); return -1; }
     curl_easy_setopt(c, CURLOPT_URL, w->url);

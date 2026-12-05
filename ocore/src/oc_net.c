@@ -30,6 +30,7 @@ typedef struct job {
     char *rbuf; size_t rlen, rcap;
     char rctype[64];
     char errbuf[CURL_ERROR_SIZE];
+    int nostack;               /* not started: no TCP/IP stack */
     struct job *next;
 } job;
 
@@ -265,6 +266,7 @@ static void common(oc_net *n, CURL *c)
 
 static void start_job(oc_net *n, job *j)
 {
+    if (!oc_net_up()) { j->nostack = 1; j->easy = NULL; return; }
     CURL *c = curl_easy_init();
     j->easy = c;
     if (!c) return;
@@ -308,14 +310,15 @@ static void finish_job(oc_net *n, job *j, CURLcode rc)
         char *ct = NULL;
         if (j->easy) curl_easy_getinfo(j->easy, CURLINFO_CONTENT_TYPE, &ct);
         if (ct) snprintf(r->ctype, sizeof r->ctype, "%s", ct);
-        if (!j->easy) r->err = OC_NET_ENOMEM;
+        if (!j->easy) r->err = j->nostack ? OC_NET_ECONNECT : OC_NET_ENOMEM;
         else if (rc == CURLE_OK) r->err = r->status == 401 ? OC_NET_EAUTH : OC_NET_OK;
         else if (rc == CURLE_COULDNT_RESOLVE_HOST || rc == CURLE_COULDNT_CONNECT ||
                  rc == CURLE_COULDNT_RESOLVE_PROXY || rc == CURLE_SSL_CONNECT_ERROR ||
                  rc == CURLE_PEER_FAILED_VERIFICATION)
             r->err = OC_NET_ECONNECT;
         else r->err = OC_NET_EMAYBE;
-        if (rc != CURLE_OK) snprintf(r->error, sizeof r->error, "%s", j->errbuf[0] ? j->errbuf : curl_easy_strerror(rc));
+        if (j->nostack) snprintf(r->error, sizeof r->error, "%s", OC_NET_NO_STACK);
+        else if (rc != CURLE_OK) snprintf(r->error, sizeof r->error, "%s", j->errbuf[0] ? j->errbuf : curl_easy_strerror(rc));
         r->body = j->rbuf; r->len = j->rlen;
         j->rbuf = NULL;
         if (!r->body) r->body = dup0("");
@@ -366,6 +369,16 @@ static size_t on_stream(char *d, size_t s, size_t m, void *u)
 static void open_stream(oc_net *n, int64_t now)
 {
     oc_trace("net: open stream");
+    if (!oc_net_up()) {
+        oc_conn_closed(&n->conn, now, OC_NET_NO_STACK, 0);
+        oc_lock_take(n->lock);
+        n->st.stream = n->conn.status;
+        n->st.attempt = n->conn.attempt;
+        snprintf(n->st.error, sizeof n->st.error, "%s", n->conn.error);
+        oc_lock_give(n->lock);
+        notify(n);
+        return;
+    }
     CURL *c = curl_easy_init();
     if (!c) { oc_conn_closed(&n->conn, now, "out of memory", 0); return; }
     n->ev = c;
@@ -557,6 +570,7 @@ static void sleep_a_little(void) { usleep(2000); }
 /* ------------------------------------------------------------------ pairing */
 char *oc_pair(const char *base, const char *code, const char *cafile, char *err, size_t errlen)
 {
+    if (!oc_net_up()) { snprintf(err, errlen, "%s", OC_NET_NO_STACK); return NULL; }
     CURL *c = curl_easy_init();
     if (!c) { snprintf(err, errlen, "out of memory"); return NULL; }
     job j; memset(&j, 0, sizeof j);

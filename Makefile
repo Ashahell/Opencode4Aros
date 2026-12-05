@@ -67,16 +67,16 @@ $(B)/test_replay: tests/unit/test_replay.c $(GEN_SRC) ocore/src/oc_rt.c | $(B)
 $(B)/test_mfs: tests/unit/test_mfs.c ocore/src/oc_mfs.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ $(HOSTLIBS) -o $@
 
-$(B)/test_update: tests/unit/test_update.c ocore/src/oc_update.c ocore/src/oc_noise.c | $(B)
+$(B)/test_update: tests/unit/test_update.c ocore/src/oc_update.c ocore/src/oc_noise.c ocore/src/oc_sys.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -lcurl $(HOSTLIBS) -o $@
 
-$(B)/ocupdate: app/ocupdate.c ocore/src/oc_update.c ocore/src/oc_noise.c | $(B)
+$(B)/ocupdate: app/ocupdate.c ocore/src/oc_update.c ocore/src/oc_noise.c ocore/src/oc_sys.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iapp -DOC_UPDATE_TARGET='"host"' -DOC_UPDATE_KEY_FILE='"../tests/fixtures/update/test_key.h"' $^ -lcurl $(HOSTLIBS) -o $@
 
 $(B)/test_mproc: tests/unit/test_mproc.c ocore/src/oc_mproc.c ocore/src/oc_mfs.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ $(HOSTLIBS) -o $@
 
-$(B)/ocworker: worker/ocworker.c ocore/src/oc_mproc.c ocore/src/oc_mfs.c ocore/src/oc_noise.c | $(B)
+$(B)/ocworker: worker/ocworker.c ocore/src/oc_mproc.c ocore/src/oc_mfs.c ocore/src/oc_noise.c ocore/src/oc_sys.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include $^ $(HOSTLIBS) -lcurl -o $@
 
 $(B)/test_store: tests/unit/test_store.c ocore/src/oc_store.c | $(B)
@@ -213,7 +213,7 @@ A        := build/aros
 OC_TARGET ?= aros-x86_64
 AROS_ENV := . ci/aros-env.sh &&
 ACFLAGS  := -D_XOPEN_SOURCE=600 -D__BSD_VISIBLE=1 -Iocore/include -Iocore/gen
-ALIBS    := -L$$AROS_DEPS/lib -ljansson -lcrypto -lz -lmiami -lnet
+ALIBS    := -L$$AROS_DEPS/lib -ljansson -lcrypto -lz
 AOBJ     := $(A)/obj
 LIBOCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c ocore/src/oc_mfs.c ocore/src/oc_mproc.c ocore/src/oc_aros_tls.c ocore/src/oc_update.c ocore/src/oc_store.c \
                 ocore/src/oc_sse.c ocore/src/oc_net.c ocore/src/oc_ws.c ocore/src/oc_sys.c ocore/src/oc_local.c ocore/src/ocore.c $(GEN_SRC)
