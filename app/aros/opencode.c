@@ -2349,6 +2349,7 @@ static int upd_poll(void)
 
 int main(void)
 {
+    oc_crash_install("OpenCode", VERSION);
     /* URL, PASSWORD, SECS, PROMPT, SAVE, AUTOFORM, FIND, TOGGLE, FOLDER, DIFF, REVERT, FILE, SEARCH, STATUS, MCP,
      * LANG (15), DROP (16), ALERTS (17), KEYTEST (18), WORKTREE (19), PLUGINS (20), TABS (21), UPDATE (22) */
     IPTR args[23] = { 0 };

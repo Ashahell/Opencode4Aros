@@ -317,7 +317,11 @@ int main(int argc, char **argv)
     oc_trace("main: location %p", (void *)loc);
     json_t *lj = loc ? body_json(loc) : NULL;
     const char *dir = json_string_value(json_object_get(lj, "directory"));
-    if (!dir) { printf("FAIL oclive: /api/location (%s)\n", loc ? loc->error : "no reply"); return 1; }
+    if (!dir) {
+        printf("FAIL oclive: /api/location (%s)\n", loc ? loc->error : "no reply");
+        json_decref(lj); oc_net_reply_free(loc); oc_net_free(net);
+        return 1;
+    }
     st = oc_store_new(dir);
     printf("  location %s\n", dir);
     json_decref(lj);

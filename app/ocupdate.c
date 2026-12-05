@@ -11,6 +11,7 @@
  * Exit codes: 0 done (CHECK: newer version found), 5 nothing to do, 10 failed (20 on AROS: errors are RETURN_FAIL). */
 #include "oc_update.h"
 #include "oc_version.h"
+#include "oc_sys.h"
 #ifdef OC_UPDATE_KEY_FILE
 #include OC_UPDATE_KEY_FILE   /* host test builds: the fixture key */
 #else
@@ -94,6 +95,9 @@ static void run_app(void)
 
 int main(int argc, char **argv)
 {
+#ifdef __AROS__
+    oc_crash_install("OCUpdate", OC_APP_VERSION);
+#endif
     oc_update_cfg_load(&cfg);
     const char *cmd = NULL;
     int wait = 0, run = 0;

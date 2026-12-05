@@ -1,7 +1,7 @@
 # Phase 7 Hardening
 
 > Sources: project work log, 2026-12-05
-> Raw: [Phase 7 slice 1: large transcripts](../../raw/port/2026-12-05-phase7-large-transcripts.md); [Phase 7 slice 2: the Zune transcript and turn ends](../../raw/port/2026-12-05-phase7-transcript-and-turns.md); [Phase 7 slice 3: reconnect storms and AROSTCP stress](../../raw/port/2026-12-05-phase7-storms-and-stress.md)
+> Raw: [Phase 7 slice 1: large transcripts](../../raw/port/2026-12-05-phase7-large-transcripts.md); [Phase 7 slice 2: the Zune transcript and turn ends](../../raw/port/2026-12-05-phase7-transcript-and-turns.md); [Phase 7 slice 3: reconnect storms and AROSTCP stress](../../raw/port/2026-12-05-phase7-storms-and-stress.md); [Phase 7 slice 4: Mungwall and crash capture](../../raw/port/2026-12-05-phase7-mungwall-and-crash-capture.md)
 > Updated: 2026-12-05
 
 ## Overview
@@ -15,8 +15,8 @@ Phase 7 makes the client hold up under long use before v1.0: soaks, reconnect st
 | 1 | Large transcripts: store and view at 10000 messages and parts | done 2026-12-05 |
 | 2 | The Zune transcript class with a large text; turn-end scan | done 2026-12-05 |
 | 3 | Reconnect storms and AROSTCP stress (many connections, server restarts) | done 2026-12-05 |
-| 4 | Mungwall run of the AROS tests; crash capture to serial | next |
-| 5 | Fuzz corpus in CI | planned |
+| 4 | Mungwall run of the AROS tests; crash capture to serial | done 2026-12-05 |
+| 5 | Fuzz corpus in CI | next |
 | 6 | 24 h soak on QEMU and the Dell | planned |
 | 7 | AmigaGuide and HTML docs, Installer script, screenshots; v1.0 | planned |
 
@@ -65,6 +65,23 @@ Phase 7 makes the client hold up under long use before v1.0: soaks, reconnect st
 | Dell | 38 | 29 | 0 | 62/63, 23 reopens |
 
 - ocstress, 50 rounds of 8 tasks x 32 requests: `12800 requests, 0 bad` on the QEMU lane and the Dell (Dell round avg 288 ms); without the cap the lane had 9290 bad.
+
+## Slice 4: Mungwall and crash capture
+
+- Mungwall is switched on with the boot argument `mungwall`; `AvailMem(MEMF_CLEAR)` checks every wall (`tests/aros/mwscan.c`, run after each program). The QEMU lane image does not boot with it (`Could not open intuition.library`); an ISO built from the AROS tree (`build/aros-pc`) does, so the tests ran from that ISO by hand. AROSTCP could not be started there, so the network programs ran without a stack.
+- Found: a program that returned with an ocore task still running crashed (`ocore network`, `Illegal address access`): AROS unloads a program's code at exit. oclive left its network task on an early error path. Now every ocore task is stopped at exit by an `atexit` handler (`oc_task_on_exit`: oc_net stops, oc_ws closes, others are joined); `tests/aros/tsexit.c` returns with a request in flight.
+- Found: child processes got `NP_Output=Output()`, so the shell's output handle was freed when they ended (`[DoPkt] ... BAD handler port ... (action 87)` flood). They now get their own NIL: streams.
+- Crash capture (`ocore/src/oc_aros_crash.c`, `oc_crash_install`): a trap handler on the main task and every ocore task moves the crashed task to a reporting routine, which writes registers and a frame-pointer backtrace named by `debug.library` to serial (`RawPutChar`) and to `T:<name>.crash`, then hands the original crash to the system requester. Installed in OpenCode, ocworker and OCUpdate.
+
+| Run | Result |
+|---|---|
+| Mungwall ISO, 8 test programs | all PASS, no wall hit |
+| Mungwall ISO, tsexit (5 no stack, 3 with stack) | all `rc=0` after both fixes |
+| `tcrash main`, ISO serial | `deep_write+0x4`, `main+0x79` ... then `Program failed` at the same PC |
+| `tcrash task`, QEMU lane | `T:tcrash.crash` with `deep_write+0x4`, `task_entry+0x3d` |
+| `ci/aros-test.sh` | 7/7 on QEMU and the Dell |
+
+- Still open: Mungwall in CI needs a lane image that boots with it; network programs under Mungwall need AROSTCP on the ISO.
 
 ## See Also
 

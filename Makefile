@@ -222,7 +222,7 @@ AROS_ENV := . ci/aros-env.sh &&
 ACFLAGS  := -D_XOPEN_SOURCE=600 -D__BSD_VISIBLE=1 -Iocore/include -Iocore/gen
 ALIBS    := -L$$AROS_DEPS/lib -ljansson -lcrypto -lz
 AOBJ     := $(A)/obj
-LIBOCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c ocore/src/oc_mfs.c ocore/src/oc_mproc.c ocore/src/oc_aros_tls.c ocore/src/oc_update.c ocore/src/oc_store.c \
+LIBOCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c ocore/src/oc_mfs.c ocore/src/oc_mproc.c ocore/src/oc_aros_tls.c ocore/src/oc_aros_crash.c ocore/src/oc_update.c ocore/src/oc_store.c \
                 ocore/src/oc_sse.c ocore/src/oc_net.c ocore/src/oc_ws.c ocore/src/oc_sys.c ocore/src/oc_local.c ocore/src/ocore.c $(GEN_SRC)
 
 # The Dell runs an SMP master kernel whose struct Task has no tc_SpinLock; build its binaries
@@ -249,6 +249,9 @@ aros:
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Iapp -Itests/unit -I$$AROS_DEPS/include tests/unit/test_big.c app/oc_view.c app/oc_form.c -L$(A) -locore $(ALIBS) -lm -o $(A)/tests/test_big; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -I$$AROS_DEPS/include tests/live/oclive.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/oclive; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -I$$AROS_DEPS/include tests/live/ocstress.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/ocstress; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) tests/aros/mwscan.c $(ALIBS) -o $(A)/tests/mwscan; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -fno-omit-frame-pointer -I$$AROS_DEPS/include tests/aros/tcrash.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/tcrash; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -I$$AROS_DEPS/include tests/aros/tsexit.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/tsexit; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_tree.c h2/h2_tree.c $(ALIBS) -o $(A)/tests/test_h2_tree; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_oc.c h2/h2_oc.c h2/h2_tree.c $(ALIBS) -o $(A)/tests/test_h2_oc; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -I$$AROS_DEPS/include h2/h2run.c h2/h2_srv.c h2/h2_oc.c h2/h2_tree.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/h2run; \

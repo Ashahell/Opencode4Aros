@@ -277,6 +277,8 @@ static void ws_main(oc_task *self, void *arg)
     oc_trace("ws: task done");
 }
 
+static void close_at_exit(void *w) { oc_ws_close(w); }
+
 oc_ws *oc_ws_open(const oc_ws_cfg *cfg)
 {
     oc_ws *w = calloc(1, sizeof *w);
@@ -302,6 +304,7 @@ oc_ws *oc_ws_open(const oc_ws_cfg *cfg)
     w->cfg.url = w->url; w->cfg.user = w->user; w->cfg.password = w->password; w->cfg.cafile = w->cafile;
     w->cfg.headers = NULL;
     if (ok) w->task = oc_task_start("ocore websocket", ws_main, w);
+    oc_task_on_exit(w->task, close_at_exit, w);
     if (!w->task) {
         curl_slist_free_all(w->hdr);
         if (w->lock) oc_lock_free(w->lock);

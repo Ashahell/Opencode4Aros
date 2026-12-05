@@ -40,6 +40,9 @@ void oc_lock_free(oc_lock *l) { FreeVec(l); }
  * SDK. The task pointer reaches the child through NP_UserData -> tc_UserData. */
 struct oc_task {
     struct Message msg;             /* replied to `done` when fn has returned */
+    struct oc_task *next;           /* the live list, for the exit handler */
+    void (*stop)(void *);
+    void *stop_ctx;
     struct MsgPort *done;
     struct Task *task;              /* the child, set by the child itself */
     void (*fn)(oc_task *, void *);
@@ -53,6 +56,7 @@ static void task_entry(void)
     struct Task *me = FindTask(NULL);
     oc_task *t = (oc_task *)me->tc_UserData;
     t->task = me;
+    oc_crash_task();                /* a crash report, when the program asked for them */
     t->fn(t, t->arg);
     if (t->sig >= 0) FreeSignal(t->sig);
     oc_aros_tls_task_exit();        /* closes this task's bsdsocket base */
@@ -60,8 +64,45 @@ static void task_entry(void)
     ReplyMsg(&t->msg);
 }
 
+/* Tasks started and not yet joined. Changed only by the program's own tasks; Forbid() is
+   enough since the list is short and the work under it is a few pointer moves. */
+static oc_task *live;
+static int exit_hooked;
+
+static void unlink_task(oc_task *t)
+{
+    Forbid();
+    for (oc_task **p = &live; *p; p = &(*p)->next)
+        if (*p == t) { *p = t->next; break; }
+    Permit();
+}
+
+/* atexit: runs on exit() and on return from main, before the C library and the program's
+   code go away. Stops (or waits for) every task still running. */
+static void stop_live_tasks(void)
+{
+    for (;;) {
+        Forbid();
+        oc_task *t = live;
+        Permit();
+        if (!t) break;
+        if (t->stop) t->stop(t->stop_ctx);     /* asks it to end and joins it: unlinks t */
+        else oc_task_join(t);
+        if (live == t) unlink_task(t);         /* a stop routine that did not join */
+    }
+}
+
+void oc_task_on_exit(oc_task *t, void (*stop)(void *), void *ctx)
+{
+    if (!t) return;
+    Forbid();
+    t->stop = stop; t->stop_ctx = ctx;
+    Permit();
+}
+
 oc_task *oc_task_start(const char *name, void (*fn)(oc_task *, void *), void *arg)
 {
+    if (!exit_hooked) { exit_hooked = 1; atexit(stop_live_tasks); }
     oc_task *t = AllocVec(sizeof *t, MEMF_PUBLIC | MEMF_CLEAR);
     if (!t) return NULL;
     t->done = CreateMsgPort();
@@ -70,9 +111,15 @@ oc_task *oc_task_start(const char *name, void (*fn)(oc_task *, void *), void *ar
     t->msg.mn_Length = sizeof *t;
     struct Process *p = NULL;
     if (t->done)
+        /* no NP_Output: the child gets its own NIL: streams. With the program's Output() it held
+           the shell's handle, which the shell closes when the program ends while the child's
+           process may still be closing down (freed memory under Mungwall, Phase 7) */
         p = CreateNewProcTags(NP_Entry, (IPTR)task_entry, NP_Name, (IPTR)name, NP_StackSize, 262144,
-                              NP_UserData, (IPTR)t, NP_Output, (IPTR)Output(), NP_CloseOutput, FALSE, TAG_END);
+                              NP_UserData, (IPTR)t, TAG_END);
     if (!p) { if (t->done) DeleteMsgPort(t->done); FreeVec(t); return NULL; }
+    Forbid();
+    t->next = live; live = t;
+    Permit();
     return t;
 }
 
@@ -85,6 +132,7 @@ void oc_task_ready(oc_task *t)
 void oc_task_join(oc_task *t)
 {
     if (!t) return;
+    unlink_task(t);
     WaitPort(t->done);
     GetMsg(t->done);
     DeleteMsgPort(t->done);
@@ -214,6 +262,7 @@ oc_task *oc_task_start(const char *name, void (*fn)(oc_task *, void *), void *ar
 }
 
 void oc_task_ready(oc_task *t) { (void)t; }
+void oc_task_on_exit(oc_task *t, void (*stop)(void *), void *ctx) { (void)t; (void)stop; (void)ctx; }
 
 void oc_task_join(oc_task *t)
 {

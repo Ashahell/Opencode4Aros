@@ -535,9 +535,12 @@ static void net_main(oc_task *self, void *arg)
     oc_trace("net: task done");
 }
 
+static void stop_at_exit(void *n) { oc_net_stop(n); }
+
 int oc_net_start(oc_net *n)
 {
     n->task = oc_task_start("ocore network", net_main, n);
+    oc_task_on_exit(n->task, stop_at_exit, n);
     return n->task ? 0 : -1;
 }
 

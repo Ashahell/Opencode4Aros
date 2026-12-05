@@ -445,6 +445,9 @@ drop:
 
 int main(int argc, char **argv)
 {
+#ifdef __AROS__
+    oc_crash_install("ocworker", "");
+#endif
     uint8_t home[32], secret[32];
     oc_ident id;
     const char *homedir = NULL;

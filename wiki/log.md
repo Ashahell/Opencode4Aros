@@ -333,3 +333,7 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-05-phase7-storms-and-stress.md
 - Updated: bsdsocket.library and the TCP/IP Stack on AROS
+
+## [2026-12-05] ingest | Phase 7 Hardening (slice 4)
+- Disposition: Update
+- Raw: raw/port/2026-12-05-phase7-mungwall-and-crash-capture.md

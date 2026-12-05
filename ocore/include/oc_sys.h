@@ -21,6 +21,19 @@ typedef struct oc_task oc_task;
 oc_task *oc_task_start(const char *name, void (*fn)(oc_task *self, void *arg), void *arg);
 void     oc_task_ready(oc_task *t);
 void     oc_task_join(oc_task *t);
+/* How to end the task if the program exits while it runs (stop asks it to end and joins it).
+ * On AROS the program's code is unloaded at exit; a task still running would run on in freed
+ * memory (Phase 7, Mungwall). An exit handler stops every task not yet joined, with its stop
+ * routine, or waits for it when it has none. No-op elsewhere. */
+void     oc_task_on_exit(oc_task *t, void (*stop)(void *ctx), void *ctx);
+
+#ifdef __AROS__
+/* Crash reports (oc_aros_crash.c): on a CPU trap in this program's tasks, the registers and a
+ * named backtrace go to the serial log and to T:<name>.crash before the system's "Program
+ * failed" requester. Call once from main; tasks from oc_task_start() get it too. */
+void     oc_crash_install(const char *name, const char *version);
+void     oc_crash_task(void);
+#endif
 
 /* Wakes the task's oc_task_wait(); any task may call it. */
 void     oc_task_wake(oc_task *t);
