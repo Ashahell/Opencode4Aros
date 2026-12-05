@@ -1,0 +1,1 @@
+{"id":"frm_1","sessionID":"s","title":"Setup","fields":[ {"key":"name","type":"string","title":"Name","requ@red":true,"minLength":2,"maxLen":5}, {"key":"tests","type":"boolean","default":true}, {"kum":9,"when":[{"key":"tests","op":"eq","$ lvale":true}],"required":true}, {"key":"why","type":"string","when":[{"alue":true}],"":"https://eorg"}]}

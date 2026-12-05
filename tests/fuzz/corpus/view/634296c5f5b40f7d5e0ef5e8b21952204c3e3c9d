@@ -1,0 +1,1 @@
+{"id":"frm_1","sesm_title":"Setup","fields":[ {"key":"name" ,"type":"string","type":"number","default":0.5}, {"key":"langs","type":"multiselect","minItems":1,"maxItems":2,   "veoptions":[{"vabel":"Asm"},{"value":"rexx","label":"ARexx"}]}, {"key":"secret","type":"string","hidden":true,"default'":"x"}, {"key":"docs","type":"external","url":"httprg"}]}

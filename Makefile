@@ -1,6 +1,8 @@
 # OpenCode for AROS - top-level build.
 #   make test        Linux unit + replay tests under ASan/UBSan
-#   make fuzz        libFuzzer targets for FUZZ_SECS seconds each (clang)
+#   make fuzz        libFuzzer targets for FUZZ_SECS seconds each (clang; bwrap for fuzz_lha)
+#   make fuzz-replay the committed fuzz corpus as a regression test (part of make test)
+#   make fuzz-merge  minimize build/host/corpus into tests/fuzz/corpus
 #   make gen         regenerate ocore/gen from upstream/packages/protocol/openapi.json
 #   make gen-check   regenerate into a temp dir and fail on any diff (also the golden spec)
 #   make aros        cross build libocore.a and the AROS test programs (gates: r12, libpthread)
@@ -28,11 +30,12 @@ GEN_SRC  := ocore/gen/oc_types.c ocore/gen/oc_api.c
 GOLDEN   := tests/ocgen/golden
 
 TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_net $(B)/test_ws $(B)/test_view $(B)/test_diff $(B)/test_h2_tree $(B)/test_h2_oc $(B)/test_h2_prompts $(B)/test_h2_core $(B)/test_h2_select $(B)/test_mfs $(B)/test_mproc $(B)/test_update $(B)/test_big
+FUZZ_T   := event link decode sse store update lha diff view mfs
 FOLDS    := $(UPSTREAM)/packages/cli-rs/parity/fixtures/F.7/folds.json
 NET_SRC  := ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_sse.c ocore/src/oc_ws.c
 CORE_SRC := ocore/src/ocore.c ocore/src/oc_local.c ocore/src/oc_store.c $(NET_SRC) $(GEN_SRC) ocore/src/oc_rt.c
 
-.PHONY: all test test-live fuzz gen gen-check apidiff record aros aros-dell lha aros-test clean
+.PHONY: all test test-live fuzz fuzz-replay fuzz-merge gen gen-check apidiff record aros aros-dell lha aros-test clean
 all: test
 
 # ---------------------------------------------------------------- generator
@@ -145,7 +148,7 @@ $(B)/test_ws_tsan: tests/net/test_ws.c $(WS_SRC) | $(B)
 $(B)/test_net_tsan: tests/net/test_net.c $(NET_SRC) | $(B)
 	$(CC) -std=gnu99 -g -O1 -fsanitize=thread -Iocore/include -Iocore/gen -Itests/unit $^ -ljansson -lcurl -lpthread -o $@
 
-test: $(TESTS) $(B)/test_net_tsan $(B)/test_ws_tsan
+test: $(TESTS) $(B)/test_net_tsan $(B)/test_ws_tsan $(addprefix $(B)/replay_,$(FUZZ_T))
 	for ct in app/aros/catalogs/*.ct; do $(PY) tools/catcomp.py check app/aros/catalogs/OpenCode.cd $$ct || exit 1; done
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_rt
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_golden
@@ -169,6 +172,7 @@ test: $(TESTS) $(B)/test_net_tsan $(B)/test_ws_tsan
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_h2_prompts
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_h2_core
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_h2_select
+	$(MAKE) --no-print-directory fuzz-replay
 	$(PY) -m unittest discover -s tests/tools -q
 
 $(B)/oclive: tests/live/oclive.c $(CORE_SRC) | $(B)
@@ -193,27 +197,51 @@ record:
 	$(PY) tools/record/record.py $(SPEC) tests/fixtures
 
 # ---------------------------------------------------------------- fuzzing
+# Ten libFuzzer targets on what comes from the network or the home. tests/fuzz/corpus/<t> is the
+# committed corpus (minimized, see make fuzz-merge); make test replays it through replay.c with
+# the host compiler (no clang needed). make fuzz runs each target FUZZ_SECS seconds on a copy in
+# build/host/corpus and stops at the first crash (crash-* files land in build/host/fuzz-crash).
+# fuzz_lha writes files, so it runs inside bwrap with only a tmpfs writable.
 FUZZ_SECS ?= 30
-FUZZFLAGS := -std=gnu99 -g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined -Iocore/include -Iocore/gen
-$(B)/fuzz_event: tests/fuzz/fuzz_event.c $(GEN_SRC) ocore/src/oc_rt.c | $(B)
-	$(FUZZCC) $(FUZZFLAGS) $^ $(HOSTLIBS) -o $@
-$(B)/fuzz_link: tests/fuzz/fuzz_link.c ocore/src/oc_noise.c | $(B)
-	$(FUZZCC) $(FUZZFLAGS) $^ $(HOSTLIBS) -o $@
-$(B)/fuzz_decode: tests/fuzz/fuzz_decode.c $(GEN_SRC) ocore/src/oc_rt.c | $(B)
-	$(FUZZCC) $(FUZZFLAGS) $^ $(HOSTLIBS) -o $@
+FUZZFLAGS := -std=gnu99 -g -O1 -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined -Iocore/include -Iocore/gen -Iapp
+FZ_event  := $(GEN_SRC) ocore/src/oc_rt.c
+FZ_link   := ocore/src/oc_noise.c
+FZ_decode := $(GEN_SRC) ocore/src/oc_rt.c
+FZ_sse    := ocore/src/oc_sse.c
+FZ_store  := ocore/src/oc_store.c
+FZ_update := ocore/src/oc_update.c ocore/src/oc_noise.c ocore/src/oc_sys.c
+FZ_lha    := $(FZ_update)
+FZ_diff   := app/oc_diff.c
+FZ_view   := app/oc_view.c app/oc_form.c ocore/src/oc_store.c ocore/src/oc_rt.c
+FZ_mfs    := ocore/src/oc_mfs.c
+FZLIBS   := -lcurl -lm $(HOSTLIBS)
+FZDICT_store := -dict=tests/fuzz/store.dict
 
-$(B)/fuzz_sse: tests/fuzz/fuzz_sse.c ocore/src/oc_sse.c | $(B)
-	$(FUZZCC) $(FUZZFLAGS) $^ -ljansson -o $@
-$(B)/fuzz_store: tests/fuzz/fuzz_store.c ocore/src/oc_store.c | $(B)
-	$(FUZZCC) $(FUZZFLAGS) $^ -ljansson -o $@
+.SECONDEXPANSION:
+$(B)/fuzz_%: tests/fuzz/fuzz_%.c $$(FZ_$$*) | $(B)
+	$(FUZZCC) $(FUZZFLAGS) $< $(FZ_$*) $(FZLIBS) -o $@
+$(B)/replay_%: tests/fuzz/replay.c tests/fuzz/fuzz_%.c $$(FZ_$$*) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Iapp $< tests/fuzz/fuzz_$*.c $(FZ_$*) $(FZLIBS) -o $@
 
-fuzz: $(B)/fuzz_event $(B)/fuzz_link $(B)/fuzz_decode $(B)/fuzz_sse $(B)/fuzz_store
-	@mkdir -p $(B)/corpus/event $(B)/corpus/link $(B)/corpus/decode $(B)/corpus/sse $(B)/corpus/store
-	$(B)/fuzz_event  -max_total_time=$(FUZZ_SECS) $(B)/corpus/event tests/fuzz/seed/event
-	$(B)/fuzz_link   -max_total_time=$(FUZZ_SECS) $(B)/corpus/link
-	$(B)/fuzz_decode -max_total_time=$(FUZZ_SECS) $(B)/corpus/decode tests/fuzz/seed/decode
-	$(B)/fuzz_sse    -max_total_time=$(FUZZ_SECS) $(B)/corpus/sse tests/fuzz/seed/sse
-	$(B)/fuzz_store  -max_total_time=$(FUZZ_SECS) -dict=tests/fuzz/store.dict $(B)/corpus/store tests/fuzz/seed/store
+fuzz-replay: $(addprefix $(B)/replay_,$(FUZZ_T))
+	@for t in $(FUZZ_T); do ASAN_OPTIONS=detect_leaks=1 FUZZ_LHA_DIR=$(B) $(B)/replay_$$t $$t tests/fuzz/corpus/$$t || exit 1; done
+
+FUZZ_RUN = run() { t=$$1; shift; mkdir -p $(B)/corpus/$$t $(B)/fuzz-crash; cp -n tests/fuzz/corpus/$$t/* $(B)/corpus/$$t/ 2>/dev/null; \
+	$$@ $(B)/fuzz_$$t -max_total_time=$(FUZZ_SECS) -print_final_stats=1 -artifact_prefix=$(B)/fuzz-crash/$$t- $(FZDICT_$$t) $(B)/corpus/$$t \
+	  2>&1 | grep -E '^(stat::number_of_executed_units|==[0-9]+==ERROR|SUMMARY|artifact_prefix|Test unit written)' | sed "s/^/$$t: /"; \
+	  ! ls $(B)/fuzz-crash/$$t-* >/dev/null 2>&1; }
+BWRAP    := bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --bind $(CURDIR)/$(B) $(CURDIR)/$(B) --unshare-all --die-with-parent --chdir $(CURDIR)
+
+fuzz: $(addprefix $(B)/fuzz_,$(FUZZ_T))
+	@$(FUZZ_RUN); fail=0; for t in $(filter-out lha,$(FUZZ_T)); do run $$t || fail=1; done; \
+	  run lha $(BWRAP) env FUZZ_LHA_DIR=/tmp || fail=1; \
+	  if [ $$fail = 0 ]; then echo "PASS fuzz: $(words $(FUZZ_T)) targets, $(FUZZ_SECS) s each"; else echo "FAIL fuzz: see $(B)/fuzz-crash"; exit 1; fi
+
+# make fuzz-merge: fold build/host/corpus and the seeds into a minimized tests/fuzz/corpus
+fuzz-merge: $(addprefix $(B)/fuzz_,$(FUZZ_T))
+	@for t in $(FUZZ_T); do rm -rf $(B)/merge-$$t && mkdir -p $(B)/merge-$$t $(B)/corpus/$$t; \
+	  $(B)/fuzz_$$t -merge=1 $(FZDICT_$$t) $(B)/merge-$$t tests/fuzz/corpus/$$t $(B)/corpus/$$t $$(ls -d tests/fuzz/seed/$$t 2>/dev/null) >/dev/null 2>&1 || exit 1; \
+	  rm -rf tests/fuzz/corpus/$$t && mv $(B)/merge-$$t tests/fuzz/corpus/$$t; echo "$$t: $$(ls tests/fuzz/corpus/$$t | wc -l) inputs"; done
 
 # ---------------------------------------------------------------- AROS
 A        := build/aros

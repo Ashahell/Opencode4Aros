@@ -1,0 +1,1 @@
+{"id":"frm_1","nID":"s","title":"Setup","fields":[ {"key":"name","type":"Name","pequired":true,"minLength":2,"maxLength":5}, {"key":"tests","type":"boolean","default":true}, {"key":"runs","type":"r","minimum":0,"maximum":9,"when":[{"key":"tests","op":"","value":true}],"required":true}, {"key":"why","type":"stg"}]}

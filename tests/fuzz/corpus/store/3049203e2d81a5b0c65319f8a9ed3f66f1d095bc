@@ -1,0 +1,9 @@
+{"id":"evtpe":796228824719"yp"e,t:"wo98001c0TMMJG58qvWAh"}}
+{"id":"ev7b001sN4WJrDHOKG14v","created":1796228828795,"type":"session.deleted","data":{"sessionID":"0TMMJG58qvWAh","exitCode":0}}
+{"id01ã0TMMJG58qvWAh"}}
+{"id":"evt_23794ce7b[001sN4WJrEHOKG14v","cd":1796228824719,"tyd":1796228828795,"type":"session.deleted","data":{"sessionID":"sG58qvWAh"}}
+{"id":"ev.deltat_23794ce7b001sN4WJrDHOKG14v","created":1796228828795,"type":"session.deleted","data":{"sessionID":"ses_dc86b3b92ffeEy4UdqK3e6nJD5"},"durable":{"aggregateID":"ses_dc86bc0TMMJG58qvWAh","exitCode":0}}
+{"id":"evt_23794ce07801P$2FbTVIfEm9Smn","creat››ÝÊ189628¾Ëc498001c0TMMJG58qvWAh"}}
+{"id":"evt_94ce7b001sN4WJrDHOKG14v","created":1796228828795,"type":"session.deleted","data":{"sessionID":"ses_dc86b3b92fdeEy4UdqK3e6nJD5"},"durable":{"aggregateID":"ses_dc86b3b92ffeEy4UdqK3e6nJD5","seq":1,"version":2}}
+{"compl":"evt_11897ce7b001sN4WJrDHOKG14v","cred":1796228828795,"type":"session.deleted","data":{"sessionID":"ses_dc86b3b92ffeEy4UdqJ3e6nJD5"},"durable":{"aggregateID":"ses_dc86b3b92f0feAy4UdqK3e6nJD5","seq":1,"version":2}}
+{"complete":200,"body":{"data":[]}}

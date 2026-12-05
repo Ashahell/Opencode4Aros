@@ -1,0 +1,1 @@
+[{"id": "opencode", "integrationID": "opencode", "name": "OpenCode", "activation": "enabled", "package": "@opencode/ai/providers/openai-compatible", "settings": {"apiKey": "public", "baseURL": "https://opencode.ai/inference/openai/v1"}}]

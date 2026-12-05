@@ -1,0 +1,1 @@
+{"id":"ev","created":172,"type":"pty.created","data":{"info":{"id":"A","title":"e","command":"//sh","args":["-c","2","-l"],"cwd":"/t","status":"ud","pid":18}}}

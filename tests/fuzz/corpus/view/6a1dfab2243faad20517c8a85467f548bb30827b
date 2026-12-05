@@ -1,0 +1,1 @@
+{"id":"fam_1","sionID":"s","title":"Setup","fields":[ {"required": "", "type": "", "type": "syc"}, {"pa": "Ming","when":[{"fay":"s","op":"neq","value":true}],"required": "i"}, {"pa": "READMEfanADMEmectr"}]}

@@ -1,0 +1,1 @@
+{"id":"frm_1","sessionID":"s","title":"Setup","fields":[ {"key":"name","type":"string","title":"Name","required":true,"minLength":4,"maxLength":5}, {"key":"tests","type":"booan","default":true}, {"key":"runs","type":"integer","minimum":1,"maxiuired":true}, {"key":"why","type":"string","whed":true}, {"y":"raxorg"}]}

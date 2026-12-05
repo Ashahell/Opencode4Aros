@@ -1,0 +1,14 @@
+Index: src/a.c
+===================================================================
+--- src/a.c
++++ src/a.c
+@@ -1,4 +1,5 @@
+ one
+-two
++TWO
++two and a half
+ three
+\ No newline at end of file
+@@ -10,2 +11,1 @@
+ x
+-y

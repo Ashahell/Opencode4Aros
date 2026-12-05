@@ -1,0 +1,1 @@
+{"id":"frm_1","":"Setup","fields":[ {"key":"name","type":"","requ@red":true,"minLength":2,"maxLength":5}, {"key":"tests","type":"boolean","default":true}, {"key":"runs","type":"integer","mm":9,"when":[{"key":"tests","op":"eq","value":true}],"require.d":true}, {"key":"why","type":"string","when":[{"key":"tests","op":"neq","value":true}],"optio":"externaxampg"}]}

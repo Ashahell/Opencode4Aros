@@ -1,7 +1,7 @@
 # Phase 7 Hardening
 
 > Sources: project work log, 2026-12-05
-> Raw: [Phase 7 slice 1: large transcripts](../../raw/port/2026-12-05-phase7-large-transcripts.md); [Phase 7 slice 2: the Zune transcript and turn ends](../../raw/port/2026-12-05-phase7-transcript-and-turns.md); [Phase 7 slice 3: reconnect storms and AROSTCP stress](../../raw/port/2026-12-05-phase7-storms-and-stress.md); [Phase 7 slice 4: Mungwall and crash capture](../../raw/port/2026-12-05-phase7-mungwall-and-crash-capture.md)
+> Raw: [Phase 7 slice 1: large transcripts](../../raw/port/2026-12-05-phase7-large-transcripts.md); [Phase 7 slice 2: the Zune transcript and turn ends](../../raw/port/2026-12-05-phase7-transcript-and-turns.md); [Phase 7 slice 3: reconnect storms and AROSTCP stress](../../raw/port/2026-12-05-phase7-storms-and-stress.md); [Phase 7 slice 4: Mungwall and crash capture](../../raw/port/2026-12-05-phase7-mungwall-and-crash-capture.md); [Phase 7 slice 5: fuzz corpus in CI](../../raw/port/2026-12-05-phase7-fuzz-corpus-in-ci.md)
 > Updated: 2026-12-05
 
 ## Overview
@@ -16,8 +16,8 @@ Phase 7 makes the client hold up under long use before v1.0: soaks, reconnect st
 | 2 | The Zune transcript class with a large text; turn-end scan | done 2026-12-05 |
 | 3 | Reconnect storms and AROSTCP stress (many connections, server restarts) | done 2026-12-05 |
 | 4 | Mungwall run of the AROS tests; crash capture to serial | done 2026-12-05 |
-| 5 | Fuzz corpus in CI | next |
-| 6 | 24 h soak on QEMU and the Dell | planned |
+| 5 | Fuzz corpus in CI | done 2026-12-05 |
+| 6 | 24 h soak on QEMU and the Dell | next |
 | 7 | AmigaGuide and HTML docs, Installer script, screenshots; v1.0 | planned |
 
 ## Slice 1: large transcripts
@@ -82,6 +82,25 @@ Phase 7 makes the client hold up under long use before v1.0: soaks, reconnect st
 | `ci/aros-test.sh` | 7/7 on QEMU and the Dell |
 
 - Still open: Mungwall in CI needs a lane image that boots with it; network programs under Mungwall need AROSTCP on the ISO.
+
+## Slice 5: fuzz corpus in CI
+
+- Five new libFuzzer targets for other input from the network or the home: the update feed and version strings (`fuzz_update`), LHA archives (`fuzz_lha`, run inside bwrap because it writes files), patches (`fuzz_diff`), the app's views and forms on server JSON (`fuzz_view`), and the worker's path mapping and base64 (`fuzz_mfs`). WebSocket framing is curl's, so it is not fuzzed here.
+- The corpus is committed, minimized (`tests/fuzz/corpus/<target>`, `make fuzz-merge`). `make test` replays it for all ten targets through `tests/fuzz/replay.c` with the host compiler and ASan/UBSan (497 ms). `ci/upstream.sh` runs `make fuzz` (60 s per target by default) after the tests, since a new upstream spec changes the generated decoders.
+- Nothing was found: 120 s on all ten targets, then 600 s on the five new ones (for example update 150074202 and mfs 139136049 executions); lha is slow (578033 in 600 s) because every input is a file written and unpacked.
+
+| Target | Corpus inputs |
+|---|---|
+| event | 1166 |
+| decode | 1100 |
+| view | 465 |
+| store | 447 |
+| sse | 196 |
+| lha | 182 |
+| diff | 140 |
+| mfs | 110 |
+| update | 78 |
+| link | 11 |
 
 ## See Also
 

@@ -4,7 +4,8 @@
 #   ci/upstream.sh TAG|latest --check   fetch TAG, API diff and a generated-code diff; changes nothing
 #   ci/upstream.sh TAG|latest [--release]
 #       fetch TAG, API diff (stop when a bound operation or event broke), move the upstream
-#       submodule to TAG, make gen, gen-check, test, test-live, aros, aros-dell. --release also
+#       submodule to TAG, make gen, gen-check, test (with the fuzz corpus), fuzz (FUZZ_SECS, default
+#       60 s per target), test-live, aros, aros-dell. --release also
 #       raises the patch version in app/oc_version.h, writes dist/notes/<V>.md and signs a dev
 #       release in build/dist (ci/release.sh). Nothing is committed or published: the script ends
 #       with the commands for that.
@@ -81,6 +82,7 @@ run gen make gen
 git diff --stat -- ocore/gen | tail -1
 run gen-check make gen-check
 run test make test
+run fuzz make fuzz FUZZ_SECS=${FUZZ_SECS:-60}
 have=$(opencode --version 2>/dev/null | grep -o '[0-9][0-9.]*' | head -1)
 [ "$have" = "${TAG#v}" ] || echo "note: opencode on PATH is $have, not $TAG; test-live runs against it"
 run test-live make test-live

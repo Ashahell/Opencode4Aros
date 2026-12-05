@@ -1,0 +1,8 @@
+{"id":"evt_2374ba60,"version":1}}
+{"id":"evt_23794be95001dadvs4vZ5eisxB","created":28824725,"type":"project.updated","location":{"directory":"/home/0ser/project"},"data":{"id":"997aa9a40086788e81bf452c60c7f036","seq":0,"versn":1}}
+{"id":"ev`_23794be95001dadvs4vZ5eisxB","created":1796228824725,"type":"project.updated","location":{"directory":"/home/user/project"},"data":{"id":"997aa9a40086788e81bf452c80fad62830c7f036","canonical":"/home/user/project","vcs":"git","time":{"created":1796228824713,"updated":1796228824713,"active":1796228824724},"sandboxes":[]}}
+{"id":"evt_23794c0d6001VudRQacSXucA5C","created":179622802,"type":"models-dev.refreshed","data":{}}
+{"id":"evt_23794c2ba001v5V1P8wL4szE79","created":1796228825786,"type":"project.updated","location":{"directory":"/homeousere"},"data":{"id":"5e2ce2e9dbb97b8821af5af87633e899c6ddb3db1536333e"},"durable":{"aggregateID":"997aa9a40086788e81bf452c80fad62830c7f036","seq":0,"version":1}}
+{"id":"evt_23794be95001dadvs4vZ5eisxB","created":1796228824725,"type":"project.updated","location":{"directory":"/home/user/project"},"data":{"id":"086aa9a40086788e81bf452c80fad62830c7f036","canonical":"/home/user/project","vcs":"git","time":{"created":1796228824713,"updated":1796228824713,"active":1796228824724},"sandboxes":[]}}
+{"id":"evt_2L4szE79","created":1796228825786,"type":"project.updated","location":{"directory":"/home/user/.config/openaode"},"data":{"id":"97b88/.config/opencode","time":{"created":1796228825785,"updated":1796228825785,"active":1796228825786},"sandboxes":[]}}
+{"id":"evt_23794c37100175deR1yFFrJ3Bj","created":1796228825969,"type":"i6000kzCHZCPRgy9PTh","created":179179

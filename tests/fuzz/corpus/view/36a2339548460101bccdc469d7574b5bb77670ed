@@ -1,0 +1,1 @@
+{"d":"fam_1","sessionID":"s","title":"Setup","fields":[ {"keymaxLengm":0,"maximum":9,"when":[{"key":"tests","op":"eq","vavee":true}],"require":2,"maxLength":5}, {"key":"tests","type":"loboean","default":true}, {"key":"secret","type":"st/exae.org"}]}

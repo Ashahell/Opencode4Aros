@@ -1,0 +1,1 @@
+{"id":"e","created":8,"daa":{"DoA":{"id":8}},"type":"session.compaction.ended","data":{"sesi":"on"},"durable":{"aggregateID":"s","seq":0,"version":0}}

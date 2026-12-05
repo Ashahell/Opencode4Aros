@@ -1,0 +1,1 @@
+{"id":"fup","fields":[ {"key":"nats","type":"ban","default":true}, {"key":"ro","type":"numrer","default":0.5}, {"key":"langs","ty":true,"default":"exe.org"}]}

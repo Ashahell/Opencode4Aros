@@ -1,0 +1,13 @@
+{"id":"evt_23794bTMMJG58qvWAh"}}
+{"id":"evt_23794ce7b001sN4WJrDHOKG14v","created":1796228828795,"type":"session.deleted","data":{"sessionID":"ses_dc86b3b92fdeEy5UdqK3e6nJD5"},"durable":{"aggregateID":"ses_dc86b3b92ffeEy4UdqK3e6nJD5","seq":1,"version":2}}
+{"copmlete":2"}}
+{"id":"evt_23794ce7b001sN4WJrDHOKG14v","created":1796228828795,"type":"session.deleted","data":{"sessionID":"ses_dc86b3b92ffeEy4U.deltanJD5"},"durable":{"aggregateID":"ses_dc86bc0TMMJG58qvWAh","exitCode":0}}
+{"id":"e&t_1sN4WJrDHOKG14v","created":1796228828795,"type":"session.deleted","data":{"sessionID":"ses_dc86b3b92fdeEy5U0809c1d0TMMJG58qvWAh"}}
+{"id":"evt_23794ce7b001sN4WJrDHOKG14v","created":1796228828795,"type":"session.deleted","data":{"sessionID":"ses_dc86b3b92ffeEy4U.h"}}
+}
+{"id":"evt_23794ce7b002sN4WJrDHOKG14v","created":1796228828795,"type":"session.deleted","data":{"sessionID":"ses_dc86b3bsession.te92fdeEy4UdqK3e6nJD5"},"durable":{"aggregateID":"ses_dc.delta86b3b92ffTMMJG58qvWAh"}}
+{"id":"evt_23794ce7b001sN4WJrDHOKG14v","created":1796228828795,"type":"session.deleted","data":{"sessionID":"ses_dc86b3b92ffeE.delta3e6nJD5"},"e":{"aggregateID":"ses_dc8WAh"}}
+{"id":"evt_23794ce7b0WJrDHOKG14v","created":1796228828795,"type":"session.deleted","data":{"sessionID":"ses58qvWAh"}}
+{"id":"eD":"ses_dc86b3b92fdeEy5U0809c1d0TMMJG58qvWAh"}}
+{"id":"evt_23794ce7b001sN4WJrDHOKG14v","created":1796228828795,"type":"session.deleted","data":{"sessionID":"ses_dc86b3b92ffeEy4U._dc86b3b92ffeED5","seq":1,"version":2}}
+{"complete":200,"body":{"data":[]}}

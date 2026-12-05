@@ -1,0 +1,1 @@
+{"id":"e","created":7,"t":{"A":{"i1":8}},"type":"session.compaction.ended","e":{"rs":"on"},"durable":{"aggregateID":0,"versin":0}}

@@ -1,0 +1,1 @@
+{"location": {"directory": "/home/user/project"}, "data": {"id": "pty_23794c498001c0TMMJG58qvWAh", "title": "fixture", "command": "/bin/sh", "args": ["-c", "echo fixture; sleep 2", "-l"], "cwd": "/home/user/project", "status": "running", "pid": 3823219}}

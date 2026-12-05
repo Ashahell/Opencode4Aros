@@ -1,0 +1,1 @@
+{"id":"f$ l1Setup","fields":[ {"key":"tests","typey":"tests","type":"bo","default":9,"when":[{"key":"tests","o":"eq","value":true}],"requi":true}, {"ky":"why","type":"sadtring","when":[{"key":"tests","value":true}],"required":true}, {"Fey":"ratio","y":"docg"}]}

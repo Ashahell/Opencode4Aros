@@ -1,0 +1,1 @@
+[{"type":"user","imodel":{}}, {"type":"assistant","id":"m3","time":{"created":3},"content":[   {"type":"reing","text":"loe**."},   {"type":"tool","id":"t1","n`me":"read","state":{"status":"completed","input":{"filePath":"Makefile"},      "content":[{"[type":"text","text":"1\n2\n3n7\n8\n9\n10"}]}},   {"tpt":""}]}]

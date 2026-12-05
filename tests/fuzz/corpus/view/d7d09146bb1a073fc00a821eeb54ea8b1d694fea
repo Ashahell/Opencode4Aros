@@ -1,0 +1,1 @@
+{"sonID":"s","title":"Setup","fields":[ {"key":"name","tyult":true}, {"key":"rufs","Type":"ier","minimum":0,"maximum":9,"when":[{"klue":true}],"requried":true}, {"key":"why","type":"string","when":[{"key":"testm","label":"ARexx"}]}, {"key":"secret","type":"string","hidden":true,"fault":"x"}, {"key":"docs","type":"external://exam0lerg"}]}

@@ -1,8 +1,8 @@
 # Risks and Open Questions
 
 > Sources: project work log, 2026-12-02; [AROS Rust toolchain](../aros/aros-rust-toolchain.md); [Machine link](../opencode/machine-link-protocol.md); [AROS-contrib components](../aros/aros-contrib-components.md); aros-development skill notes
-> Raw: [Phase 1 work log](../../raw/port/2026-12-02-phase1-log.md); [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md); [machine link sources](../../raw/opencode/machine-link-protocol-sources.md); [monorepo snapshot](../../raw/opencode/monorepo-snapshot-2.4.3.md); [Phase 2 work log](../../raw/port/2026-12-02-phase2-log.md)
-> Updated: 2026-12-03
+> Raw: [Phase 1 work log](../../raw/port/2026-12-02-phase1-log.md); [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md); [machine link sources](../../raw/opencode/machine-link-protocol-sources.md); [monorepo snapshot](../../raw/opencode/monorepo-snapshot-2.4.3.md); [Phase 2 work log](../../raw/port/2026-12-02-phase2-log.md); [Phase 7 slice 5](../../raw/port/2026-12-05-phase7-fuzz-corpus-in-ci.md)
+> Updated: 2026-12-05
 
 ## Overview
 
@@ -30,5 +30,5 @@ Ranked risks for the port, with the probe that retires each one early.
 - Is upstream's Rust `opencode-worker` source public? Only as a behavioural reference — the AROS worker is C.
 - Which machine-link endpoints are mandatory for tool execution vs optional peers?
 - Target AROS flavours: x86_64 ABIv11 first; all-C keeps i386/m68k/PPC possible later.
-- Memory-safety in C JSON/network code: fuzz `oc_sse`, `oc_noise` frames and generated decoders on Linux (libFuzzer/ASan) in CI.
+- Memory-safety in C JSON/network code: fuzz `oc_sse`, `oc_noise` frames and generated decoders on Linux (libFuzzer/ASan) in CI. Done in Phase 7 slice 5: ten targets, committed corpus replayed in `make test`, fuzzing in `ci/upstream.sh` (see [Phase 7 Hardening](phase7-hardening.md)).
 - Host default: local Linux in a VM, LAN server, or OpenCode cloud via `/pair`?
