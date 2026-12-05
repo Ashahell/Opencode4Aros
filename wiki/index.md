@@ -25,6 +25,7 @@ AROS platform components available for the port.
 | [GNU Tools on AROS](aros/gnu-tools-on-aros.md) | coreutils, grep, sed, diffutils, patch, findutils, abc-shell cross-built; C library gaps and fixes; AmigaShell use; abc-shell fault | 2026-12-04 |
 | [LHA Archives for AROS](aros/lha-archives.md) | Own LHA writer (mklha.py, lh5enc.c) and reader (oc_lha_unpack): -lh0- and -lh5-, 31.2 MB releases to 8.4 MB, read by bsdtar and 7-Zip | 2026-12-04 |
 | [Packaging a Program for AROS Contrib](aros/contrib-packaging.md) | contrib mmakefile recipe for OpenCode: %fetch of the release source, %build_prog against contrib curl/openssl/jansson, FlexCat needs ISO-8859-1 .ct files | 2026-12-05 |
+| [bsdsocket.library and the TCP/IP Stack on AROS](aros/bsdsocket-and-tcpip-stack.md) | net.lib autoinit requester, per-task curl bases, OpenCode starts without a stack (oc_net_up), starting AROSTCP by hand | 2026-12-05 |
 
 ## port
 
@@ -45,4 +46,4 @@ Decisions, process and risks for the AROS port.
 | [Porting Strategy](port/porting-strategy.md) | Host engine + all-C AROS stack: Zune desktop, ocore-c, machine worker | 2026-12-02 |
 | [All-C Client Design](port/c-client-design.md) | ocgen OpenAPI→C generator, ocore-c modules, AROS C constraints | 2026-12-02 |
 | [Upstream Tracking](port/upstream-tracking.md) | CI build loop and on-AROS self-update loop | 2026-12-05 |
-| [Risks and Open Questions](port/risks-and-open-questions.md) | Ranked risks with Phase 0 probes | 2026-12-02 |
+| [Risks and Open Questions](port/risks-and-open-questions.md) | Ranked risks with Phase 0 probes | 2026-12-03 |

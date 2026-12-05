@@ -86,6 +86,7 @@ oclive crashed the Dell at start. A QEMU copy of the Dell's own stick (`ci/dell-
 
 ## See Also
 
+- [bsdsocket.library and the TCP/IP Stack on AROS](../aros/bsdsocket-and-tcpip-stack.md)
 - [Phase 1 Foundations](phase1-foundations.md)
 - [All-C Client Design](c-client-design.md)
 - [Risks and Open Questions](risks-and-open-questions.md)

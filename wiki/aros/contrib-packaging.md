@@ -59,3 +59,4 @@ AROS net.lib's autoinit (`_STI_200_openSockets`) opens bsdsocket.library when a 
 - [AROS-contrib Components](aros-contrib-components.md)
 - [Phase 6 Updater and Release Pipeline](../port/phase6-updater.md)
 - [LHA Archives for AROS](lha-archives.md)
+- [bsdsocket.library and the TCP/IP Stack on AROS](bsdsocket-and-tcpip-stack.md)

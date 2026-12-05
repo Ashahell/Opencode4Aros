@@ -298,3 +298,12 @@
 ## [2026-12-05] ingest | Phase 6 Updater and Release Pipeline (0.8.2 on stable)
 - Disposition: Update
 - Raw: raw/port/2026-12-05-start-without-tcpip.md
+
+## [2026-12-05] ingest | bsdsocket.library and the TCP/IP Stack on AROS
+- Disposition: New
+- Raw: raw/port/2026-12-05-start-without-tcpip.md
+- Updated: Packaging a Program for AROS Contrib
+- Updated: Phase 6 Updater and Release Pipeline
+- Updated: Phase 2 Core
+
+## [2026-12-05] lint | 1 issue found, 1 auto-fixed
