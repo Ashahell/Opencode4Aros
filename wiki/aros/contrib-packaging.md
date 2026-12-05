@@ -35,7 +35,7 @@ AROS contrib (aros-development-team/contrib) builds third-party programs with th
 - Built in an AROS tree (AROS f4ce436d with contrib cda71d6f, pc-x86_64, gcc 10.5.0): OpenCode, ocworker, OCUpdate and both catalogs, with no gcc warnings; `$VER: OpenCode 0.8.2 (04.12.2026)`.
 - The programs link libpthread through contrib's curl. The project's own builds forbid it because older systems' stdc.library lacks `__stdc_set_taskexit`; a contrib build ships with the stdc.library of the same AROS build.
 - Run on AROS built from the same tree (ISO in QEMU, AROSTCP started by hand): OCUpdate STATUS worked; OpenCode printed `PASS desktop: connected, 200 sessions, ...` with `lang deutsch: _Neue Sitzung` (the FlexCat catalog, umlauts as ISO-8859-1). libpthread caused no problem there.
-- 0.8.2 (the recipe's version) is released with its source archive (2026-12-05, dev channel). Still to do: the pull request to contrib (needs the owner's OK).
+- 0.8.2 (the recipe's version) is released with its source archive (2026-12-05, dev channel). The recipe, without `miami net`, builds from the published archive (`PASS gates: 3 file(s), r12=0, libpthread absent`); a local branch `networking-apps-opencode` in the contrib clone holds it. Pull request opened 2026-12-05: https://github.com/aros-development-team/contrib/pull/97 (from the fork `Ashahell/contrib`), waiting for review.
 
 ## A TCP/IP stack is needed at start
 

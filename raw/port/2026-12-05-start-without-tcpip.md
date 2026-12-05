@@ -56,3 +56,16 @@
 - `ci/release.sh promote 0.8.2 stable --publish`: rc=0, `PASS feed stable/aros-x86_64 0.8.2`, `PASS feed stable/aros-x86_64-dell 0.8.2`, `PASS release 0.8.2 published on the stable channel`.
 - `gh release edit v0.8.2 --prerelease=false --latest`: `gh release list` shows `OpenCode for AROS 0.8.2	Latest	v0.8.2`.
 - Both `feed-stable` feeds downloaded from GitHub are byte-identical to `build/dist/feed-stable`; each says `0.8.2` `2.4.5`, and each archive's SHA-512 matches its feed.
+
+## Aminet packages and the contrib branch for 0.8.2
+
+- `ci/aminet.sh 0.8.2` (OC_UPLOADER not set): `build/dist/aminet/0.8.2/OpenCode.lha: 7 file(s), 8395744 bytes`, `build/dist/aminet/0.8.2/OpenCode-smp.lha: 7 file(s), 8396847 bytes`, `PASS aminet 0.8.2: packages in build/dist/aminet/0.8.2 (not uploaded)`. The readme's Uploader line still says `(set OC_UPLOADER to your name and address)`.
+- Contrib recipe rebuilt in the AROS tree with the published archive (`aros-ports/OpenCode-0.8.2-src.tar.gz`, byte-identical to the one on GitHub) and without `miami net`: `make contrib-networking-apps-opencode` rc=0; OpenCode 11226016, ocworker 10951224, OCUpdate 10932672 bytes; no "Unable to open bsdsocket" text; `PASS gates: 3 file(s), r12=0, libpthread absent`.
+- Local branch `networking-apps-opencode` in the contrib clone (`build/contrib`), commit `bd0afa84 Networking/Apps/OpenCode: add OpenCode for AROS 0.8.2` (one file, 96 lines) on `cda71d6f`; not pushed, no fork, no pull request. Draft description: `build/contrib-pr-body.md`.
+
+## Contrib pull request
+
+- Owner: "open the PR for AROS contrib. We will ignore Aminet for now".
+- `gh repo fork aros-development-team/contrib --clone=false`: `https://github.com/Ashahell/contrib`; branch `networking-apps-opencode` (`bd0afa84`) pushed to it.
+- Pull request: https://github.com/aros-development-team/contrib/pull/97, "Networking/Apps/OpenCode: add OpenCode for AROS 0.8.2", base `master`; state `OPEN`, mergeable `MERGEABLE`, one file `Networking/Apps/OpenCode/mmakefile.src`, no checks.
+- Aminet upload set aside by the owner.

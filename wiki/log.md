@@ -307,3 +307,11 @@
 - Updated: Phase 2 Core
 
 ## [2026-12-05] lint | 1 issue found, 1 auto-fixed
+
+## [2026-12-05] ingest | Packaging a Program for AROS Contrib (0.8.2 archive, local branch)
+- Disposition: Update
+- Raw: raw/port/2026-12-05-start-without-tcpip.md
+
+## [2026-12-05] ingest | Packaging a Program for AROS Contrib (pull request opened)
+- Disposition: Update
+- Raw: raw/port/2026-12-05-start-without-tcpip.md
