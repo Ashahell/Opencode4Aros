@@ -281,3 +281,7 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-05-start-without-tcpip.md
 - Updated: Phase 6 Updater and Release Pipeline
+
+## [2026-12-05] ingest | Phase 6 Updater and Release Pipeline (Dell run, 0.8.2 dry run)
+- Disposition: Update
+- Raw: raw/port/2026-12-05-start-without-tcpip.md

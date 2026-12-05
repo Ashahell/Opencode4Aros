@@ -29,3 +29,10 @@
   - after AROSTCP started (`[AROSTCP] net0 is now online.`): `server 2.4.4: in range`, `OCTEST ocupdate rc=0`; `PASS desktop: connected, 200 sessions, 14 projects, 2 agents, 61 models, ...`, `OCTEST opencode rc=0`
 - QEMU lane (ABI v1 image): `PASS aros-test (qemu): 6/6 programs`.
 - Not run: the Dell.
+
+## Dell and the 0.8.2 dry run
+
+- Dell (`LANE=dell ci/aros-test.sh`, `build/aros-dell`): `PASS aros-test (dell): 6/6 programs`; the agent's own line said `RESULT: FAIL (agent e6320, session 3)`, as in earlier runs.
+- Dell, network with the new start-up: `OCUpdate CHECK DIR=RAM:ocnet CA=RAM:ocnet/cacert.pem` (from `build/aros-dell`, in RAM:, removed afterwards) fetched the stable feed over HTTPS: `OpenCode 0.8.2 is up to date (stable channel)`, rc=5 (OCUpdate's "up to date" code).
+- `dist/notes/0.8.2.md` now names OpenCode 2.4.5 and the start without a stack.
+- `ci/release.sh 0.8.2 dev` (not published): rc=0, `OpenCode-0.8.2-aros-x86_64.lha: 6 file(s), 8394599 bytes`, `OpenCode-0.8.2-aros-x86_64-dell.lha: 6 file(s), 8395703 bytes`, `PASS feed dev/aros-x86_64 0.8.2`, `PASS feed dev/aros-x86_64-dell 0.8.2`, `PASS release 0.8.2 signed for the dev channel in build/dist (not published; add --publish)`. The feed has `upstream_version` `2.4.5`. `OpenCode-0.8.2-src.tar.gz` 988384 bytes, with the new `oc_aros_tls.c`.
