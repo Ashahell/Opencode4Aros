@@ -285,3 +285,16 @@
 ## [2026-12-05] ingest | Phase 6 Updater and Release Pipeline (Dell run, 0.8.2 dry run)
 - Disposition: Update
 - Raw: raw/port/2026-12-05-start-without-tcpip.md
+
+## [2026-12-05] ingest | Phase 6 Updater and Release Pipeline (0.8.2 on dev)
+- Disposition: Update
+- Raw: raw/port/2026-12-05-start-without-tcpip.md
+- Updated: Packaging a Program for AROS Contrib
+
+## [2026-12-05] ingest | Phase 6 Updater and Release Pipeline (0.8.2 on beta)
+- Disposition: Update
+- Raw: raw/port/2026-12-05-start-without-tcpip.md
+
+## [2026-12-05] ingest | Phase 6 Updater and Release Pipeline (0.8.2 on stable)
+- Disposition: Update
+- Raw: raw/port/2026-12-05-start-without-tcpip.md

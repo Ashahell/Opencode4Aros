@@ -36,3 +36,23 @@
 - Dell, network with the new start-up: `OCUpdate CHECK DIR=RAM:ocnet CA=RAM:ocnet/cacert.pem` (from `build/aros-dell`, in RAM:, removed afterwards) fetched the stable feed over HTTPS: `OpenCode 0.8.2 is up to date (stable channel)`, rc=5 (OCUpdate's "up to date" code).
 - `dist/notes/0.8.2.md` now names OpenCode 2.4.5 and the start without a stack.
 - `ci/release.sh 0.8.2 dev` (not published): rc=0, `OpenCode-0.8.2-aros-x86_64.lha: 6 file(s), 8394599 bytes`, `OpenCode-0.8.2-aros-x86_64-dell.lha: 6 file(s), 8395703 bytes`, `PASS feed dev/aros-x86_64 0.8.2`, `PASS feed dev/aros-x86_64-dell 0.8.2`, `PASS release 0.8.2 signed for the dev channel in build/dist (not published; add --publish)`. The feed has `upstream_version` `2.4.5`. `OpenCode-0.8.2-src.tar.gz` 988384 bytes, with the new `oc_aros_tls.c`.
+
+## 0.8.2 published on dev
+
+- Owner: "Yes, publish 0.8.2". Notes and records committed and pushed first (`e8abad1`).
+- `ci/release.sh 0.8.2 dev --publish`: rc=0, `PASS feed dev/aros-x86_64 0.8.2`, `PASS feed dev/aros-x86_64-dell 0.8.2`, `PASS release 0.8.2 published on the dev channel`.
+- GitHub `v0.8.2`: pre-release, target `e8abad116cb39a569d27629350c9edd031e0435b`; assets `OpenCode-0.8.2-aros-x86_64-dell.lha` 8395703, `OpenCode-0.8.2-aros-x86_64.lha` 8394599, `OpenCode-0.8.2-src.tar.gz` 987748.
+- Downloaded back from GitHub: both `feed-dev` feeds, the source archive and the aros-x86_64 archive are byte-identical to `build/dist`; the feed says `0.8.2` `2.4.5`, and the archive's SHA-512 matches it. The contrib recipe's URL (`releases/download/v0.8.2/OpenCode-0.8.2-src.tar.gz`) now serves the archive.
+
+## 0.8.2 promoted to beta
+
+- Owner: "Yes, promote to beta".
+- `ci/release.sh promote 0.8.2 beta --publish`: rc=0, `PASS feed beta/aros-x86_64 0.8.2`, `PASS feed beta/aros-x86_64-dell 0.8.2`, `PASS release 0.8.2 published on the beta channel`.
+- Both `feed-beta` feeds downloaded from GitHub are byte-identical to `build/dist/feed-beta`; each says `0.8.2` `2.4.5`, and each archive's SHA-512 (the dell archive downloaded from `v0.8.2`) matches its feed. `v0.8.2` stays a pre-release.
+
+## 0.8.2 promoted to stable
+
+- Owner: "Yes, promote to stable".
+- `ci/release.sh promote 0.8.2 stable --publish`: rc=0, `PASS feed stable/aros-x86_64 0.8.2`, `PASS feed stable/aros-x86_64-dell 0.8.2`, `PASS release 0.8.2 published on the stable channel`.
+- `gh release edit v0.8.2 --prerelease=false --latest`: `gh release list` shows `OpenCode for AROS 0.8.2	Latest	v0.8.2`.
+- Both `feed-stable` feeds downloaded from GitHub are byte-identical to `build/dist/feed-stable`; each says `0.8.2` `2.4.5`, and each archive's SHA-512 matches its feed.
