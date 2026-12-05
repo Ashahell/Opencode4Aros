@@ -1,8 +1,8 @@
 # Phase 2 Core (ocore-c)
 
 > Sources: project work log, 2026-12-02
-> Raw: [Phase 2 work log](../../raw/port/2026-12-02-phase2-log.md)
-> Updated: 2026-12-03
+> Raw: [Phase 2 work log](../../raw/port/2026-12-02-phase2-log.md); [Upstream v2.4.5](../../raw/port/2026-12-05-upstream-v2.4.5.md)
+> Updated: 2026-12-05
 
 ## Summary
 
@@ -12,7 +12,7 @@ Phase 2 builds the C client core: event store, SSE handling, a network task, a p
 
 | Part | File | State |
 |---|---|---|
-| Store | `ocore/src/oc_store.c` | Port of the cli-rs store fold. Oracle: 224 cases, 5047 fields, 0 differ, 2 allowed by upstream deviations. |
+| Store | `ocore/src/oc_store.c` | Port of the cli-rs store fold. Oracle: 224 cases, 5047 fields, 0 differ, 2 allowed by upstream deviations (upstream v2.4.5 fixtures, 2026-12-05: 226 cases, 5092 fields, 0 differ). |
 | SSE | `ocore/src/oc_sse.c` | Parser, batch queue with delta merging, connection policy with upstream's numbers. `PASS sse: 134 checks`. |
 | Network task | `ocore/src/oc_net.c`, `oc_sys.c` | One task owns curl multi and every socket. Async queue + notify, blocking call, transport for the generated API. `PASS net: 20 checks`, clean under ThreadSanitizer. |
 | Facade | `ocore/include/ocore.h`, `ocore.c` | `oc_init`, `oc_connect`, `oc_events_signal`, `oc_pump`, `oc_send`, `oc_api`, `oc_free`; `oc_pair` in oc_net.h. `PASS core: 8 checks`. |

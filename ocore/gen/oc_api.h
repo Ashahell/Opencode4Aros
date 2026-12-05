@@ -846,6 +846,7 @@ int ocapi_experimental_media_get(oc_client *cl, const ocapi_experimental_media_g
 /* GET /api/experimental/blob (experimental.blob.list) */
 typedef struct ocapi_experimental_blob_list_in {
     const char *sessionID; /* query sessionID */
+    const char *mime; /* query mime */
     const char *limit; /* query limit */
     const char *cursor; /* query cursor */
 } ocapi_experimental_blob_list_in;
@@ -916,6 +917,11 @@ typedef struct ocapi_experimental_automation_resume_in {
     const char *automationID; /* path */
 } ocapi_experimental_automation_resume_in;
 int ocapi_experimental_automation_resume(oc_client *cl, const ocapi_experimental_automation_resume_in *in, oc_arena *a, json_t **doc, oc_experimental_automation_resume_out *out, oc_err *err);
+/* POST /api/experimental/automation/{automationID}/run (experimental.automation.run) */
+typedef struct ocapi_experimental_automation_run_in {
+    const char *automationID; /* path */
+} ocapi_experimental_automation_run_in;
+int ocapi_experimental_automation_run(oc_client *cl, const ocapi_experimental_automation_run_in *in, oc_arena *a, json_t **doc, oc_experimental_automation_run_out *out, oc_err *err);
 /* GET /api/experimental/artifacts/providers (experimental.artifacts.providers) */
 typedef struct ocapi_experimental_artifacts_providers_in {
     const char *location_directory; /* query directory */
@@ -1002,6 +1008,22 @@ typedef struct ocapi_experimental_machine_update_in {
     const oc_Machine_UpdatePayload *body_v; /* typed body, encoded when body is NULL */
 } ocapi_experimental_machine_update_in;
 int ocapi_experimental_machine_update(oc_client *cl, const ocapi_experimental_machine_update_in *in, oc_arena *a, json_t **doc, oc_experimental_machine_update_out *out, oc_err *err);
+/* POST /api/experimental/machine/file/ticket (experimental.machine.file.ticket) */
+typedef struct ocapi_experimental_machine_file_ticket_in {
+    const char *path; /* query path */
+} ocapi_experimental_machine_file_ticket_in;
+int ocapi_experimental_machine_file_ticket(oc_client *cl, const ocapi_experimental_machine_file_ticket_in *in, oc_arena *a, json_t **doc, oc_experimental_machine_file_ticket_out *out, oc_err *err);
+/* GET /api/experimental/machine/file/read (experimental.machine.file.read) */
+typedef struct ocapi_experimental_machine_file_read_in {
+    const char *path; /* query path */
+    const char *ticket; /* query ticket */
+} ocapi_experimental_machine_file_read_in;
+int ocapi_experimental_machine_file_read(oc_client *cl, const ocapi_experimental_machine_file_read_in *in, oc_arena *a, json_t **doc, oc_bytes *bytes, oc_err *err);
+/* GET /api/experimental/machine/file/list (experimental.machine.file.list) */
+typedef struct ocapi_experimental_machine_file_list_in {
+    const char *path; /* query path */
+} ocapi_experimental_machine_file_list_in;
+int ocapi_experimental_machine_file_list(oc_client *cl, const ocapi_experimental_machine_file_list_in *in, oc_arena *a, json_t **doc, oc_experimental_machine_file_list_out *out, oc_err *err);
 /* GET /api/experimental/push (experimental.push.get) */
 typedef struct ocapi_experimental_push_get_in {
     int unused_;
@@ -1253,7 +1275,7 @@ typedef struct oc_op_info {
     int (*decode)(oc_arena *a, json_t *j, void *out);
     json_t *(*encode)(const void *v);
 } oc_op_info;
-extern const oc_op_info oc_ops[201];
-#define OC_OPS_COUNT 201
+extern const oc_op_info oc_ops[205];
+#define OC_OPS_COUNT 205
 
 #endif

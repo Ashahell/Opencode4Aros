@@ -234,6 +234,8 @@ typedef struct oc_Location_Ref oc_Location_Ref;
 typedef struct oc_LocationNotFoundErrorEncoded oc_LocationNotFoundErrorEncoded;
 typedef struct oc_Machine_Reach oc_Machine_Reach;
 typedef struct oc_Machine_AddPayload oc_Machine_AddPayload;
+typedef struct oc_Machine_FileEntry oc_Machine_FileEntry;
+typedef struct oc_Machine_FileTicket oc_Machine_FileTicket;
 typedef struct oc_Machine_Status_unpaired oc_Machine_Status_unpaired;
 typedef struct oc_Machine_Status_offline oc_Machine_Status_offline;
 typedef struct oc_Machine_Transport_websocket oc_Machine_Transport_websocket;
@@ -488,6 +490,9 @@ typedef struct oc_session_tool_input_ended oc_session_tool_input_ended;
 typedef struct oc_session_tool_called_durable oc_session_tool_called_durable;
 typedef struct oc_session_tool_called_data oc_session_tool_called_data;
 typedef struct oc_session_tool_called oc_session_tool_called;
+typedef struct oc_session_tool_durable_durable oc_session_tool_durable_durable;
+typedef struct oc_session_tool_durable_data oc_session_tool_durable_data;
+typedef struct oc_session_tool_durable oc_session_tool_durable;
 typedef struct oc_session_tool_success_durable oc_session_tool_success_durable;
 typedef struct oc_Tool_TextContent oc_Tool_TextContent;
 typedef struct oc_Tool_FileContent oc_Tool_FileContent;
@@ -873,6 +878,7 @@ typedef struct oc_experimental_automation_list_out oc_experimental_automation_li
 typedef struct oc_experimental_automation_get_out oc_experimental_automation_get_out;
 typedef struct oc_experimental_automation_pause_out oc_experimental_automation_pause_out;
 typedef struct oc_experimental_automation_resume_out oc_experimental_automation_resume_out;
+typedef struct oc_experimental_automation_run_out oc_experimental_automation_run_out;
 typedef struct oc_experimental_artifacts_providers_out oc_experimental_artifacts_providers_out;
 typedef struct oc_experimental_artifacts_list_out oc_experimental_artifacts_list_out;
 typedef struct oc_experimental_artifacts_create_out oc_experimental_artifacts_create_out;
@@ -882,6 +888,8 @@ typedef struct oc_experimental_job_list_out oc_experimental_job_list_out;
 typedef struct oc_experimental_machine_list_out oc_experimental_machine_list_out;
 typedef struct oc_experimental_machine_add_out oc_experimental_machine_add_out;
 typedef struct oc_experimental_machine_update_out oc_experimental_machine_update_out;
+typedef struct oc_experimental_machine_file_ticket_out oc_experimental_machine_file_ticket_out;
+typedef struct oc_experimental_machine_file_list_out oc_experimental_machine_file_list_out;
 typedef struct oc_experimental_push_get_out oc_experimental_push_get_out;
 typedef struct oc_experimental_push_device_register_out oc_experimental_push_device_register_out;
 typedef struct oc_experimental_push_device_update_out oc_experimental_push_device_update_out;
@@ -1059,6 +1067,9 @@ typedef enum { OC_JOB_KIND__UNKNOWN = OC_UNKNOWN, OC_JOB_KIND_SHELL, OC_JOB_KIND
 typedef struct { oc_Job_Kind_e v; const char *raw; } oc_Job_Kind;
 extern const char *const oc_Job_Kind_names[5];
 typedef const char * oc_Workspace_ID;
+typedef enum { OC_MACHINE_FILEENTRY_TYPE__UNKNOWN = OC_UNKNOWN, OC_MACHINE_FILEENTRY_TYPE_FILE, OC_MACHINE_FILEENTRY_TYPE_DIRECTORY } oc_Machine_FileEntry_type_e;
+typedef struct { oc_Machine_FileEntry_type_e v; const char *raw; } oc_Machine_FileEntry_type;
+extern const char *const oc_Machine_FileEntry_type_names[2];
 typedef enum { OC_MACHINE_TRANSPORT_IROH_ROUTE_PATH__UNKNOWN = OC_UNKNOWN, OC_MACHINE_TRANSPORT_IROH_ROUTE_PATH_DIRECT, OC_MACHINE_TRANSPORT_IROH_ROUTE_PATH_RELAYED } oc_Machine_Transport_iroh_route_path_e;
 typedef struct { oc_Machine_Transport_iroh_route_path_e v; const char *raw; } oc_Machine_Transport_iroh_route_path;
 extern const char *const oc_Machine_Transport_iroh_route_path_names[2];
@@ -1833,8 +1844,6 @@ struct oc_Config_InfoEncoded_experimental {
     int project_overlay;
     uint8_t has_opencode_api;
     int opencode_api;
-    uint8_t has_mcp_resilience;
-    int mcp_resilience;
     uint8_t has_mcp_skills;
     int mcp_skills;
     uint8_t has_compaction_jobs;
@@ -2034,6 +2043,8 @@ struct oc_Model_Compatibility {
     int streamUsage;
     uint8_t has_cacheFormat;
     oc_Model_CacheFormat cacheFormat;
+    uint8_t has_requireSignature;
+    int requireSignature;
     uint8_t has_supportsThinkingBlockBinding;
     int supportsThinkingBlockBinding;
     uint8_t has_supportsEffortUpdates;
@@ -2155,6 +2166,8 @@ struct oc_Provider_Compatibility {
     int streamUsage;
     uint8_t has_cacheFormat;
     oc_Model_CacheFormat cacheFormat;
+    uint8_t has_requireSignature;
+    int requireSignature;
     uint8_t has_mediaInput;
     oc_Model_MediaInput mediaInput;
 };
@@ -3368,6 +3381,17 @@ struct oc_Machine_AddPayload {
     oc_array reach; /* of oc_Machine_Reach */
     uint8_t has_replace;
     int replace;
+};
+struct oc_Machine_FileEntry {
+    json_t *raw;
+    const char *path;
+    oc_Machine_FileEntry_type type;
+};
+struct oc_Machine_FileTicket {
+    json_t *raw;
+    const char *url;
+    uint8_t has_expires;
+    int64_t expires;
 };
 struct oc_Machine_Status_unpaired {
     json_t *raw;
@@ -5426,6 +5450,31 @@ struct oc_session_tool_called {
     oc_Location_Ref location;
     oc_session_tool_called_data data;
 };
+struct oc_session_tool_durable_durable {
+    json_t *raw;
+    const char *aggregateID;
+    oc_Event_Seq seq;
+    oc_Event_VersionEncoded_c77c5abcb68d version;
+};
+struct oc_session_tool_durable_data {
+    json_t *raw;
+    oc_Session_ID sessionID;
+    oc_Session_Message_ID assistantMessageID;
+    const char *id;
+    json_t *data;
+};
+struct oc_session_tool_durable {
+    json_t *raw;
+    oc_Event_ID id;
+    double created;
+    uint8_t has_metadata;
+    json_t *metadata;
+    const char *type;
+    oc_session_tool_durable_durable durable;
+    uint8_t has_location;
+    oc_Location_Ref location;
+    oc_session_tool_durable_data data;
+};
 struct oc_session_tool_success_durable {
     json_t *raw;
     const char *aggregateID;
@@ -5766,6 +5815,8 @@ struct oc_Session_Message_ToolState_Running {
     const char *status;
     json_t *input;
     json_t *metadata;
+    uint8_t has_data;
+    json_t *data;
 };
 struct oc_Session_Message_ToolState_Completed {
     json_t *raw;
@@ -5890,6 +5941,7 @@ struct oc_Session_Event_Durable {
         oc_session_tool_input_started session_tool_input_started;
         oc_session_tool_input_ended session_tool_input_ended;
         oc_session_tool_called session_tool_called;
+        oc_session_tool_durable session_tool_durable;
         oc_session_tool_success session_tool_success;
         oc_session_tool_failed session_tool_failed;
         oc_session_retry_scheduled session_retry_scheduled;
@@ -5903,8 +5955,8 @@ struct oc_Session_Event_Durable {
         oc_session_message_content_updated session_message_content_updated;
     } u;
 };
-enum { OC_SESSION_EVENT_DURABLE_TAG_SESSION_CREATED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_AGENT_SELECTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_MODEL_SELECTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_MOVED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_RENAMED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_METADATA_UPDATED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_PERMISSIONS, OC_SESSION_EVENT_DURABLE_TAG_SESSION_VIEWED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_ARCHIVED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_UNARCHIVED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_DELETED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_FORKED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_INBOX_DELIVERED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_INBOX_ENQUEUED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_INBOX_CANCELLED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_INBOX_DELIVERY_CHANGED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_EXECUTION_STARTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_EXECUTION_SUCCEEDED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_EXECUTION_FAILED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_EXECUTION_INTERRUPTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_INSTRUCTIONS_UPDATED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_SYNTHETIC, OC_SESSION_EVENT_DURABLE_TAG_SESSION_SKILL_ACTIVATED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_SHELL_STARTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_SHELL_ENDED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_STEP_STARTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_STEP_FIRST_TOKEN, OC_SESSION_EVENT_DURABLE_TAG_SESSION_STEP_STREAMED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_STEP_ENDED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_STEP_FAILED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_TEXT_STARTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_TEXT_ENDED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_REASONING_STARTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_REASONING_ENDED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_INPUT_STARTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_INPUT_ENDED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_CALLED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_SUCCESS, OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_FAILED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_RETRY_SCHEDULED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_COMPACTION_STARTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_COMPACTION_ENDED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_COMPACTION_FAILED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_REVERT_STAGED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_REVERT_CLEARED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_REVERT_COMMITTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_USAGE_RECORDED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_MESSAGE_CONTENT_UPDATED };
-extern const char *const oc_Session_Event_Durable_tags[48];
+enum { OC_SESSION_EVENT_DURABLE_TAG_SESSION_CREATED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_AGENT_SELECTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_MODEL_SELECTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_MOVED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_RENAMED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_METADATA_UPDATED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_PERMISSIONS, OC_SESSION_EVENT_DURABLE_TAG_SESSION_VIEWED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_ARCHIVED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_UNARCHIVED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_DELETED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_FORKED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_INBOX_DELIVERED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_INBOX_ENQUEUED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_INBOX_CANCELLED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_INBOX_DELIVERY_CHANGED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_EXECUTION_STARTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_EXECUTION_SUCCEEDED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_EXECUTION_FAILED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_EXECUTION_INTERRUPTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_INSTRUCTIONS_UPDATED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_SYNTHETIC, OC_SESSION_EVENT_DURABLE_TAG_SESSION_SKILL_ACTIVATED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_SHELL_STARTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_SHELL_ENDED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_STEP_STARTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_STEP_FIRST_TOKEN, OC_SESSION_EVENT_DURABLE_TAG_SESSION_STEP_STREAMED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_STEP_ENDED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_STEP_FAILED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_TEXT_STARTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_TEXT_ENDED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_REASONING_STARTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_REASONING_ENDED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_INPUT_STARTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_INPUT_ENDED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_CALLED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_DURABLE, OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_SUCCESS, OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_FAILED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_RETRY_SCHEDULED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_COMPACTION_STARTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_COMPACTION_ENDED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_COMPACTION_FAILED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_REVERT_STAGED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_REVERT_CLEARED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_REVERT_COMMITTED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_USAGE_RECORDED, OC_SESSION_EVENT_DURABLE_TAG_SESSION_MESSAGE_CONTENT_UPDATED };
+extern const char *const oc_Session_Event_Durable_tags[49];
 struct oc_Session_Inbox_Compaction_time {
     json_t *raw;
     double created;
@@ -7603,6 +7655,7 @@ struct oc_V2Event {
         oc_session_tool_input_delta session_tool_input_delta;
         oc_session_tool_input_ended session_tool_input_ended;
         oc_session_tool_called session_tool_called;
+        oc_session_tool_durable session_tool_durable;
         oc_session_tool_progress session_tool_progress;
         oc_session_tool_success session_tool_success;
         oc_session_tool_failed session_tool_failed;
@@ -7661,8 +7714,8 @@ struct oc_V2Event {
         oc_V2Event_server_connected server_connected;
     } u;
 };
-enum { OC_V2EVENT_TAG_LOCATION_SHUTDOWN, OC_V2EVENT_TAG_MODELS_DEV_REFRESHED, OC_V2EVENT_TAG_CREDENTIAL_UPDATED, OC_V2EVENT_TAG_CREDENTIAL_SWITCHED, OC_V2EVENT_TAG_INTEGRATION_UPDATED, OC_V2EVENT_TAG_PROVIDER_UPDATED, OC_V2EVENT_TAG_MODEL_UPDATED, OC_V2EVENT_TAG_AGENT_UPDATED, OC_V2EVENT_TAG_SESSION_CREATED, OC_V2EVENT_TAG_SESSION_AGENT_SELECTED, OC_V2EVENT_TAG_SESSION_MODEL_SELECTED, OC_V2EVENT_TAG_SESSION_MOVED, OC_V2EVENT_TAG_SESSION_RENAMED, OC_V2EVENT_TAG_SESSION_METADATA_UPDATED, OC_V2EVENT_TAG_SESSION_PERMISSIONS, OC_V2EVENT_TAG_SESSION_VIEWED, OC_V2EVENT_TAG_SESSION_ARCHIVED, OC_V2EVENT_TAG_SESSION_UNARCHIVED, OC_V2EVENT_TAG_SESSION_USAGE_UPDATED, OC_V2EVENT_TAG_SESSION_DELETED, OC_V2EVENT_TAG_SESSION_FORKED, OC_V2EVENT_TAG_SESSION_INBOX_DELIVERED, OC_V2EVENT_TAG_SESSION_INBOX_ENQUEUED, OC_V2EVENT_TAG_SESSION_INBOX_CANCELLED, OC_V2EVENT_TAG_SESSION_INBOX_DELIVERY_CHANGED, OC_V2EVENT_TAG_SESSION_EXECUTION_STARTED, OC_V2EVENT_TAG_SESSION_EXECUTION_SUCCEEDED, OC_V2EVENT_TAG_SESSION_EXECUTION_FAILED, OC_V2EVENT_TAG_SESSION_EXECUTION_INTERRUPTED, OC_V2EVENT_TAG_SESSION_INSTRUCTIONS_UPDATED, OC_V2EVENT_TAG_SESSION_SYNTHETIC, OC_V2EVENT_TAG_SESSION_SKILL_ACTIVATED, OC_V2EVENT_TAG_SESSION_SHELL_STARTED, OC_V2EVENT_TAG_SESSION_SHELL_ENDED, OC_V2EVENT_TAG_SESSION_STEP_STARTED, OC_V2EVENT_TAG_SESSION_STEP_FIRST_TOKEN, OC_V2EVENT_TAG_SESSION_STEP_STREAMED, OC_V2EVENT_TAG_SESSION_STEP_ENDED, OC_V2EVENT_TAG_SESSION_STEP_FAILED, OC_V2EVENT_TAG_SESSION_TEXT_STARTED, OC_V2EVENT_TAG_SESSION_TEXT_DELTA, OC_V2EVENT_TAG_SESSION_TEXT_ENDED, OC_V2EVENT_TAG_SESSION_REASONING_STARTED, OC_V2EVENT_TAG_SESSION_REASONING_DELTA, OC_V2EVENT_TAG_SESSION_REASONING_ENDED, OC_V2EVENT_TAG_SESSION_TOOL_INPUT_STARTED, OC_V2EVENT_TAG_SESSION_TOOL_INPUT_DELTA, OC_V2EVENT_TAG_SESSION_TOOL_INPUT_ENDED, OC_V2EVENT_TAG_SESSION_TOOL_CALLED, OC_V2EVENT_TAG_SESSION_TOOL_PROGRESS, OC_V2EVENT_TAG_SESSION_TOOL_SUCCESS, OC_V2EVENT_TAG_SESSION_TOOL_FAILED, OC_V2EVENT_TAG_SESSION_RETRY_SCHEDULED, OC_V2EVENT_TAG_SESSION_COMPACTION_STARTED, OC_V2EVENT_TAG_SESSION_COMPACTION_DELTA, OC_V2EVENT_TAG_SESSION_COMPACTION_ENDED, OC_V2EVENT_TAG_SESSION_COMPACTION_FAILED, OC_V2EVENT_TAG_SESSION_REVERT_STAGED, OC_V2EVENT_TAG_SESSION_REVERT_CLEARED, OC_V2EVENT_TAG_SESSION_REVERT_COMMITTED, OC_V2EVENT_TAG_FILESYSTEM_CHANGED, OC_V2EVENT_TAG_REFERENCE_UPDATED, OC_V2EVENT_TAG_PERMISSION_ASKED, OC_V2EVENT_TAG_PERMISSION_REPLIED, OC_V2EVENT_TAG_PLUGIN_UPDATED, OC_V2EVENT_TAG_PROJECT_UPDATED, OC_V2EVENT_TAG_WORKTREE_UPDATED, OC_V2EVENT_TAG_WORKTREE_RESOLVED, OC_V2EVENT_TAG_COMMAND_UPDATED, OC_V2EVENT_TAG_CONFIG_UPDATED, OC_V2EVENT_TAG_SKILL_UPDATED, OC_V2EVENT_TAG_PTY_CREATED, OC_V2EVENT_TAG_PTY_UPDATED, OC_V2EVENT_TAG_PTY_EXITED, OC_V2EVENT_TAG_PTY_DELETED, OC_V2EVENT_TAG_PERSISTENT_PTY_ADDED, OC_V2EVENT_TAG_PERSISTENT_PTY_REMOVED, OC_V2EVENT_TAG_PERSISTENT_PTY_UPDATED, OC_V2EVENT_TAG_SHELL_CREATED, OC_V2EVENT_TAG_SHELL_EXITED, OC_V2EVENT_TAG_SHELL_DELETED, OC_V2EVENT_TAG_EXPERIMENTAL_JOB_UPDATED, OC_V2EVENT_TAG_FORM_CREATED, OC_V2EVENT_TAG_FORM_REPLIED, OC_V2EVENT_TAG_FORM_CANCELLED, OC_V2EVENT_TAG_WEBSEARCH_UPDATED, OC_V2EVENT_TAG_EXPERIMENTAL_PUSH_UPDATED, OC_V2EVENT_TAG_ARTIFACT_UPDATED, OC_V2EVENT_TAG_SESSION_STATUS, OC_V2EVENT_TAG_SESSION_IDLE, OC_V2EVENT_TAG_TUI_PROMPT_APPEND, OC_V2EVENT_TAG_TUI_COMMAND_EXECUTE, OC_V2EVENT_TAG_TUI_TOAST_SHOW, OC_V2EVENT_TAG_TUI_SESSION_SELECT, OC_V2EVENT_TAG_INSTALLATION_UPDATED, OC_V2EVENT_TAG_INSTALLATION_UPDATE_AVAILABLE, OC_V2EVENT_TAG_VCS_BRANCH_UPDATED, OC_V2EVENT_TAG_MCP_STATUS_CHANGED, OC_V2EVENT_TAG_MCP_RESOURCES_CHANGED, OC_V2EVENT_TAG_EXPERIMENTAL_MCP_EVENT, OC_V2EVENT_TAG_EXPERIMENTAL_SPACE_RESYNC, OC_V2EVENT_TAG_EXPERIMENTAL_SPACE_UPDATED, OC_V2EVENT_TAG_EXPERIMENTAL_SPACE_DELETED, OC_V2EVENT_TAG_RPC__, OC_V2EVENT_TAG_SERVER_CONNECTED };
-extern const char *const oc_V2Event_tags[105];
+enum { OC_V2EVENT_TAG_LOCATION_SHUTDOWN, OC_V2EVENT_TAG_MODELS_DEV_REFRESHED, OC_V2EVENT_TAG_CREDENTIAL_UPDATED, OC_V2EVENT_TAG_CREDENTIAL_SWITCHED, OC_V2EVENT_TAG_INTEGRATION_UPDATED, OC_V2EVENT_TAG_PROVIDER_UPDATED, OC_V2EVENT_TAG_MODEL_UPDATED, OC_V2EVENT_TAG_AGENT_UPDATED, OC_V2EVENT_TAG_SESSION_CREATED, OC_V2EVENT_TAG_SESSION_AGENT_SELECTED, OC_V2EVENT_TAG_SESSION_MODEL_SELECTED, OC_V2EVENT_TAG_SESSION_MOVED, OC_V2EVENT_TAG_SESSION_RENAMED, OC_V2EVENT_TAG_SESSION_METADATA_UPDATED, OC_V2EVENT_TAG_SESSION_PERMISSIONS, OC_V2EVENT_TAG_SESSION_VIEWED, OC_V2EVENT_TAG_SESSION_ARCHIVED, OC_V2EVENT_TAG_SESSION_UNARCHIVED, OC_V2EVENT_TAG_SESSION_USAGE_UPDATED, OC_V2EVENT_TAG_SESSION_DELETED, OC_V2EVENT_TAG_SESSION_FORKED, OC_V2EVENT_TAG_SESSION_INBOX_DELIVERED, OC_V2EVENT_TAG_SESSION_INBOX_ENQUEUED, OC_V2EVENT_TAG_SESSION_INBOX_CANCELLED, OC_V2EVENT_TAG_SESSION_INBOX_DELIVERY_CHANGED, OC_V2EVENT_TAG_SESSION_EXECUTION_STARTED, OC_V2EVENT_TAG_SESSION_EXECUTION_SUCCEEDED, OC_V2EVENT_TAG_SESSION_EXECUTION_FAILED, OC_V2EVENT_TAG_SESSION_EXECUTION_INTERRUPTED, OC_V2EVENT_TAG_SESSION_INSTRUCTIONS_UPDATED, OC_V2EVENT_TAG_SESSION_SYNTHETIC, OC_V2EVENT_TAG_SESSION_SKILL_ACTIVATED, OC_V2EVENT_TAG_SESSION_SHELL_STARTED, OC_V2EVENT_TAG_SESSION_SHELL_ENDED, OC_V2EVENT_TAG_SESSION_STEP_STARTED, OC_V2EVENT_TAG_SESSION_STEP_FIRST_TOKEN, OC_V2EVENT_TAG_SESSION_STEP_STREAMED, OC_V2EVENT_TAG_SESSION_STEP_ENDED, OC_V2EVENT_TAG_SESSION_STEP_FAILED, OC_V2EVENT_TAG_SESSION_TEXT_STARTED, OC_V2EVENT_TAG_SESSION_TEXT_DELTA, OC_V2EVENT_TAG_SESSION_TEXT_ENDED, OC_V2EVENT_TAG_SESSION_REASONING_STARTED, OC_V2EVENT_TAG_SESSION_REASONING_DELTA, OC_V2EVENT_TAG_SESSION_REASONING_ENDED, OC_V2EVENT_TAG_SESSION_TOOL_INPUT_STARTED, OC_V2EVENT_TAG_SESSION_TOOL_INPUT_DELTA, OC_V2EVENT_TAG_SESSION_TOOL_INPUT_ENDED, OC_V2EVENT_TAG_SESSION_TOOL_CALLED, OC_V2EVENT_TAG_SESSION_TOOL_DURABLE, OC_V2EVENT_TAG_SESSION_TOOL_PROGRESS, OC_V2EVENT_TAG_SESSION_TOOL_SUCCESS, OC_V2EVENT_TAG_SESSION_TOOL_FAILED, OC_V2EVENT_TAG_SESSION_RETRY_SCHEDULED, OC_V2EVENT_TAG_SESSION_COMPACTION_STARTED, OC_V2EVENT_TAG_SESSION_COMPACTION_DELTA, OC_V2EVENT_TAG_SESSION_COMPACTION_ENDED, OC_V2EVENT_TAG_SESSION_COMPACTION_FAILED, OC_V2EVENT_TAG_SESSION_REVERT_STAGED, OC_V2EVENT_TAG_SESSION_REVERT_CLEARED, OC_V2EVENT_TAG_SESSION_REVERT_COMMITTED, OC_V2EVENT_TAG_FILESYSTEM_CHANGED, OC_V2EVENT_TAG_REFERENCE_UPDATED, OC_V2EVENT_TAG_PERMISSION_ASKED, OC_V2EVENT_TAG_PERMISSION_REPLIED, OC_V2EVENT_TAG_PLUGIN_UPDATED, OC_V2EVENT_TAG_PROJECT_UPDATED, OC_V2EVENT_TAG_WORKTREE_UPDATED, OC_V2EVENT_TAG_WORKTREE_RESOLVED, OC_V2EVENT_TAG_COMMAND_UPDATED, OC_V2EVENT_TAG_CONFIG_UPDATED, OC_V2EVENT_TAG_SKILL_UPDATED, OC_V2EVENT_TAG_PTY_CREATED, OC_V2EVENT_TAG_PTY_UPDATED, OC_V2EVENT_TAG_PTY_EXITED, OC_V2EVENT_TAG_PTY_DELETED, OC_V2EVENT_TAG_PERSISTENT_PTY_ADDED, OC_V2EVENT_TAG_PERSISTENT_PTY_REMOVED, OC_V2EVENT_TAG_PERSISTENT_PTY_UPDATED, OC_V2EVENT_TAG_SHELL_CREATED, OC_V2EVENT_TAG_SHELL_EXITED, OC_V2EVENT_TAG_SHELL_DELETED, OC_V2EVENT_TAG_EXPERIMENTAL_JOB_UPDATED, OC_V2EVENT_TAG_FORM_CREATED, OC_V2EVENT_TAG_FORM_REPLIED, OC_V2EVENT_TAG_FORM_CANCELLED, OC_V2EVENT_TAG_WEBSEARCH_UPDATED, OC_V2EVENT_TAG_EXPERIMENTAL_PUSH_UPDATED, OC_V2EVENT_TAG_ARTIFACT_UPDATED, OC_V2EVENT_TAG_SESSION_STATUS, OC_V2EVENT_TAG_SESSION_IDLE, OC_V2EVENT_TAG_TUI_PROMPT_APPEND, OC_V2EVENT_TAG_TUI_COMMAND_EXECUTE, OC_V2EVENT_TAG_TUI_TOAST_SHOW, OC_V2EVENT_TAG_TUI_SESSION_SELECT, OC_V2EVENT_TAG_INSTALLATION_UPDATED, OC_V2EVENT_TAG_INSTALLATION_UPDATE_AVAILABLE, OC_V2EVENT_TAG_VCS_BRANCH_UPDATED, OC_V2EVENT_TAG_MCP_STATUS_CHANGED, OC_V2EVENT_TAG_MCP_RESOURCES_CHANGED, OC_V2EVENT_TAG_EXPERIMENTAL_MCP_EVENT, OC_V2EVENT_TAG_EXPERIMENTAL_SPACE_RESYNC, OC_V2EVENT_TAG_EXPERIMENTAL_SPACE_UPDATED, OC_V2EVENT_TAG_EXPERIMENTAL_SPACE_DELETED, OC_V2EVENT_TAG_RPC__, OC_V2EVENT_TAG_SERVER_CONNECTED };
+extern const char *const oc_V2Event_tags[106];
 struct oc_Vcs_Base {
     json_t *raw;
     const char *name;
@@ -8467,6 +8520,10 @@ struct oc_experimental_automation_resume_out {
     json_t *raw;
     oc_Automation_Info data;
 };
+struct oc_experimental_automation_run_out {
+    json_t *raw;
+    oc_Automation_Info data;
+};
 struct oc_experimental_artifacts_providers_out {
     json_t *raw;
     oc_Location_PublicRef location;
@@ -8507,6 +8564,14 @@ struct oc_experimental_machine_add_out {
 struct oc_experimental_machine_update_out {
     json_t *raw;
     oc_Machine_UpdateResult data;
+};
+struct oc_experimental_machine_file_ticket_out {
+    json_t *raw;
+    oc_Machine_FileTicket data;
+};
+struct oc_experimental_machine_file_list_out {
+    json_t *raw;
+    oc_array data; /* of oc_Machine_FileEntry */
 };
 struct oc_experimental_push_get_out {
     json_t *raw;
@@ -9217,6 +9282,12 @@ int oc_Machine_Reach_decode(oc_arena *a, json_t *j, oc_Machine_Reach *out);
 json_t *oc_Machine_Reach_encode(const oc_Machine_Reach *v);
 int oc_Machine_AddPayload_decode(oc_arena *a, json_t *j, oc_Machine_AddPayload *out);
 json_t *oc_Machine_AddPayload_encode(const oc_Machine_AddPayload *v);
+int oc_Machine_FileEntry_type_decode(oc_arena *a, json_t *j, oc_Machine_FileEntry_type *out);
+json_t *oc_Machine_FileEntry_type_encode(const oc_Machine_FileEntry_type *v);
+int oc_Machine_FileEntry_decode(oc_arena *a, json_t *j, oc_Machine_FileEntry *out);
+json_t *oc_Machine_FileEntry_encode(const oc_Machine_FileEntry *v);
+int oc_Machine_FileTicket_decode(oc_arena *a, json_t *j, oc_Machine_FileTicket *out);
+json_t *oc_Machine_FileTicket_encode(const oc_Machine_FileTicket *v);
 int oc_Machine_Status_unpaired_decode(oc_arena *a, json_t *j, oc_Machine_Status_unpaired *out);
 json_t *oc_Machine_Status_unpaired_encode(const oc_Machine_Status_unpaired *v);
 int oc_Machine_Status_offline_decode(oc_arena *a, json_t *j, oc_Machine_Status_offline *out);
@@ -9759,6 +9830,12 @@ int oc_session_tool_called_data_decode(oc_arena *a, json_t *j, oc_session_tool_c
 json_t *oc_session_tool_called_data_encode(const oc_session_tool_called_data *v);
 int oc_session_tool_called_decode(oc_arena *a, json_t *j, oc_session_tool_called *out);
 json_t *oc_session_tool_called_encode(const oc_session_tool_called *v);
+int oc_session_tool_durable_durable_decode(oc_arena *a, json_t *j, oc_session_tool_durable_durable *out);
+json_t *oc_session_tool_durable_durable_encode(const oc_session_tool_durable_durable *v);
+int oc_session_tool_durable_data_decode(oc_arena *a, json_t *j, oc_session_tool_durable_data *out);
+json_t *oc_session_tool_durable_data_encode(const oc_session_tool_durable_data *v);
+int oc_session_tool_durable_decode(oc_arena *a, json_t *j, oc_session_tool_durable *out);
+json_t *oc_session_tool_durable_encode(const oc_session_tool_durable *v);
 int oc_session_tool_success_durable_decode(oc_arena *a, json_t *j, oc_session_tool_success_durable *out);
 json_t *oc_session_tool_success_durable_encode(const oc_session_tool_success_durable *v);
 int oc_Tool_TextContent_decode(oc_arena *a, json_t *j, oc_Tool_TextContent *out);
@@ -10577,6 +10654,8 @@ int oc_experimental_automation_pause_out_decode(oc_arena *a, json_t *j, oc_exper
 json_t *oc_experimental_automation_pause_out_encode(const oc_experimental_automation_pause_out *v);
 int oc_experimental_automation_resume_out_decode(oc_arena *a, json_t *j, oc_experimental_automation_resume_out *out);
 json_t *oc_experimental_automation_resume_out_encode(const oc_experimental_automation_resume_out *v);
+int oc_experimental_automation_run_out_decode(oc_arena *a, json_t *j, oc_experimental_automation_run_out *out);
+json_t *oc_experimental_automation_run_out_encode(const oc_experimental_automation_run_out *v);
 int oc_experimental_artifacts_providers_out_decode(oc_arena *a, json_t *j, oc_experimental_artifacts_providers_out *out);
 json_t *oc_experimental_artifacts_providers_out_encode(const oc_experimental_artifacts_providers_out *v);
 int oc_experimental_artifacts_list_out_decode(oc_arena *a, json_t *j, oc_experimental_artifacts_list_out *out);
@@ -10595,6 +10674,10 @@ int oc_experimental_machine_add_out_decode(oc_arena *a, json_t *j, oc_experiment
 json_t *oc_experimental_machine_add_out_encode(const oc_experimental_machine_add_out *v);
 int oc_experimental_machine_update_out_decode(oc_arena *a, json_t *j, oc_experimental_machine_update_out *out);
 json_t *oc_experimental_machine_update_out_encode(const oc_experimental_machine_update_out *v);
+int oc_experimental_machine_file_ticket_out_decode(oc_arena *a, json_t *j, oc_experimental_machine_file_ticket_out *out);
+json_t *oc_experimental_machine_file_ticket_out_encode(const oc_experimental_machine_file_ticket_out *v);
+int oc_experimental_machine_file_list_out_decode(oc_arena *a, json_t *j, oc_experimental_machine_file_list_out *out);
+json_t *oc_experimental_machine_file_list_out_encode(const oc_experimental_machine_file_list_out *v);
 int oc_experimental_push_get_out_decode(oc_arena *a, json_t *j, oc_experimental_push_get_out *out);
 json_t *oc_experimental_push_get_out_encode(const oc_experimental_push_get_out *v);
 int oc_experimental_push_device_register_out_decode(oc_arena *a, json_t *j, oc_experimental_push_device_register_out *out);

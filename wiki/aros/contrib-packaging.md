@@ -34,7 +34,12 @@ AROS contrib (aros-development-team/contrib) builds third-party programs with th
 - Checked without an AROS tree: the recipe's file lists and flags link all three programs with the project SDK and pass the gates; AROS's FlexCat, built for the host, compiles the catalogs.
 - Built in an AROS tree (AROS f4ce436d with contrib cda71d6f, pc-x86_64, gcc 10.5.0): OpenCode, ocworker, OCUpdate and both catalogs, with no gcc warnings; `$VER: OpenCode 0.8.2 (04.12.2026)`.
 - The programs link libpthread through contrib's curl. The project's own builds forbid it because older systems' stdc.library lacks `__stdc_set_taskexit`; a contrib build ships with the stdc.library of the same AROS build.
-- Still to do: running a contrib build on AROS built from the same tree, release 0.8.2 (the recipe's version) with its source archive, and the pull request to contrib (each needs the owner's OK).
+- Run on AROS built from the same tree (ISO in QEMU, AROSTCP started by hand): OCUpdate STATUS worked; OpenCode printed `PASS desktop: connected, 200 sessions, ...` with `lang deutsch: _Neue Sitzung` (the FlexCat catalog, umlauts as ISO-8859-1). libpthread caused no problem there.
+- Still to do: release 0.8.2 (the recipe's version) with its source archive, and the pull request to contrib (each needs the owner's OK).
+
+## A TCP/IP stack is needed at start
+
+AROS net.lib's autoinit (`_STI_200_openSockets`) opens bsdsocket.library when a program starts, if the program references `SocketBase`. All OpenCode builds link it, so without a running stack each program shows "Unable to open bsdsocket.library version 4 or later" and waits. A boot ISO starts no stack. To start AROSTCP from RAM:, copy the whole `SYS:System/Network/AROSTCP` folder (it loads `inet.prot` and other modules from `Libs` beside the program) and `Run >NIL:` it; `Run >DEBUG:` fails with "filesystem action type unknown".
 
 ## Building one contrib package without the whole of AROS
 

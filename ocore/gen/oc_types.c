@@ -3128,10 +3128,6 @@ int oc_Config_InfoEncoded_experimental_decode(oc_arena *a, json_t *j, oc_Config_
     if (!v) out->has_opencode_api = OC_ABSENT;
     else if (json_is_null(v)) out->has_opencode_api = OC_NULL;
     else { out->has_opencode_api = OC_PRESENT; rc = oc_dec_bool(v, &out->opencode_api); if (rc) return rc; }
-    v = json_object_get(j, "mcp_resilience");
-    if (!v) out->has_mcp_resilience = OC_ABSENT;
-    else if (json_is_null(v)) out->has_mcp_resilience = OC_NULL;
-    else { out->has_mcp_resilience = OC_PRESENT; rc = oc_dec_bool(v, &out->mcp_resilience); if (rc) return rc; }
     v = json_object_get(j, "mcp_skills");
     if (!v) out->has_mcp_skills = OC_ABSENT;
     else if (json_is_null(v)) out->has_mcp_skills = OC_NULL;
@@ -3226,9 +3222,6 @@ json_t *oc_Config_InfoEncoded_experimental_encode(const oc_Config_InfoEncoded_ex
     if (v->has_opencode_api == OC_ABSENT) json_object_del(o, "opencode_api");
     else if (v->has_opencode_api == OC_NULL) json_object_set_new(o, "opencode_api", json_null());
     else { e = json_boolean(v->opencode_api); if (e) json_object_set_new(o, "opencode_api", e); }
-    if (v->has_mcp_resilience == OC_ABSENT) json_object_del(o, "mcp_resilience");
-    else if (v->has_mcp_resilience == OC_NULL) json_object_set_new(o, "mcp_resilience", json_null());
-    else { e = json_boolean(v->mcp_resilience); if (e) json_object_set_new(o, "mcp_resilience", e); }
     if (v->has_mcp_skills == OC_ABSENT) json_object_del(o, "mcp_skills");
     else if (v->has_mcp_skills == OC_NULL) json_object_set_new(o, "mcp_skills", json_null());
     else { e = json_boolean(v->mcp_skills); if (e) json_object_set_new(o, "mcp_skills", e); }
@@ -4004,6 +3997,10 @@ int oc_Model_Compatibility_decode(oc_arena *a, json_t *j, oc_Model_Compatibility
     if (!v) out->has_cacheFormat = OC_ABSENT;
     else if (json_is_null(v)) out->has_cacheFormat = OC_NULL;
     else { out->has_cacheFormat = OC_PRESENT; rc = oc_Model_CacheFormat_decode(a, v, &out->cacheFormat); if (rc) return rc; }
+    v = json_object_get(j, "requireSignature");
+    if (!v) out->has_requireSignature = OC_ABSENT;
+    else if (json_is_null(v)) out->has_requireSignature = OC_NULL;
+    else { out->has_requireSignature = OC_PRESENT; rc = oc_dec_bool(v, &out->requireSignature); if (rc) return rc; }
     v = json_object_get(j, "supportsThinkingBlockBinding");
     if (!v) out->has_supportsThinkingBlockBinding = OC_ABSENT;
     else if (json_is_null(v)) out->has_supportsThinkingBlockBinding = OC_NULL;
@@ -4052,6 +4049,9 @@ json_t *oc_Model_Compatibility_encode(const oc_Model_Compatibility *v)
     if (v->has_cacheFormat == OC_ABSENT) json_object_del(o, "cacheFormat");
     else if (v->has_cacheFormat == OC_NULL) json_object_set_new(o, "cacheFormat", json_null());
     else { e = oc_Model_CacheFormat_encode(&(v->cacheFormat)); if (e) json_object_set_new(o, "cacheFormat", e); }
+    if (v->has_requireSignature == OC_ABSENT) json_object_del(o, "requireSignature");
+    else if (v->has_requireSignature == OC_NULL) json_object_set_new(o, "requireSignature", json_null());
+    else { e = json_boolean(v->requireSignature); if (e) json_object_set_new(o, "requireSignature", e); }
     if (v->has_supportsThinkingBlockBinding == OC_ABSENT) json_object_del(o, "supportsThinkingBlockBinding");
     else if (v->has_supportsThinkingBlockBinding == OC_NULL) json_object_set_new(o, "supportsThinkingBlockBinding", json_null());
     else { e = json_boolean(v->supportsThinkingBlockBinding); if (e) json_object_set_new(o, "supportsThinkingBlockBinding", e); }
@@ -4500,6 +4500,10 @@ int oc_Provider_Compatibility_decode(oc_arena *a, json_t *j, oc_Provider_Compati
     if (!v) out->has_cacheFormat = OC_ABSENT;
     else if (json_is_null(v)) out->has_cacheFormat = OC_NULL;
     else { out->has_cacheFormat = OC_PRESENT; rc = oc_Model_CacheFormat_decode(a, v, &out->cacheFormat); if (rc) return rc; }
+    v = json_object_get(j, "requireSignature");
+    if (!v) out->has_requireSignature = OC_ABSENT;
+    else if (json_is_null(v)) out->has_requireSignature = OC_NULL;
+    else { out->has_requireSignature = OC_PRESENT; rc = oc_dec_bool(v, &out->requireSignature); if (rc) return rc; }
     v = json_object_get(j, "mediaInput");
     if (!v) out->has_mediaInput = OC_ABSENT;
     else if (json_is_null(v)) out->has_mediaInput = OC_NULL;
@@ -4536,6 +4540,9 @@ json_t *oc_Provider_Compatibility_encode(const oc_Provider_Compatibility *v)
     if (v->has_cacheFormat == OC_ABSENT) json_object_del(o, "cacheFormat");
     else if (v->has_cacheFormat == OC_NULL) json_object_set_new(o, "cacheFormat", json_null());
     else { e = oc_Model_CacheFormat_encode(&(v->cacheFormat)); if (e) json_object_set_new(o, "cacheFormat", e); }
+    if (v->has_requireSignature == OC_ABSENT) json_object_del(o, "requireSignature");
+    else if (v->has_requireSignature == OC_NULL) json_object_set_new(o, "requireSignature", json_null());
+    else { e = json_boolean(v->requireSignature); if (e) json_object_set_new(o, "requireSignature", e); }
     if (v->has_mediaInput == OC_ABSENT) json_object_del(o, "mediaInput");
     else if (v->has_mediaInput == OC_NULL) json_object_set_new(o, "mediaInput", json_null());
     else { e = oc_Model_MediaInput_encode(&(v->mediaInput)); if (e) json_object_set_new(o, "mediaInput", e); }
@@ -10623,6 +10630,82 @@ json_t *oc_Machine_AddPayload_encode(const oc_Machine_AddPayload *v)
     if (v->has_replace == OC_ABSENT) json_object_del(o, "replace");
     else if (v->has_replace == OC_NULL) json_object_set_new(o, "replace", json_null());
     else { e = json_boolean(v->replace); if (e) json_object_set_new(o, "replace", e); }
+    return o;
+}
+
+const char *const oc_Machine_FileEntry_type_names[2] = { "file", "directory" };
+int oc_Machine_FileEntry_type_decode(oc_arena *a, json_t *j, oc_Machine_FileEntry_type *out)
+{
+    int rc = oc_dec_string(a, j, &out->raw);
+    if (rc) return rc;
+    out->v = (oc_Machine_FileEntry_type_e)oc_enum_lookup(oc_Machine_FileEntry_type_names, 2, out->raw);
+    return OC_OK;
+}
+
+json_t *oc_Machine_FileEntry_type_encode(const oc_Machine_FileEntry_type *v)
+{
+    if (v->v >= 0 && (int)v->v < 2) return json_string(oc_Machine_FileEntry_type_names[v->v]);
+    return oc_enc_string(v->raw);
+}
+
+int oc_Machine_FileEntry_decode(oc_arena *a, json_t *j, oc_Machine_FileEntry *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "path");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->path);
+    if (rc) return rc;
+    v = json_object_get(j, "type");
+    if (!v) return OC_EDECODE;
+    rc = oc_Machine_FileEntry_type_decode(a, v, &out->type);
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_Machine_FileEntry_encode(const oc_Machine_FileEntry *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_enc_string(v->path);
+    if (e) json_object_set_new(o, "path", e);
+    e = oc_Machine_FileEntry_type_encode(&(v->type));
+    if (e) json_object_set_new(o, "type", e);
+    return o;
+}
+
+int oc_Machine_FileTicket_decode(oc_arena *a, json_t *j, oc_Machine_FileTicket *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "url");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->url);
+    if (rc) return rc;
+    v = json_object_get(j, "expires");
+    if (!v) out->has_expires = OC_ABSENT;
+    else if (json_is_null(v)) out->has_expires = OC_NULL;
+    else { out->has_expires = OC_PRESENT; rc = oc_dec_int(v, &out->expires); if (rc) return rc; }
+    return OC_OK;
+}
+
+json_t *oc_Machine_FileTicket_encode(const oc_Machine_FileTicket *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_enc_string(v->url);
+    if (e) json_object_set_new(o, "url", e);
+    if (v->has_expires == OC_ABSENT) json_object_del(o, "expires");
+    else if (v->has_expires == OC_NULL) json_object_set_new(o, "expires", json_null());
+    else { e = json_integer((json_int_t)(v->expires)); if (e) json_object_set_new(o, "expires", e); }
     return o;
 }
 
@@ -21584,6 +21667,146 @@ json_t *oc_session_tool_called_encode(const oc_session_tool_called *v)
     return o;
 }
 
+int oc_session_tool_durable_durable_decode(oc_arena *a, json_t *j, oc_session_tool_durable_durable *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "aggregateID");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->aggregateID);
+    if (rc) return rc;
+    v = json_object_get(j, "seq");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_int(v, &out->seq);
+    if (rc) return rc;
+    v = json_object_get(j, "version");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_number(v, &out->version);
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_session_tool_durable_durable_encode(const oc_session_tool_durable_durable *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_enc_string(v->aggregateID);
+    if (e) json_object_set_new(o, "aggregateID", e);
+    e = json_integer((json_int_t)(v->seq));
+    if (e) json_object_set_new(o, "seq", e);
+    e = oc_enc_number(v->version);
+    if (e) json_object_set_new(o, "version", e);
+    return o;
+}
+
+int oc_session_tool_durable_data_decode(oc_arena *a, json_t *j, oc_session_tool_durable_data *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "sessionID");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->sessionID);
+    if (rc) return rc;
+    v = json_object_get(j, "assistantMessageID");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->assistantMessageID);
+    if (rc) return rc;
+    v = json_object_get(j, "id");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->id);
+    if (rc) return rc;
+    v = json_object_get(j, "data");
+    if (!v) return OC_EDECODE;
+    out->data = v; rc = OC_OK;
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_session_tool_durable_data_encode(const oc_session_tool_durable_data *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_enc_string(v->sessionID);
+    if (e) json_object_set_new(o, "sessionID", e);
+    e = oc_enc_string(v->assistantMessageID);
+    if (e) json_object_set_new(o, "assistantMessageID", e);
+    e = oc_enc_string(v->id);
+    if (e) json_object_set_new(o, "id", e);
+    e = v->data ? json_incref(v->data) : NULL;
+    if (e) json_object_set_new(o, "data", e);
+    return o;
+}
+
+int oc_session_tool_durable_decode(oc_arena *a, json_t *j, oc_session_tool_durable *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "id");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->id);
+    if (rc) return rc;
+    v = json_object_get(j, "created");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_number(v, &out->created);
+    if (rc) return rc;
+    v = json_object_get(j, "metadata");
+    if (!v) out->has_metadata = OC_ABSENT;
+    else if (json_is_null(v)) out->has_metadata = OC_NULL;
+    else { out->has_metadata = OC_PRESENT; out->metadata = v; rc = OC_OK; if (rc) return rc; }
+    v = json_object_get(j, "type");
+    if (!v) return OC_EDECODE;
+    rc = oc_dec_string(a, v, &out->type);
+    if (rc) return rc;
+    v = json_object_get(j, "durable");
+    if (!v) return OC_EDECODE;
+    rc = oc_session_tool_durable_durable_decode(a, v, &out->durable);
+    if (rc) return rc;
+    v = json_object_get(j, "location");
+    if (!v) out->has_location = OC_ABSENT;
+    else if (json_is_null(v)) out->has_location = OC_NULL;
+    else { out->has_location = OC_PRESENT; rc = oc_Location_Ref_decode(a, v, &out->location); if (rc) return rc; }
+    v = json_object_get(j, "data");
+    if (!v) return OC_EDECODE;
+    rc = oc_session_tool_durable_data_decode(a, v, &out->data);
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_session_tool_durable_encode(const oc_session_tool_durable *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_enc_string(v->id);
+    if (e) json_object_set_new(o, "id", e);
+    e = oc_enc_number(v->created);
+    if (e) json_object_set_new(o, "created", e);
+    if (v->has_metadata == OC_ABSENT) json_object_del(o, "metadata");
+    else if (v->has_metadata == OC_NULL) json_object_set_new(o, "metadata", json_null());
+    else { e = v->metadata ? json_incref(v->metadata) : NULL; if (e) json_object_set_new(o, "metadata", e); }
+    e = oc_enc_string(v->type);
+    if (e) json_object_set_new(o, "type", e);
+    e = oc_session_tool_durable_durable_encode(&(v->durable));
+    if (e) json_object_set_new(o, "durable", e);
+    if (v->has_location == OC_ABSENT) json_object_del(o, "location");
+    else if (v->has_location == OC_NULL) json_object_set_new(o, "location", json_null());
+    else { e = oc_Location_Ref_encode(&(v->location)); if (e) json_object_set_new(o, "location", e); }
+    e = oc_session_tool_durable_data_encode(&(v->data));
+    if (e) json_object_set_new(o, "data", e);
+    return o;
+}
+
 int oc_session_tool_success_durable_decode(oc_arena *a, json_t *j, oc_session_tool_success_durable *out)
 {
     int rc = OC_OK;
@@ -23435,6 +23658,10 @@ int oc_Session_Message_ToolState_Running_decode(oc_arena *a, json_t *j, oc_Sessi
     if (!v) return OC_EDECODE;
     out->metadata = v; rc = OC_OK;
     if (rc) return rc;
+    v = json_object_get(j, "data");
+    if (!v) out->has_data = OC_ABSENT;
+    else if (json_is_null(v)) out->has_data = OC_NULL;
+    else { out->has_data = OC_PRESENT; out->data = v; rc = OC_OK; if (rc) return rc; }
     return OC_OK;
 }
 
@@ -23449,6 +23676,9 @@ json_t *oc_Session_Message_ToolState_Running_encode(const oc_Session_Message_Too
     if (e) json_object_set_new(o, "input", e);
     e = v->metadata ? json_incref(v->metadata) : NULL;
     if (e) json_object_set_new(o, "metadata", e);
+    if (v->has_data == OC_ABSENT) json_object_del(o, "data");
+    else if (v->has_data == OC_NULL) json_object_set_new(o, "data", json_null());
+    else { e = v->data ? json_incref(v->data) : NULL; if (e) json_object_set_new(o, "data", e); }
     return o;
 }
 
@@ -23815,7 +24045,7 @@ json_t *oc_session_message_content_updated_encode(const oc_session_message_conte
     return o;
 }
 
-const char *const oc_Session_Event_Durable_tags[48] = { "session.created", "session.agent.selected", "session.model.selected", "session.moved", "session.renamed", "session.metadata.updated", "session.permissions", "session.viewed", "session.archived", "session.unarchived", "session.deleted", "session.forked", "session.inbox.delivered", "session.inbox.enqueued", "session.inbox.cancelled", "session.inbox.delivery.changed", "session.execution.started", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.instructions.updated", "session.synthetic", "session.skill.activated", "session.shell.started", "session.shell.ended", "session.step.started", "session.step.first-token", "session.step.streamed", "session.step.ended", "session.step.failed", "session.text.started", "session.text.ended", "session.reasoning.started", "session.reasoning.ended", "session.tool.input.started", "session.tool.input.ended", "session.tool.called", "session.tool.success", "session.tool.failed", "session.retry.scheduled", "session.compaction.started", "session.compaction.ended", "session.compaction.failed", "session.revert.staged", "session.revert.cleared", "session.revert.committed", "session.usage.recorded", "session.message.content.updated" };
+const char *const oc_Session_Event_Durable_tags[49] = { "session.created", "session.agent.selected", "session.model.selected", "session.moved", "session.renamed", "session.metadata.updated", "session.permissions", "session.viewed", "session.archived", "session.unarchived", "session.deleted", "session.forked", "session.inbox.delivered", "session.inbox.enqueued", "session.inbox.cancelled", "session.inbox.delivery.changed", "session.execution.started", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.instructions.updated", "session.synthetic", "session.skill.activated", "session.shell.started", "session.shell.ended", "session.step.started", "session.step.first-token", "session.step.streamed", "session.step.ended", "session.step.failed", "session.text.started", "session.text.ended", "session.reasoning.started", "session.reasoning.ended", "session.tool.input.started", "session.tool.input.ended", "session.tool.called", "session.tool.durable", "session.tool.success", "session.tool.failed", "session.retry.scheduled", "session.compaction.started", "session.compaction.ended", "session.compaction.failed", "session.revert.staged", "session.revert.cleared", "session.revert.committed", "session.usage.recorded", "session.message.content.updated" };
 int oc_Session_Event_Durable_decode(oc_arena *a, json_t *j, oc_Session_Event_Durable *out)
 {
     int rc = OC_OK;
@@ -23864,6 +24094,7 @@ int oc_Session_Event_Durable_decode(oc_arena *a, json_t *j, oc_Session_Event_Dur
     if (strcmp(out->tag_raw, "session.tool.input.started") == 0) { out->tag = OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_INPUT_STARTED; rc = oc_session_tool_input_started_decode(a, j, &out->u.session_tool_input_started); return rc; }
     if (strcmp(out->tag_raw, "session.tool.input.ended") == 0) { out->tag = OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_INPUT_ENDED; rc = oc_session_tool_input_ended_decode(a, j, &out->u.session_tool_input_ended); return rc; }
     if (strcmp(out->tag_raw, "session.tool.called") == 0) { out->tag = OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_CALLED; rc = oc_session_tool_called_decode(a, j, &out->u.session_tool_called); return rc; }
+    if (strcmp(out->tag_raw, "session.tool.durable") == 0) { out->tag = OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_DURABLE; rc = oc_session_tool_durable_decode(a, j, &out->u.session_tool_durable); return rc; }
     if (strcmp(out->tag_raw, "session.tool.success") == 0) { out->tag = OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_SUCCESS; rc = oc_session_tool_success_decode(a, j, &out->u.session_tool_success); return rc; }
     if (strcmp(out->tag_raw, "session.tool.failed") == 0) { out->tag = OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_FAILED; rc = oc_session_tool_failed_decode(a, j, &out->u.session_tool_failed); return rc; }
     if (strcmp(out->tag_raw, "session.retry.scheduled") == 0) { out->tag = OC_SESSION_EVENT_DURABLE_TAG_SESSION_RETRY_SCHEDULED; rc = oc_session_retry_scheduled_decode(a, j, &out->u.session_retry_scheduled); return rc; }
@@ -23919,6 +24150,7 @@ json_t *oc_Session_Event_Durable_encode(const oc_Session_Event_Durable *v)
     case OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_INPUT_STARTED: o = oc_session_tool_input_started_encode(&(v->u.session_tool_input_started)); break;
     case OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_INPUT_ENDED: o = oc_session_tool_input_ended_encode(&(v->u.session_tool_input_ended)); break;
     case OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_CALLED: o = oc_session_tool_called_encode(&(v->u.session_tool_called)); break;
+    case OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_DURABLE: o = oc_session_tool_durable_encode(&(v->u.session_tool_durable)); break;
     case OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_SUCCESS: o = oc_session_tool_success_encode(&(v->u.session_tool_success)); break;
     case OC_SESSION_EVENT_DURABLE_TAG_SESSION_TOOL_FAILED: o = oc_session_tool_failed_encode(&(v->u.session_tool_failed)); break;
     case OC_SESSION_EVENT_DURABLE_TAG_SESSION_RETRY_SCHEDULED: o = oc_session_retry_scheduled_encode(&(v->u.session_retry_scheduled)); break;
@@ -32702,7 +32934,7 @@ json_t *oc_V2Event_server_connected_encode(const oc_V2Event_server_connected *v)
     return o;
 }
 
-const char *const oc_V2Event_tags[105] = { "location.shutdown", "models-dev.refreshed", "credential.updated", "credential.switched", "integration.updated", "provider.updated", "model.updated", "agent.updated", "session.created", "session.agent.selected", "session.model.selected", "session.moved", "session.renamed", "session.metadata.updated", "session.permissions", "session.viewed", "session.archived", "session.unarchived", "session.usage.updated", "session.deleted", "session.forked", "session.inbox.delivered", "session.inbox.enqueued", "session.inbox.cancelled", "session.inbox.delivery.changed", "session.execution.started", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.instructions.updated", "session.synthetic", "session.skill.activated", "session.shell.started", "session.shell.ended", "session.step.started", "session.step.first-token", "session.step.streamed", "session.step.ended", "session.step.failed", "session.text.started", "session.text.delta", "session.text.ended", "session.reasoning.started", "session.reasoning.delta", "session.reasoning.ended", "session.tool.input.started", "session.tool.input.delta", "session.tool.input.ended", "session.tool.called", "session.tool.progress", "session.tool.success", "session.tool.failed", "session.retry.scheduled", "session.compaction.started", "session.compaction.delta", "session.compaction.ended", "session.compaction.failed", "session.revert.staged", "session.revert.cleared", "session.revert.committed", "filesystem.changed", "reference.updated", "permission.asked", "permission.replied", "plugin.updated", "project.updated", "worktree.updated", "worktree.resolved", "command.updated", "config.updated", "skill.updated", "pty.created", "pty.updated", "pty.exited", "pty.deleted", "persistent-pty.added", "persistent-pty.removed", "persistent-pty.updated", "shell.created", "shell.exited", "shell.deleted", "experimental.job.updated", "form.created", "form.replied", "form.cancelled", "websearch.updated", "experimental.push.updated", "artifact.updated", "session.status", "session.idle", "tui.prompt.append", "tui.command.execute", "tui.toast.show", "tui.session.select", "installation.updated", "installation.update-available", "vcs.branch.updated", "mcp.status.changed", "mcp.resources.changed", "experimental.mcp.event", "experimental.space.resync", "experimental.space.updated", "experimental.space.deleted", "rpc.*", "server.connected" };
+const char *const oc_V2Event_tags[106] = { "location.shutdown", "models-dev.refreshed", "credential.updated", "credential.switched", "integration.updated", "provider.updated", "model.updated", "agent.updated", "session.created", "session.agent.selected", "session.model.selected", "session.moved", "session.renamed", "session.metadata.updated", "session.permissions", "session.viewed", "session.archived", "session.unarchived", "session.usage.updated", "session.deleted", "session.forked", "session.inbox.delivered", "session.inbox.enqueued", "session.inbox.cancelled", "session.inbox.delivery.changed", "session.execution.started", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.instructions.updated", "session.synthetic", "session.skill.activated", "session.shell.started", "session.shell.ended", "session.step.started", "session.step.first-token", "session.step.streamed", "session.step.ended", "session.step.failed", "session.text.started", "session.text.delta", "session.text.ended", "session.reasoning.started", "session.reasoning.delta", "session.reasoning.ended", "session.tool.input.started", "session.tool.input.delta", "session.tool.input.ended", "session.tool.called", "session.tool.durable", "session.tool.progress", "session.tool.success", "session.tool.failed", "session.retry.scheduled", "session.compaction.started", "session.compaction.delta", "session.compaction.ended", "session.compaction.failed", "session.revert.staged", "session.revert.cleared", "session.revert.committed", "filesystem.changed", "reference.updated", "permission.asked", "permission.replied", "plugin.updated", "project.updated", "worktree.updated", "worktree.resolved", "command.updated", "config.updated", "skill.updated", "pty.created", "pty.updated", "pty.exited", "pty.deleted", "persistent-pty.added", "persistent-pty.removed", "persistent-pty.updated", "shell.created", "shell.exited", "shell.deleted", "experimental.job.updated", "form.created", "form.replied", "form.cancelled", "websearch.updated", "experimental.push.updated", "artifact.updated", "session.status", "session.idle", "tui.prompt.append", "tui.command.execute", "tui.toast.show", "tui.session.select", "installation.updated", "installation.update-available", "vcs.branch.updated", "mcp.status.changed", "mcp.resources.changed", "experimental.mcp.event", "experimental.space.resync", "experimental.space.updated", "experimental.space.deleted", "rpc.*", "server.connected" };
 int oc_V2Event_decode(oc_arena *a, json_t *j, oc_V2Event *out)
 {
     int rc = OC_OK;
@@ -32763,6 +32995,7 @@ int oc_V2Event_decode(oc_arena *a, json_t *j, oc_V2Event *out)
     if (strcmp(out->tag_raw, "session.tool.input.delta") == 0) { out->tag = OC_V2EVENT_TAG_SESSION_TOOL_INPUT_DELTA; rc = oc_session_tool_input_delta_decode(a, j, &out->u.session_tool_input_delta); return rc; }
     if (strcmp(out->tag_raw, "session.tool.input.ended") == 0) { out->tag = OC_V2EVENT_TAG_SESSION_TOOL_INPUT_ENDED; rc = oc_session_tool_input_ended_decode(a, j, &out->u.session_tool_input_ended); return rc; }
     if (strcmp(out->tag_raw, "session.tool.called") == 0) { out->tag = OC_V2EVENT_TAG_SESSION_TOOL_CALLED; rc = oc_session_tool_called_decode(a, j, &out->u.session_tool_called); return rc; }
+    if (strcmp(out->tag_raw, "session.tool.durable") == 0) { out->tag = OC_V2EVENT_TAG_SESSION_TOOL_DURABLE; rc = oc_session_tool_durable_decode(a, j, &out->u.session_tool_durable); return rc; }
     if (strcmp(out->tag_raw, "session.tool.progress") == 0) { out->tag = OC_V2EVENT_TAG_SESSION_TOOL_PROGRESS; rc = oc_session_tool_progress_decode(a, j, &out->u.session_tool_progress); return rc; }
     if (strcmp(out->tag_raw, "session.tool.success") == 0) { out->tag = OC_V2EVENT_TAG_SESSION_TOOL_SUCCESS; rc = oc_session_tool_success_decode(a, j, &out->u.session_tool_success); return rc; }
     if (strcmp(out->tag_raw, "session.tool.failed") == 0) { out->tag = OC_V2EVENT_TAG_SESSION_TOOL_FAILED; rc = oc_session_tool_failed_decode(a, j, &out->u.session_tool_failed); return rc; }
@@ -32875,6 +33108,7 @@ json_t *oc_V2Event_encode(const oc_V2Event *v)
     case OC_V2EVENT_TAG_SESSION_TOOL_INPUT_DELTA: o = oc_session_tool_input_delta_encode(&(v->u.session_tool_input_delta)); break;
     case OC_V2EVENT_TAG_SESSION_TOOL_INPUT_ENDED: o = oc_session_tool_input_ended_encode(&(v->u.session_tool_input_ended)); break;
     case OC_V2EVENT_TAG_SESSION_TOOL_CALLED: o = oc_session_tool_called_encode(&(v->u.session_tool_called)); break;
+    case OC_V2EVENT_TAG_SESSION_TOOL_DURABLE: o = oc_session_tool_durable_encode(&(v->u.session_tool_durable)); break;
     case OC_V2EVENT_TAG_SESSION_TOOL_PROGRESS: o = oc_session_tool_progress_encode(&(v->u.session_tool_progress)); break;
     case OC_V2EVENT_TAG_SESSION_TOOL_SUCCESS: o = oc_session_tool_success_encode(&(v->u.session_tool_success)); break;
     case OC_V2EVENT_TAG_SESSION_TOOL_FAILED: o = oc_session_tool_failed_encode(&(v->u.session_tool_failed)); break;
@@ -37349,6 +37583,30 @@ json_t *oc_experimental_automation_resume_out_encode(const oc_experimental_autom
     return o;
 }
 
+int oc_experimental_automation_run_out_decode(oc_arena *a, json_t *j, oc_experimental_automation_run_out *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "data");
+    if (!v) return OC_EDECODE;
+    rc = oc_Automation_Info_decode(a, v, &out->data);
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_experimental_automation_run_out_encode(const oc_experimental_automation_run_out *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_Automation_Info_encode(&(v->data));
+    if (e) json_object_set_new(o, "data", e);
+    return o;
+}
+
 int oc_experimental_artifacts_providers_out_decode(oc_arena *a, json_t *j, oc_experimental_artifacts_providers_out *out)
 {
     int rc = OC_OK;
@@ -37591,6 +37849,54 @@ json_t *oc_experimental_machine_update_out_encode(const oc_experimental_machine_
     json_t *e;
     if (!o) return NULL;
     e = oc_Machine_UpdateResult_encode(&(v->data));
+    if (e) json_object_set_new(o, "data", e);
+    return o;
+}
+
+int oc_experimental_machine_file_ticket_out_decode(oc_arena *a, json_t *j, oc_experimental_machine_file_ticket_out *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "data");
+    if (!v) return OC_EDECODE;
+    rc = oc_Machine_FileTicket_decode(a, v, &out->data);
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_experimental_machine_file_ticket_out_encode(const oc_experimental_machine_file_ticket_out *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    e = oc_Machine_FileTicket_encode(&(v->data));
+    if (e) json_object_set_new(o, "data", e);
+    return o;
+}
+
+int oc_experimental_machine_file_list_out_decode(oc_arena *a, json_t *j, oc_experimental_machine_file_list_out *out)
+{
+    int rc = OC_OK;
+    json_t *v;
+    (void)a;
+    if (!json_is_object(j)) return OC_EDECODE;
+    out->raw = j;
+    v = json_object_get(j, "data");
+    if (!v) return OC_EDECODE;
+    { if (!json_is_array(v)) rc = OC_EDECODE; else { size_t n0_ = json_array_size(v), i0_; oc_Machine_FileEntry *v0_ = n0_ ? oc_arena_alloc(a, n0_ * sizeof *v0_) : NULL; rc = (n0_ && !v0_) ? OC_ENOMEM : OC_OK; for (i0_ = 0; i0_ < n0_ && rc == OC_OK; i0_++) { json_t *e0_ = json_array_get(v, i0_); rc = oc_Machine_FileEntry_decode(a, e0_, &v0_[i0_]); } out->data.n = n0_; out->data.items = v0_; } }
+    if (rc) return rc;
+    return OC_OK;
+}
+
+json_t *oc_experimental_machine_file_list_out_encode(const oc_experimental_machine_file_list_out *v)
+{
+    json_t *o = v->raw && json_is_object(v->raw) ? json_deep_copy(v->raw) : json_object();
+    json_t *e;
+    if (!o) return NULL;
+    { json_t *arr0_ = json_array(); oc_Machine_FileEntry const *v0_ = (oc_Machine_FileEntry const *)(v->data).items; size_t i0_; for (i0_ = 0; arr0_ && i0_ < (v->data).n; i0_++) { json_t *e0_; e0_ = oc_Machine_FileEntry_encode(&(v0_[i0_])); json_array_append_new(arr0_, e0_ ? e0_ : json_null()); } e = arr0_; }
     if (e) json_object_set_new(o, "data", e);
     return o;
 }

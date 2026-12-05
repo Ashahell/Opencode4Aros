@@ -207,7 +207,7 @@ int main(int argc, char **argv)
     }
     printf("  store oracle: %d cases, %d fields, %d differ (%d cases), %d allowed by upstream deviations\n",
            cases, fields, bad, bad_cases, allowed);
-    CHECK(cases == 224, "case count %d", cases);
+    CHECK(cases == 226, "case count %d", cases);
     CHECK(bad == 0, "%d fold differences", bad);
     json_decref(fx);
     return t_done("store");

@@ -1,17 +1,17 @@
 {
   "spec_title": "opencode HttpApi",
-  "upstream_tag": "v2.4.4",
-  "spec_sha256": "fd2b5f4f4897622bacb2cba0e223ba5bca71f93c4aed0c272afacd3b7b399797",
-  "schemas": 576,
-  "operations": 201,
+  "upstream_tag": "v2.4.5",
+  "spec_sha256": "085c4941a49528de14951e1bf0592a5facb4c731823217a28262f87fe0ae591d",
+  "schemas": 579,
+  "operations": 205,
   "streaming_operations": [
     "experimental.session.log",
     "event.subscribe"
   ],
-  "c_types": 1068,
+  "c_types": 1077,
   "kinds": {
-    "struct": 869,
-    "enum": 68,
+    "struct": 877,
+    "enum": 69,
     "union": 45,
     "alias": 59,
     "opaque": 21,

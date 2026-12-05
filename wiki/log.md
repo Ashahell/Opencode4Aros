@@ -266,3 +266,13 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-05-contrib-recipe-aros-build.md
 - Updated: Phase 6 Updater and Release Pipeline
+
+## [2026-12-05] ingest | Packaging a Program for AROS Contrib (run on AROS)
+- Disposition: Update
+- Raw: raw/port/2026-12-05-contrib-recipe-aros-build.md
+- Updated: Phase 6 Updater and Release Pipeline
+
+## [2026-12-05] ingest | Upstream Tracking (moved to v2.4.5)
+- Disposition: Update
+- Raw: raw/port/2026-12-05-upstream-v2.4.5.md
+- Updated: Phase 2 Core

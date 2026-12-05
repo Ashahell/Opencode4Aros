@@ -4092,6 +4092,7 @@ int ocapi_experimental_blob_list(oc_client *cl, const ocapi_experimental_blob_li
     memset(&rq, 0, sizeof rq);
     oc_buf_put(&p, "/api/experimental/blob");
     oc_buf_query(&p, &first, "sessionID", in->sessionID);
+    oc_buf_query(&p, &first, "mime", in->mime);
     oc_buf_query(&p, &first, "limit", in->limit);
     oc_buf_query(&p, &first, "cursor", in->cursor);
     rq.method = "GET";
@@ -4499,6 +4500,43 @@ static json_t *openc_experimental_automation_resume(const void *v)
     json_t *e;
     const oc_experimental_automation_resume_out *o_ = v;
     e = oc_experimental_automation_resume_out_encode(&((*o_)));
+    return e;
+}
+
+int ocapi_experimental_automation_run(oc_client *cl, const ocapi_experimental_automation_run_in *in, oc_arena *a, json_t **doc, oc_experimental_automation_run_out *out, oc_err *err)
+{
+    oc_buf p = {0};
+    oc_req rq;
+    int first = 1, rc;
+    (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
+    oc_buf_put(&p, "/api/experimental/automation/");
+    oc_buf_put_escaped(&p, in->automationID ? in->automationID : "");
+    oc_buf_put(&p, "/run");
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
+    oc_buf_free(&p);
+    if (rc == 0 && *doc) {
+        rc = oc_experimental_automation_run_out_decode(a, *doc, &(*out));
+        if (rc) { err->kind = OC_ERR_DECODE; return -1; }
+    }
+    return rc;
+}
+
+static int opdec_experimental_automation_run(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_automation_run_out *o_ = out;
+    rc = oc_experimental_automation_run_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_automation_run(const void *v)
+{
+    json_t *e;
+    const oc_experimental_automation_run_out *o_ = v;
+    e = oc_experimental_automation_run_out_encode(&((*o_)));
     return e;
 }
 
@@ -4940,6 +4978,96 @@ static json_t *openc_experimental_machine_update(const void *v)
     json_t *e;
     const oc_experimental_machine_update_out *o_ = v;
     e = oc_experimental_machine_update_out_encode(&((*o_)));
+    return e;
+}
+
+int ocapi_experimental_machine_file_ticket(oc_client *cl, const ocapi_experimental_machine_file_ticket_in *in, oc_arena *a, json_t **doc, oc_experimental_machine_file_ticket_out *out, oc_err *err)
+{
+    oc_buf p = {0};
+    oc_req rq;
+    int first = 1, rc;
+    (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
+    oc_buf_put(&p, "/api/experimental/machine/file/ticket");
+    oc_buf_query(&p, &first, "path", in->path);
+    rq.method = "POST";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
+    oc_buf_free(&p);
+    if (rc == 0 && *doc) {
+        rc = oc_experimental_machine_file_ticket_out_decode(a, *doc, &(*out));
+        if (rc) { err->kind = OC_ERR_DECODE; return -1; }
+    }
+    return rc;
+}
+
+static int opdec_experimental_machine_file_ticket(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_machine_file_ticket_out *o_ = out;
+    rc = oc_experimental_machine_file_ticket_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_machine_file_ticket(const void *v)
+{
+    json_t *e;
+    const oc_experimental_machine_file_ticket_out *o_ = v;
+    e = oc_experimental_machine_file_ticket_out_encode(&((*o_)));
+    return e;
+}
+
+int ocapi_experimental_machine_file_read(oc_client *cl, const ocapi_experimental_machine_file_read_in *in, oc_arena *a, json_t **doc, oc_bytes *bytes, oc_err *err)
+{
+    oc_buf p = {0};
+    oc_req rq;
+    int first = 1, rc;
+    (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
+    oc_buf_put(&p, "/api/experimental/machine/file/read");
+    oc_buf_query(&p, &first, "path", in->path);
+    oc_buf_query(&p, &first, "ticket", in->ticket);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, bytes, err);
+    json_decref(rq.json);
+    oc_buf_free(&p);
+    return rc;
+}
+
+int ocapi_experimental_machine_file_list(oc_client *cl, const ocapi_experimental_machine_file_list_in *in, oc_arena *a, json_t **doc, oc_experimental_machine_file_list_out *out, oc_err *err)
+{
+    oc_buf p = {0};
+    oc_req rq;
+    int first = 1, rc;
+    (void)first; (void)a;
+    memset(&rq, 0, sizeof rq);
+    oc_buf_put(&p, "/api/experimental/machine/file/list");
+    oc_buf_query(&p, &first, "path", in->path);
+    rq.method = "GET";
+    rq.path = p.p ? p.p : "";
+    rc = oc_call(cl, &rq, doc, NULL, err);
+    json_decref(rq.json);
+    oc_buf_free(&p);
+    if (rc == 0 && *doc) {
+        rc = oc_experimental_machine_file_list_out_decode(a, *doc, &(*out));
+        if (rc) { err->kind = OC_ERR_DECODE; return -1; }
+    }
+    return rc;
+}
+
+static int opdec_experimental_machine_file_list(oc_arena *a, json_t *j, void *out)
+{
+    int rc;
+    oc_experimental_machine_file_list_out *o_ = out;
+    rc = oc_experimental_machine_file_list_out_decode(a, j, &(*o_));
+    return rc;
+}
+static json_t *openc_experimental_machine_file_list(const void *v)
+{
+    json_t *e;
+    const oc_experimental_machine_file_list_out *o_ = v;
+    e = oc_experimental_machine_file_list_out_encode(&((*o_)));
     return e;
 }
 
@@ -6190,7 +6318,7 @@ int ocapi_experimental_config_update(oc_client *cl, const ocapi_experimental_con
     return rc;
 }
 
-const oc_op_info oc_ops[201] = {
+const oc_op_info oc_ops[205] = {
     { "GET", "/api/info", "server.info", OC_OP_JSON, sizeof(oc_ServerInfo), opdec_server_info, openc_server_info },
     { "POST", "/api/pair", "server.pair", OC_OP_JSON, sizeof(oc_PairingCode), opdec_server_pair, openc_server_pair },
     { "GET", "/auth/connect/{code}", "server.connect", OC_OP_JSON, sizeof(oc_PairingSession), opdec_server_connect, openc_server_connect },
@@ -6337,6 +6465,7 @@ const oc_op_info oc_ops[201] = {
     { "DELETE", "/api/experimental/automation/{automationID}", "experimental.automation.delete", OC_OP_JSON, 0, NULL, NULL },
     { "POST", "/api/experimental/automation/{automationID}/pause", "experimental.automation.pause", OC_OP_JSON, sizeof(oc_experimental_automation_pause_out), opdec_experimental_automation_pause, openc_experimental_automation_pause },
     { "POST", "/api/experimental/automation/{automationID}/resume", "experimental.automation.resume", OC_OP_JSON, sizeof(oc_experimental_automation_resume_out), opdec_experimental_automation_resume, openc_experimental_automation_resume },
+    { "POST", "/api/experimental/automation/{automationID}/run", "experimental.automation.run", OC_OP_JSON, sizeof(oc_experimental_automation_run_out), opdec_experimental_automation_run, openc_experimental_automation_run },
     { "GET", "/api/experimental/artifacts/providers", "experimental.artifacts.providers", OC_OP_JSON, sizeof(oc_experimental_artifacts_providers_out), opdec_experimental_artifacts_providers, openc_experimental_artifacts_providers },
     { "GET", "/api/experimental/artifacts", "experimental.artifacts.list", OC_OP_JSON, sizeof(oc_experimental_artifacts_list_out), opdec_experimental_artifacts_list, openc_experimental_artifacts_list },
     { "POST", "/api/experimental/artifacts", "experimental.artifacts.create", OC_OP_JSON, sizeof(oc_experimental_artifacts_create_out), opdec_experimental_artifacts_create, openc_experimental_artifacts_create },
@@ -6351,6 +6480,9 @@ const oc_op_info oc_ops[201] = {
     { "POST", "/api/experimental/machine", "experimental.machine.add", OC_OP_JSON, sizeof(oc_experimental_machine_add_out), opdec_experimental_machine_add, openc_experimental_machine_add },
     { "DELETE", "/api/experimental/machine/{name}", "experimental.machine.remove", OC_OP_JSON, 0, NULL, NULL },
     { "POST", "/api/experimental/machine/{name}/update", "experimental.machine.update", OC_OP_JSON, sizeof(oc_experimental_machine_update_out), opdec_experimental_machine_update, openc_experimental_machine_update },
+    { "POST", "/api/experimental/machine/file/ticket", "experimental.machine.file.ticket", OC_OP_JSON, sizeof(oc_experimental_machine_file_ticket_out), opdec_experimental_machine_file_ticket, openc_experimental_machine_file_ticket },
+    { "GET", "/api/experimental/machine/file/read", "experimental.machine.file.read", OC_OP_BYTES, 0, NULL, NULL },
+    { "GET", "/api/experimental/machine/file/list", "experimental.machine.file.list", OC_OP_JSON, sizeof(oc_experimental_machine_file_list_out), opdec_experimental_machine_file_list, openc_experimental_machine_file_list },
     { "GET", "/api/experimental/push", "experimental.push.get", OC_OP_JSON, sizeof(oc_experimental_push_get_out), opdec_experimental_push_get, openc_experimental_push_get },
     { "PUT", "/api/experimental/push/device/{deviceID}", "experimental.push.device.register", OC_OP_JSON, sizeof(oc_experimental_push_device_register_out), opdec_experimental_push_device_register, openc_experimental_push_device_register },
     { "DELETE", "/api/experimental/push/device/{deviceID}", "experimental.push.device.remove", OC_OP_JSON, 0, NULL, NULL },

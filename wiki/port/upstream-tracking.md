@@ -1,8 +1,8 @@
 # Upstream Tracking: Keeping the AROS Desktop Current
 
 > Sources: [Update and release channels](../opencode/update-and-release-channels.md); [Native Rust client](../opencode/native-rust-client-cli-rs.md); [HTTP API](../opencode/http-api-and-event-stream.md)
-> Raw: [C client inputs](../../raw/opencode/c-client-inputs.md); [update service README](../../raw/opencode/update-service-readme.md); [cli-rs architecture](../../raw/opencode/cli-rs-native-client-architecture.md); [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2](../../raw/port/2026-12-04-phase6-slice2.md); [Phase 6 first release](../../raw/port/2026-12-04-phase6-first-release.md)
-> Updated: 2026-12-04
+> Raw: [C client inputs](../../raw/opencode/c-client-inputs.md); [update service README](../../raw/opencode/update-service-readme.md); [cli-rs architecture](../../raw/opencode/cli-rs-native-client-architecture.md); [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2](../../raw/port/2026-12-04-phase6-slice2.md); [Phase 6 first release](../../raw/port/2026-12-04-phase6-first-release.md); [Upstream v2.4.5](../../raw/port/2026-12-05-upstream-v2.4.5.md)
+> Updated: 2026-12-05
 
 ## Overview
 
@@ -19,6 +19,8 @@ The project requirement — the desktop stays updatable as mainline changes — 
 7. Package `.lha` + manifest (version, SHA-512, size, date, min host version), sign with Ed25519, publish to the port's channel (`dev`, `beta`, `stable`).
 
 > **Status: Outdated (2026-12-04)** — as built, steps 1 to 5 and 7 are `ci/upstream.sh`. A daily systemd user timer on the build machine runs it (`ci/upstream-cron.sh`), not a hosted bot. It compares the pinned tag with the newest upstream tag, runs apidiff (and stops on a broken bound operation or event), moves the submodule, then runs make gen, gen-check, test, test-live, aros and aros-dell. With `--release` it signs a dev release through `ci/release.sh`. It neither commits nor publishes, and `patches/upstream/` is not used. See [Phase 6 Updater](phase6-updater.md).
+
+- As run (2026-12-05): the daily job found v2.4.5 (15 additive, 0 breaking, 0 bound) and stopped only on the store test's fixed case count (224; the v2.4.5 fixtures have 226, with 0 differences). After the owner's OK, `ci/upstream.sh v2.4.5` passed with the count at 226: tests, test-live (against a 2.4.4 server) and both gates (`r12=0, libpthread absent`). A new upstream tag can change the fixture count, so that check may need the same edit again.
 
 ## Delivery loop (on AROS)
 

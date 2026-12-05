@@ -31,3 +31,17 @@ Only the recipe's metatarget was built, not the whole of AROS, so the libraries 
 - Catalog strings: deutsch 130 and nederlands 127, none different from catcomp's.
 - `ci/aros-gates.sh` on the three programs: `r12=0 pthread=1`. The project's gate forbids libpthread because older guests' stdc.library may lack `__stdc_set_taskexit`; a contrib build ships with the stdc.library of the same AROS build, so that reason does not apply there. curl from contrib pulls libpthread in.
 - Not done: running the programs; that needs a full AROS system built from this tree.
+
+## Run on AROS built from the same tree
+
+- `make -j8 && make -j8 distfiles` in `build/aros-pc` ended with `rc=0`: `distfiles/aros-pc-x86_64.iso` (799236096 bytes) with `Extras/Networking/Apps/OpenCode`.
+- Test edits in the build tree only (removed afterwards, ISO rebuilt without them): `debug=serial` on the first GRUB entry, and an `S:User-Startup` that runs the programs with output to `DEBUG:`. QEMU: `-enable-kvm -cdrom ... -nic user,model=e1000,ipv6=off -serial file:...`, a separate instance (`oc_contrib_test`), not the project's lane.
+- First boot: AROS printed `64-bit build. Compiled Dec  5 2026`; `Version` printed `OpenCode 0.8.2 (12/04/26)`; then nothing. A QEMU screen dump showed an OCUpdate requester: "Unable to open bsdsocket.library version 4 or later", with "Exit OCUpdate". The ISO boots without a TCP/IP stack.
+- The project's own builds behave the same: `llvm-nm` shows `_STI_200_openSockets` and `_STD_200_closeSockets` (AROS net.lib's autoinit, which opens bsdsocket.library at program start when the program references `SocketBase`) in `build/aros/app/OCUpdate` and in the contrib OCUpdate. None of the three programs starts on AROS without a running stack; the project's test machines always run one.
+- Starting AROSTCP for the test: a copy of only the AROSTCP program in RAM: did not start (this AROSTCP loads `inet.prot`, `transport.prot` and other modules from the `Libs` folder beside it); `Run >DEBUG:` gave "Run: filesystem action type unknown". `Copy SYS:System/Network/AROSTCP RAM:net ALL`, `interfaces` with `net0 DEV=DEVS:Networks/e1000.device UNIT=0 IP=10.0.2.15 NETMASK=255.255.255.0 UP`, `static-routes` with `DEFAULT GATEWAY 10.0.2.2`, and `Run >NIL: RAM:net/C/AROSTCP` worked: `[AROSTCP] net0 is now online.`, `OCTEST arostcp rc=0`.
+- A throwaway `opencode serve` on 127.0.0.1:4199 with its own password (stopped afterwards; the password file was deleted).
+- Results on the serial log:
+  - `OCUpdate STATUS HOST=2.4.4`: `installed 0.8.2, target aros-x86_64, channel stable`, `works with OpenCode servers 2.4.0 to before 2.5.0`, `server 2.4.4: in range`; `rc=0`.
+  - `ocworker` without arguments: `rc=2` (its usage exit; the usage goes to stderr, which was not redirected).
+  - `OpenCode http://10.0.2.2:4199 PASSWORD=... SECS=30 LANG=deutsch`: `PASS desktop: connected, 200 sessions, 14 projects, 2 agents, 61 models, 10 commands, ...`, `server 2.4.4 in range, lang deutsch: _Neue Sitzung`; `rc=0`.
+- libpthread, linked through contrib's curl, caused no problem on this system.

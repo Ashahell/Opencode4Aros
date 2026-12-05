@@ -33,7 +33,7 @@ Decisions, process and risks for the AROS port.
 | Article | Summary | Updated |
 |---------|---------|---------|
 | [Phase 1 Foundations](port/phase1-foundations.md) | Upstream pin v2.4.3, ocgen v1, replay/fuzz tests, apidiff, container, G0 conditions incl. Run root cause | 2026-12-02 |
-| [Phase 2 Core](port/phase2-core.md) | ocore-c: store (oracle exact), SSE, network task, ocore.h, oc_local; AROSTCP window bug; store rename race; 1 h soaks clean on rtl8139 and fixed e1000 (R14); Dell crash from struct Task layout (R15); oc_ws WebSocket; G2 passed | 2026-12-03 |
+| [Phase 2 Core](port/phase2-core.md) | ocore-c: store (oracle exact), SSE, network task, ocore.h, oc_local; AROSTCP window bug; store rename race; 1 h soaks clean on rtl8139 and fixed e1000 (R14); Dell crash from struct Task layout (R15); oc_ws WebSocket; G2 passed | 2026-12-05 |
 | [Phase 3 Desktop](port/phase3-desktop.md) | Zune desktop: portable view and controller, transcript class, session list, prompt, abort, permissions, pickers, commands, history, forms, @files, pairing, click-to-toggle tool cards, incremental layout, folders; complete; exit run passed on the Dell and QEMU | 2026-12-03 |
 | [Phase 4 Desktop Parity](port/phase4-parity.md) | Changes viewer (unified/side by side) with revert, file browser, session search, status window (MCP, providers, plugins, usage, git), ARexx port, menus, clipboard, real model shown, framed prompt box, model and agent picks saved per server, maximized window, drop-downs sized and closing on focus loss, keys, plugin updates, worktrees, session tabs, application.library notifications, file drop, Dutch and German catalogs, Zune theming, deviation notes; complete on QEMU and Dell | 2026-12-04 |
 | [Phase 5 Machine Worker](port/phase5-worker.md) | AROS machine worker `ocworker`: Noise link, hello, file calls with POSIX to AROS paths, AmigaShell commands with break kills, keepalive; a model read, wrote and ran commands on QEMU and Dell; exit run passed: a model fixed, built (native gcc) and ran a C project on both; identity in ENVARC:, GNU tools first in the path, boot autostart | 2026-12-04 |
@@ -44,5 +44,5 @@ Decisions, process and risks for the AROS port.
 | [Phase 0 Results](port/phase0-results.md) | Spike outcomes on QEMU and the Dell; pthread, curl and SDK fixes | 2026-12-02 |
 | [Porting Strategy](port/porting-strategy.md) | Host engine + all-C AROS stack: Zune desktop, ocore-c, machine worker | 2026-12-02 |
 | [All-C Client Design](port/c-client-design.md) | ocgen OpenAPI→C generator, ocore-c modules, AROS C constraints | 2026-12-02 |
-| [Upstream Tracking](port/upstream-tracking.md) | CI build loop and on-AROS self-update loop | 2026-12-04 |
+| [Upstream Tracking](port/upstream-tracking.md) | CI build loop and on-AROS self-update loop | 2026-12-05 |
 | [Risks and Open Questions](port/risks-and-open-questions.md) | Ranked risks with Phase 0 probes | 2026-12-02 |

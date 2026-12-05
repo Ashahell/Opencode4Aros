@@ -98,9 +98,10 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
 
 - 0.8.1 is published on the dev, beta and stable channels (`feed-dev`, `feed-beta`, `feed-stable`); `v0.8.1` is a full release, marked Latest. Each publish (`ci/release.sh ... --publish`) needs the owner's OK.
 - The build follows upstream v2.4.4 (moved with `ci/upstream.sh`).
+- Every build opens bsdsocket.library at start (AROS net.lib's autoinit): without a running TCP/IP stack OpenCode, ocworker and OCUpdate show "Unable to open bsdsocket.library version 4 or later" instead of starting.
 - Aminet packages: `ci/aminet.sh 0.8.1` writes `OpenCode.lha` (aros-x86_64) and `OpenCode-smp.lha` (aros-x86_64-dell) with their `.readme`, from the signed release archives; it checks Aminet's rules (names at most 30 characters, Short: at most 40, lines at most 78). Aminet lists no x86-64 AROS architecture value; the readme says `x86_64-aros`.
 - Uploading to Aminet (FTP to ftp://main.aminet.net/new) or AROS Archives is manual and needs the uploader's name and address (`OC_UPLOADER`).
-- Distribution through AROS contrib (the owner's choice): `dist/contrib/Networking/Apps/OpenCode/mmakefile.src` builds OpenCode, ocworker and OCUpdate from the release's `OpenCode-<V>-src.tar.gz` with `-DOC_UPDATE_CHECK=0`. It points at 0.8.2, which is not released yet. Built in an AROS tree (pc-x86_64): all three programs and both catalogs; not yet run on AROS. See [Packaging a Program for AROS Contrib](../aros/contrib-packaging.md).
+- Distribution through AROS contrib (the owner's choice): `dist/contrib/Networking/Apps/OpenCode/mmakefile.src` builds OpenCode, ocworker and OCUpdate from the release's `OpenCode-<V>-src.tar.gz` with `-DOC_UPDATE_CHECK=0`. It points at 0.8.2, which is not released yet. Built in an AROS tree (pc-x86_64): all three programs and both catalogs; on AROS built from that tree, OpenCode connected (`PASS desktop: connected, 200 sessions, ...`) with the German catalog. See [Packaging a Program for AROS Contrib](../aros/contrib-packaging.md).
 
 ## See Also
 
