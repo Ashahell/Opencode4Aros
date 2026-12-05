@@ -280,6 +280,7 @@ aros:
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) tests/aros/mwscan.c $(ALIBS) -o $(A)/tests/mwscan; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -fno-omit-frame-pointer -I$$AROS_DEPS/include tests/aros/tcrash.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/tcrash; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -I$$AROS_DEPS/include tests/aros/tsexit.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/tsexit; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) tests/aros/ocspawn.c -o $(A)/tests/ocspawn; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_tree.c h2/h2_tree.c $(ALIBS) -o $(A)/tests/test_h2_tree; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_oc.c h2/h2_oc.c h2/h2_tree.c $(ALIBS) -o $(A)/tests/test_h2_oc; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -I$$AROS_DEPS/include h2/h2run.c h2/h2_srv.c h2/h2_oc.c h2/h2_tree.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/h2run; \

@@ -5,7 +5,8 @@
 Repeats bursts of session work, then pauses so oclive can check its store against the
 server: create a session, rename it a few times, add a synthetic inbox message (resume
 false, so no model runs), and delete the oldest session once more than KEEP exist. Only
-sessions this driver made are touched. Prints a summary line at the end."""
+sessions this driver made are touched. A request with no answer counts as an error and the
+run goes on. Prints a line every hour and a summary line at the end."""
 import base64, json, os, sys, time, urllib.request, urllib.error
 
 KEEP = 6
@@ -29,9 +30,13 @@ def main():
                 return r.status, json.loads(raw) if raw else None
         except urllib.error.HTTPError as e:
             return e.code, None
+        except (urllib.error.URLError, OSError):
+            return 0, None              # no answer (refused, reset, timeout): counts as an error
 
     mine, n, errors, ops = [], 0, 0, 0
-    end = time.time() + secs
+    t0 = time.time()
+    end = t0 + secs
+    report = t0 + 3600
     while time.time() < end - PAUSE:
         n += 1
         st, b = call("POST", "/api/session", {"title": f"soak {n}"})
@@ -54,6 +59,9 @@ def main():
             ops += 1
             errors += st not in (200, 204)
         time.sleep(PAUSE)
+        if time.time() >= report:       # an hourly line for long soaks
+            report += 3600
+            print(f"drive: t={time.time() - t0:.0f}s {n} bursts, {ops} operations, {errors} errors", flush=True)
     for sid in mine:
         call("DELETE", f"/api/session/{sid}")
     print(f"drive: {n} bursts, {ops} operations, {errors} errors")

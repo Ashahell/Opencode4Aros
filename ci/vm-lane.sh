@@ -39,7 +39,14 @@ echo "lane up: opencode=$! (see $VM/*.log)"
 # Reconnect storm (Phase 7): writing a number of seconds to build/vm/storm.go starts
 # tests/live/storm.sh here, a chaos proxy on :4097 (guest: 10.0.2.2:4097 or 10.0.3.2:4097) in
 # front of the server, and drive.py; its report goes to build/vm/storm.log.
+# Soak (Phase 7): writing a number of seconds to build/vm/soak.go starts tests/live/drive.py on
+# the server for that long, in the background; its summary goes to build/vm/soak-drive.log.
 (while :; do
+  if [ -f "$VM/soak.go" ]; then
+    secs=$(cat "$VM/soak.go"); rm -f "$VM/soak.go"
+    python3 -I "$ROOT/tests/live/drive.py" http://127.0.0.1:4096 "$(cat "$VM/password")" "$secs" \
+      >"$VM/soak-drive.log" 2>&1 &
+  fi
   if [ -f "$VM/storm.go" ]; then
     secs=$(cat "$VM/storm.go"); rm -f "$VM/storm.go"
     LISTEN=0.0.0.0:4097 BASE=http://127.0.0.1:4096 PW=$(cat "$VM/password") \
