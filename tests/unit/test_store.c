@@ -156,9 +156,34 @@ static void rename_race(void)
     oc_store_free(s);
 }
 
+/* a reconnect makes every loaded session stale until its head is read again (Phase 7 storms) */
+static void reconnect_stale(void)
+{
+    oc_store *s = oc_store_new("/w");
+    oc_store_req rq;
+    json_t *ev = json_loads("{\"type\":\"server.connected\",\"data\":{}}", 0, NULL);
+    oc_store_apply(s, ev);
+    while (oc_store_take_request(s, &rq)) oc_store_complete(s, &rq, 503, NULL);
+    json_t *cr = json_loads("{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_s\",\"info\":{\"id\":\"ses_s\",\"title\":\"t\"}}}", 0, NULL);
+    oc_store_apply(s, cr); json_decref(cr);
+    while (oc_store_take_request(s, &rq)) oc_store_complete(s, &rq, 503, NULL);
+    CHECK(!oc_store_stale(s, "ses_s"), "a new session is not stale");
+    oc_store_apply(s, ev);                      /* the second server.connected: a reconnect */
+    json_decref(ev);
+    while (oc_store_take_request(s, &rq)) oc_store_complete(s, &rq, 503, NULL);
+    CHECK(oc_store_stale(s, "ses_s"), "a reconnect makes it stale");
+    oc_store_sync_messages(s, "ses_s");
+    json_t *b = json_loads("{\"data\":[]}", 0, NULL);
+    while (oc_store_take_request(s, &rq)) oc_store_complete(s, &rq, rq.kind == OC_READ_MESSAGES ? 200 : 503, b);
+    json_decref(b);
+    CHECK(!oc_store_stale(s, "ses_s"), "a head read clears it");
+    oc_store_free(s);
+}
+
 int main(int argc, char **argv)
 {
     rename_race();
+    reconnect_stale();
     if (argc < 2) { printf("usage: test_store folds.json\n"); return 2; }
     json_error_t je;
     json_t *fx = json_load_file(argv[1], 0, &je);
@@ -207,7 +232,9 @@ int main(int argc, char **argv)
     }
     printf("  store oracle: %d cases, %d fields, %d differ (%d cases), %d allowed by upstream deviations\n",
            cases, fields, bad, bad_cases, allowed);
-    CHECK(cases == 226, "case count %d", cases);
+    /* upstream adds cases with new tags (v2.4.4: 224, v2.4.5: 226); fewer means cases were
+       dropped or the fixture did not load, which needs a look */
+    CHECK(cases >= 224, "case count %d, fewer than the 224 of v2.4.4", cases);
     CHECK(bad == 0, "%d fold differences", bad);
     json_decref(fx);
     return t_done("store");

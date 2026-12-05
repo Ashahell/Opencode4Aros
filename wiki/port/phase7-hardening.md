@@ -1,0 +1,74 @@
+# Phase 7 Hardening
+
+> Sources: project work log, 2026-12-05
+> Raw: [Phase 7 slice 1: large transcripts](../../raw/port/2026-12-05-phase7-large-transcripts.md); [Phase 7 slice 2: the Zune transcript and turn ends](../../raw/port/2026-12-05-phase7-transcript-and-turns.md); [Phase 7 slice 3: reconnect storms and AROSTCP stress](../../raw/port/2026-12-05-phase7-storms-and-stress.md)
+> Updated: 2026-12-05
+
+## Overview
+
+Phase 7 makes the client hold up under long use before v1.0: soaks, reconnect storms, large transcripts, AROSTCP stress, Mungwall, crash capture, fuzzing in CI, then documentation and an installer.
+
+## Slices
+
+| Slice | Content | State |
+|---|---|---|
+| 1 | Large transcripts: store and view at 10000 messages and parts | done 2026-12-05 |
+| 2 | The Zune transcript class with a large text; turn-end scan | done 2026-12-05 |
+| 3 | Reconnect storms and AROSTCP stress (many connections, server restarts) | done 2026-12-05 |
+| 4 | Mungwall run of the AROS tests; crash capture to serial | next |
+| 5 | Fuzz corpus in CI | planned |
+| 6 | 24 h soak on QEMU and the Dell | planned |
+| 7 | AmigaGuide and HTML docs, Installer script, screenshots; v1.0 | planned |
+
+## Slice 1: large transcripts
+
+- `test_big` builds a session from events: 10000 assistant messages, and one message with 10000 text parts, then renders the transcript. It checks that 10x the work takes under 30x the time. It runs on the host, in `make aros` and in `ci/aros-test.sh` (7 programs).
+- It found two quadratic paths in the store: every event searched the message list from the start (and every new message scanned it for a duplicate), and every new text part counted all parts of its message.
+- Fix: a per-session index from message id to position, kept on appends and rebuilt after other changes; searches from the end; running part counts. The store oracle is unchanged.
+
+| Run | 10000 messages | 10000 parts |
+|---|---|---|
+| Host, before | 4832 ms | 1664 ms |
+| Host, after | 83 ms | 38 ms |
+| Dell, before | 79680 ms | 10900 ms |
+| Dell, after | 1040 ms | 500 ms |
+| QEMU lane, after | 520 ms | 140 ms |
+
+- The view (`oc_view_transcript`) was already linear: 138903 bytes in 20 ms on the Dell.
+- Still open after slice 1: the Zune transcript class with a large text, `has_live_tool()` and `tool_part()` (see slice 2).
+
+## Slice 2: turn ends and the Zune transcript
+
+- A third `test_big` case (turns with a tool call each, ending with `session.execution.succeeded`) took 10482 ms for 10000 turns on the host. The cause was `has_live_tool()`, which looks at every part of every message when a turn ends; upstream cli-rs does the same.
+- The answer is unchanged, but messages already found without a live tool are skipped until one of them is looked up again for a change (or the transcript is replaced). A test checks that a tool still streaming in an old message keeps asking for a head read, and that a new tool in a scanned message is seen; the previous store passes it too.
+
+| Run | 10000 turns |
+|---|---|
+| Host, before | 10482 ms |
+| Host, after | 132 ms |
+| QEMU lane, after | 1080 ms |
+| Dell, after | 1660 ms |
+
+- `trbig` drives the real Zune transcript class: first fill, 50 streamed deltas (view + Set + draw each, as the app does), scrolling. On the Dell at 10000 turns (777985 bytes, 80004 lines): first fill 40 ms, an update 44.0 ms (17.6 ms at 1000 turns), scroll 6.7 ms. QEMU: an update 52.4 ms at 10000 turns. Layout is redone only from the first changed line; the whole text is rendered and converted again on each update.
+- Still open: `tool_part()` scans one message's parts for a new tool id.
+
+## Slice 3: reconnect storms and AROSTCP stress
+
+- `tests/live/chaos.py` sits between oclive and the server and drops, refuses and stalls connections; `tests/live/storm.sh` runs it with drive.py, and `ci/vm-lane.sh` starts it inside the lane on request (`build/vm/storm.go`). oclive's storm mode reopens the WebSocket and counts a store difference only across two checks on one unbroken stream.
+- Found: a session deleted while the stream was down stayed in the store. Upstream invalidates every read on a reconnect and its views read again; ours did not. Now the store marks sessions stale (`oc_store_stale()`, no new requests, oracle unchanged) and the app reads the selected session again on every reconnect and a stale one on select.
+- Found: AROSTCP refuses connects past about 54-60 open sockets in all (54 pass, 60 fail on the Dell; the same on the QEMU lane, so not SLIRP). curl now keeps at most 6 connections per network task.
+- Harness fixes: `json_equal(NULL, NULL)` is 0 (untitled sessions always differed); a stall releases the list and its held events together, so a check waits 1.5 s and is skipped if events came meanwhile.
+
+| Run (300 s storm) | Reconnects | Checks | Failed | WebSocket |
+|---|---|---|---|---|
+| QEMU lane | 38 | 29 | 0 | 62/63, 23 reopens |
+| Dell | 38 | 29 | 0 | 62/63, 23 reopens |
+
+- ocstress, 50 rounds of 8 tasks x 32 requests: `12800 requests, 0 bad` on the QEMU lane and the Dell (Dell round avg 288 ms); without the cap the lane had 9290 bad.
+
+## See Also
+
+- [Phase 2 Core](phase2-core.md)
+- [Gate G2 Report](gate-g2-report.md)
+- [Risks and Open Questions](risks-and-open-questions.md)
+- [Phase 6 Updater and Release Pipeline](phase6-updater.md)

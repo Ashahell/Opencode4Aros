@@ -18,7 +18,7 @@ D=RAM:oct
 out=$(mktemp)
 set -- --exec "MakeDir $D"
 for f in $T/test_rt $T/test_golden $T/test_noise $T/test_replay \
-         $T/test_store $T/test_sse upstream/packages/cli-rs/parity/fixtures/F.7/folds.json \
+         $T/test_store $T/test_sse $T/test_big upstream/packages/cli-rs/parity/fixtures/F.7/folds.json \
          $FX/noise-xx-vectors.json $FX/link-v1-transcript.json tests/fixtures/*.json; do
   set -- "$@" --put "$f:$D/$(basename "$f")"
 done
@@ -31,10 +31,11 @@ set -- "$@" --exec "Stack 1048576" \
   --exec "$D/test_replay$fixtures >$D/replay.out" \
   --exec "$D/test_store $D/folds.json >$D/store.out" \
   --exec "$D/test_sse $D/server-v2.json >$D/sse.out" \
-  --exec "Type $D/rt.out $D/golden.out $D/noise.out $D/replay.out $D/store.out $D/sse.out"
+  --exec "$D/test_big >$D/big.out" \
+  --exec "Type $D/rt.out $D/golden.out $D/noise.out $D/replay.out $D/store.out $D/sse.out $D/big.out"
 $SUBMIT --chunked-put "$@" >"$out" 2>&1 || true
-grep -E "^ +(PASS|FAIL)|replay:|RESULT|TIMEOUT|error" "$out" | sed 's/^ *//'
-n_pass=$(grep -cE "^ +PASS (rt|golden|noise|replay|store|sse)" "$out" || true)
+grep -E "^ +(PASS|FAIL)|replay:|messages:|parts:|turns:|RESULT|TIMEOUT|error" "$out" | sed 's/^ *//'
+n_pass=$(grep -cE "^ +PASS (rt|golden|noise|replay|store|sse|big)" "$out" || true)
 rm -f "$out"
-if [ "$n_pass" = 6 ]; then echo "PASS aros-test (${LANE:-qemu}): 6/6 programs"; exit 0; fi
-echo "FAIL aros-test (${LANE:-qemu}): $n_pass/6 programs passed"; exit 1
+if [ "$n_pass" = 7 ]; then echo "PASS aros-test (${LANE:-qemu}): 7/7 programs"; exit 0; fi
+echo "FAIL aros-test (${LANE:-qemu}): $n_pass/7 programs passed"; exit 1

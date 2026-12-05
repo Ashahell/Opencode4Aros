@@ -91,3 +91,4 @@ oclive crashed the Dell at start. A QEMU copy of the Dell's own stick (`ci/dell-
 - [All-C Client Design](c-client-design.md)
 - [Risks and Open Questions](risks-and-open-questions.md)
 - [Gate G2 Report](gate-g2-report.md)
+- [Phase 7 Hardening](phase7-hardening.md)

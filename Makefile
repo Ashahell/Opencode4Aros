@@ -27,7 +27,7 @@ OCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c
 GEN_SRC  := ocore/gen/oc_types.c ocore/gen/oc_api.c
 GOLDEN   := tests/ocgen/golden
 
-TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_net $(B)/test_ws $(B)/test_view $(B)/test_diff $(B)/test_h2_tree $(B)/test_h2_oc $(B)/test_h2_prompts $(B)/test_h2_core $(B)/test_h2_select $(B)/test_mfs $(B)/test_mproc $(B)/test_update
+TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_net $(B)/test_ws $(B)/test_view $(B)/test_diff $(B)/test_h2_tree $(B)/test_h2_oc $(B)/test_h2_prompts $(B)/test_h2_core $(B)/test_h2_select $(B)/test_mfs $(B)/test_mproc $(B)/test_update $(B)/test_big
 FOLDS    := $(UPSTREAM)/packages/cli-rs/parity/fixtures/F.7/folds.json
 NET_SRC  := ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_sse.c ocore/src/oc_ws.c
 CORE_SRC := ocore/src/ocore.c ocore/src/oc_local.c ocore/src/oc_store.c $(NET_SRC) $(GEN_SRC) ocore/src/oc_rt.c
@@ -98,6 +98,9 @@ APP_SRC  := app/oc_app.c app/oc_view.c app/oc_form.c app/oc_diff.c app/oc_rexx.c
 $(B)/test_app: tests/live/test_app.c $(APP_SRC) $(CORE_SRC) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Iapp -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
 
+$(B)/test_big: tests/unit/test_big.c app/oc_view.c app/oc_form.c ocore/src/oc_store.c ocore/src/oc_rt.c | $(B)
+	$(CC) $(HOSTCFLAGS) -O2 -Iocore/include -Iapp -Itests/unit $^ $(HOSTLIBS) -lm -o $@
+
 $(B)/test_view: tests/unit/test_view.c app/oc_view.c app/oc_form.c ocore/src/oc_store.c ocore/src/oc_rt.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iapp -Itests/unit $^ $(HOSTLIBS) -lm -o $@
 
@@ -159,6 +162,7 @@ test: $(TESTS) $(B)/test_net_tsan $(B)/test_ws_tsan
 	ASAN_OPTIONS=detect_leaks=1 tests/net/run.sh $(B)/test_ws
 	tests/net/run.sh $(B)/test_ws_tsan
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_view
+	$(B)/test_big
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_diff
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_h2_tree
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_h2_oc
@@ -168,6 +172,9 @@ test: $(TESTS) $(B)/test_net_tsan $(B)/test_ws_tsan
 	$(PY) -m unittest discover -s tests/tools -q
 
 $(B)/oclive: tests/live/oclive.c $(CORE_SRC) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
+
+$(B)/ocstress: tests/live/ocstress.c $(CORE_SRC) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
 
 # make test-live: ocore against a throwaway local `opencode serve` (needs opencode on PATH)
@@ -239,7 +246,9 @@ aros:
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Itests/unit -I$$AROS_DEPS/include tests/unit/test_mproc.c -L$(A) -locore $(ALIBS) -o $(A)/tests/test_mproc; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Itests/unit -I$$AROS_DEPS/include tests/unit/test_store.c -L$(A) -locore $(ALIBS) -o $(A)/tests/test_store; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Itests/unit -I$$AROS_DEPS/include tests/unit/test_sse.c -L$(A) -locore $(ALIBS) -o $(A)/tests/test_sse; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Iapp -Itests/unit -I$$AROS_DEPS/include tests/unit/test_big.c app/oc_view.c app/oc_form.c -L$(A) -locore $(ALIBS) -lm -o $(A)/tests/test_big; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -I$$AROS_DEPS/include tests/live/oclive.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/oclive; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -I$$AROS_DEPS/include tests/live/ocstress.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/ocstress; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_tree.c h2/h2_tree.c $(ALIBS) -o $(A)/tests/test_h2_tree; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_oc.c h2/h2_oc.c h2/h2_tree.c $(ALIBS) -o $(A)/tests/test_h2_oc; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -I$$AROS_DEPS/include h2/h2run.c h2/h2_srv.c h2/h2_oc.c h2/h2_tree.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/h2run; \
@@ -250,6 +259,8 @@ aros:
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_select.c $(H2LIB) -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/test_h2_select; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -I$$AROS_DEPS/include worker/ocworker.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/app/ocworker; \
 	$$AROS_CC $$AROS_CFLAGS -Wno-pointer-sign tests/aros/ocrexx.c -lrexxsyslib -o $(A)/tests/ocrexx; \
+	$$AROS_CC $$AROS_CFLAGS -Wno-pointer-sign $(ACFLAGS) -Iapp -Iapp/aros -I$$AROS_DEPS/include tests/aros/trbig.c app/aros/transcript.c app/aros/cs.c \
+	  app/oc_view.c app/oc_form.c -L$(A) -locore $(ALIBS) -lm -o $(A)/tests/trbig; \
 	mkdir -p $(A)/app; \
 	$(PY) tools/catcomp.py header app/aros/catalogs/OpenCode.cd app/aros/strings.h; \
 	for ct in app/aros/catalogs/*.ct; do l=$$(basename $$ct .ct); mkdir -p $(A)/app/Catalogs/$$l; \

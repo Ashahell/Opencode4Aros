@@ -160,6 +160,8 @@ Build rules for every C object (revised after Phase 0): clang 20 via `ci/x86_64-
 - 24 h soak, reconnect storms, 10k-part transcripts, AROSTCP stress, Mungwall build in CI.
 - Crash capture via `bug()`/`RawPutChar` → serial; fuzz corpus in CI.
 - AmigaGuide + HTML docs, Installer script, screenshots; v1.0.
+- Slices: 1 large transcripts; 2 Zune transcript class and turn-end scans; 3 reconnect storms and AROSTCP stress; 4 Mungwall and crash capture; 5 fuzz corpus in CI; 6 24 h soak; 7 docs, installer, v1.0.
+- Progress (2026-12-05): slice 1 done. `test_big` (10000 messages / parts) found two quadratic paths in the store; a message-id index and running part counts fixed them (Dell: 79680 ms to 1040 ms for 10000 messages). Slice 2 done: a turn end no longer scans the whole transcript (10000 turns: 10482 ms to 132 ms on the host); the Zune transcript at 10000 turns updates in 44.0 ms on the Dell (`trbig`). Slice 3 done: reconnect storms (chaos proxy, 300 s, 38 reconnects, 0 failed checks on QEMU and the Dell) found that a reconnect did not make the app read the shown session again (fixed: `oc_store_stale()`); AROSTCP refuses connects past about 54-60 sockets, so curl keeps at most 6 per task (`ocstress` 12800 requests, 0 bad). See `wiki/port/phase7-hardening.md`.
 
 ## 5. Upstream-tracking procedure (steady state)
 

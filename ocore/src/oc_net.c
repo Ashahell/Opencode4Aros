@@ -447,6 +447,8 @@ static void stream_tick(oc_net *n, int64_t now)
     }
 }
 
+#define OC_NET_MAX_CONNS 6
+
 static void net_main(oc_task *self, void *arg)
 {
     oc_net *n = arg;
@@ -454,6 +456,10 @@ static void net_main(oc_task *self, void *arg)
     oc_trace("net: task up");
     oc_task_ready(self);
     n->multi = curl_multi_init();
+    /* at most OC_NET_MAX_CONNS sockets per task, the event stream included; more requests wait
+       in curl's queue. AROSTCP refuses connects past about 50 open sockets in all (Phase 7,
+       ocstress), and the app, the worker and OCUpdate may run side by side. */
+    if (n->multi) curl_multi_setopt(n->multi, CURLMOPT_MAX_TOTAL_CONNECTIONS, (long)OC_NET_MAX_CONNS);
     oc_trace("net: multi %p", (void *)n->multi);
     oc_sse_init(&n->sse, on_sse_event, on_sse_comment, n);
     oc_conn_init(&n->conn, n->cfg.stream, oc_now_ms());

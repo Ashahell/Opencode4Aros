@@ -29,9 +29,13 @@ typedef struct sess {
     json_t *forms;        /* array of FormInfo, NULL until read or written */
     json_t *replay;       /* events that overtook the head read in flight */
     int more, running, missing;
+    int stale;            /* a reconnect came since the last head read: events may be missing */
     int info_reads, head_reads;  /* reads in flight */
     uint64_t head_token;
     char *rename;         /* a title that overtook an info read */
+    json_t *ix;           /* transcript index: message id -> position, for ix_of at size ix_n */
+    json_t *ix_of; size_t ix_n;
+    size_t lw;            /* the first lw messages of ix_of have no live tool (has_live_tool) */
 } sess;
 
 struct oc_store {
@@ -50,6 +54,9 @@ struct oc_store {
     int log_n, log_head;
     /* a run of deltas appends to one string; it is kept here and written back once */
     struct { json_t *obj; char *key; char *buf; size_t len, cap; } hot;
+    /* text and reasoning parts counted in one content array (held), up to its first n parts:
+       parts are only ever appended, so the count grows with the array */
+    struct { json_t *arr; size_t n, text, reasoning; } pc;
 };
 
 /* ------------------------------------------------------------------ helpers */
@@ -139,11 +146,19 @@ static json_t *from_event(json_t *event)
     return json_string(buf);
 }
 
+/* Forgets the transcript index (see tfind). */
+static void ix_drop(sess *r)
+{
+    json_decref(r->ix);
+    r->ix = NULL; r->ix_of = NULL; r->ix_n = 0; r->lw = 0;
+}
+
+/* Ids are unique in each list; search from the end, where events land (the newest message
+ * of a long transcript is found at once). */
 static int find_id(json_t *arr, const char *id)
 {
-    size_t i; json_t *v;
-    json_array_foreach(arr, i, v) {
-        const char *x = jstr(v, "id");
+    for (size_t i = json_array_size(arr); i-- > 0;) {
+        const char *x = jstr(json_array_get(arr, i), "id");
         if (x && !strcmp(x, id)) return (int)i;
     }
     return -1;
@@ -301,6 +316,7 @@ static void mark_deleted(oc_store *s, const char *id)
     sess *r = entry(s, id);
     r->missing = 1;
     set_info(s, r, NULL);
+    ix_drop(r);
     json_decref(r->transcript); r->transcript = NULL;
     json_decref(r->pending); r->pending = NULL;
     json_decref(r->perms); r->perms = NULL;
@@ -310,6 +326,43 @@ static void mark_deleted(oc_store *s, const char *id)
 }
 
 /* ------------------------------------------------------------------ transcripts */
+/* The transcript index keeps lookups and appends O(1) in long sessions. It is valid while
+ * the transcript is the same array with the same length; appends through tappend() keep it,
+ * any other change of length makes the next lookup rebuild it. */
+static int tfind(sess *r, const char *id)
+{
+    json_t *t = r->transcript;
+    if (!t || !id) return -1;
+    size_t n = json_array_size(t);
+    if (r->ix_of != t || r->ix_n != n) {
+        ix_drop(r);
+        r->ix = json_object();
+        for (size_t i = 0; i < n; i++) {
+            const char *x = jstr(json_array_get(t, i), "id");
+            if (x) json_object_set_new(r->ix, x, json_integer((json_int_t)i));
+        }
+        r->ix_of = t; r->ix_n = n;
+    }
+    json_t *v = json_object_get(r->ix, id);
+    if (!v) return -1;
+    int i = (int)json_integer_value(v);
+    const char *x = jstr(json_array_get(t, i), "id");
+    if (x && !strcmp(x, id)) return i;
+    ix_drop(r);                     /* stale: an element changed in place */
+    return find_id(t, id);
+}
+
+static void tappend(sess *r, json_t *row)
+{
+    json_t *t = r->transcript;
+    size_t n = json_array_size(t);
+    int ok = r->ix && r->ix_of == t && r->ix_n == n;
+    json_array_append(t, row);
+    if (!ok) { ix_drop(r); return; }
+    if (jstr(row, "id")) json_object_set_new(r->ix, jstr(row, "id"), json_integer((json_int_t)n));
+    r->ix_n = n + 1;
+}
+
 static json_t *transcript(oc_store *s, const char *id)
 {
     sess *r = entry(s, id);
@@ -321,9 +374,10 @@ static json_t *transcript(oc_store *s, const char *id)
 static void insert_message(oc_store *s, const char *session, json_t *row)
 {
     if (!is_missing(s, session)) {
-        json_t *t = transcript(s, session);
-        if (find_id(t, jstr(row, "id")) < 0) {
-            json_array_append(t, row);
+        sess *r = entry(s, session);
+        transcript(s, session);
+        if (tfind(r, jstr(row, "id")) < 0) {
+            tappend(r, row);
             touch(s, OC_TOUCH_MESSAGES, session);
         }
     }
@@ -334,7 +388,8 @@ static json_t *message(oc_store *s, const char *session, const char *id)
 {
     sess *r = find(s, session);
     if (!r || !r->transcript || !id) return NULL;
-    int i = find_id(r->transcript, id);
+    int i = tfind(r, id);
+    if (i >= 0 && r->lw > (size_t)i) r->lw = (size_t)i;     /* the caller may change it */
     return i < 0 ? NULL : json_array_get(r->transcript, i);
 }
 
@@ -378,11 +433,21 @@ static json_t *tool_part(json_t *m, const char *id)
     return NULL;
 }
 
-static size_t count_parts(json_t *m, const char *type)
+static size_t count_parts(oc_store *s, json_t *m, const char *type)
 {
-    size_t n = 0, i; json_t *p;
-    json_array_foreach(content(m), i, p) if (jstr(p, "type") && !strcmp(jstr(p, "type"), type)) n++;
-    return n;
+    json_t *c = content(m);
+    size_t n = json_array_size(c);
+    if (s->pc.arr != c || s->pc.n > n) {
+        json_decref(s->pc.arr);
+        s->pc.arr = json_incref(c);
+        s->pc.n = s->pc.text = s->pc.reasoning = 0;
+    }
+    for (; s->pc.n < n; s->pc.n++) {
+        const char *t = jstr(json_array_get(c, s->pc.n), "type");
+        if (t && !strcmp(t, "text")) s->pc.text++;
+        else if (t && !strcmp(t, "reasoning")) s->pc.reasoning++;
+    }
+    return !strcmp(type, "text") ? s->pc.text : s->pc.reasoning;
 }
 
 static json_t *time_of(json_t *o)
@@ -403,19 +468,34 @@ static json_t *active_assistant(json_t *t)
     return NULL;
 }
 
+static int live_tool_in(json_t *m)
+{
+    if (!jstr(m, "type") || strcmp(jstr(m, "type"), "assistant")) return 0;
+    size_t j; json_t *p;
+    json_array_foreach(jget(m, "content"), j, p) {
+        const char *st = jstr(jget(p, "state"), "status");
+        if (jstr(p, "type") && !strcmp(jstr(p, "type"), "tool") && st &&
+            (!strcmp(st, "streaming") || !strcmp(st, "running")))
+            return 1;
+    }
+    return 0;
+}
+
+/* Any loaded assistant message with a streaming or running tool. Messages before r->lw were
+ * found without one and have not been looked up for a change since (message() lowers lw), so
+ * each finished turn scans only the newer ones. tfind() keeps the index (and lw) for this
+ * transcript array; a new or replaced array starts over. */
 static int has_live_tool(oc_store *s, const char *session)
 {
     sess *r = find(s, session);
     if (!r || !r->transcript) return 0;
-    size_t i, j; json_t *m, *p;
-    json_array_foreach(r->transcript, i, m) {
-        if (!jstr(m, "type") || strcmp(jstr(m, "type"), "assistant")) continue;
-        json_array_foreach(jget(m, "content"), j, p) {
-            const char *st = jstr(jget(p, "state"), "status");
-            if (jstr(p, "type") && !strcmp(jstr(p, "type"), "tool") && st &&
-                (!strcmp(st, "streaming") || !strcmp(st, "running")))
-                return 1;
-        }
+    json_t *t = r->transcript;
+    size_t n = json_array_size(t);
+    tfind(r, "");                   /* rebuilds the index, and starts lw over, after other changes */
+    if (r->lw > n) r->lw = n;
+    for (size_t i = r->lw; i < n; i++) {
+        if (live_tool_in(json_array_get(t, i))) { r->lw = i; return 1; }
+        r->lw = i + 1;
     }
     return 0;
 }
@@ -448,7 +528,7 @@ static void project_pending(oc_store *s, sess *r)
     json_array_foreach(r->pending, i, item) {
         json_t *ur = inbox_row(item);
         if (!ur) continue;
-        if (find_id(r->transcript, jstr(item, "id")) < 0) json_array_append(r->transcript, ur);
+        if (tfind(r, jstr(item, "id")) < 0) tappend(r, ur);
         json_decref(ur);
     }
 }
@@ -705,6 +785,9 @@ static void apply(oc_store *s, json_t *ev)
             read_catalog(s, OC_CAT_VCS);
         } else {
             read_catalog(s, OC_CAT_INFO);
+            /* what the old stream left is stale (upstream invalidates every read); the views
+               read again what they show (oc_store_stale) */
+            for (int k = 0; k < s->ns; k++) s->ss[k].stale = 1;
             touch(s, OC_TOUCH_ALL, NULL);
         }
         read_plain(s, OC_READ_ACTIVE, NULL, "/api/session/active", NULL);
@@ -897,7 +980,7 @@ static void apply(oc_store *s, json_t *ev)
         int text = type[8] == 't';
         json_t *m = assistant(s, d);
         if (!m) return;
-        if ((json_int_t)count_parts(m, text ? "text" : "reasoning") > json_integer_value(jget(d, "ordinal"))) return;
+        if ((json_int_t)count_parts(s, m, text ? "text" : "reasoning") > json_integer_value(jget(d, "ordinal"))) return;
         json_t *p = json_object();
         json_object_set_new(p, "type", json_string(text ? "text" : "reasoning"));
         json_object_set_new(p, "text", json_string(""));
@@ -1053,8 +1136,10 @@ void oc_store_complete(oc_store *s, const oc_store_req *rq, long status, json_t 
         json_t *t = json_array();
         for (size_t i = json_array_size(page); i-- > 0;)         /* newest first -> oldest first */
             json_array_append_new(t, json_deep_copy(json_array_get(page, i)));
+        ix_drop(r);
         json_decref(r->transcript);
         r->transcript = t;
+        r->stale = 0;
         r->more = jstr(jget(body, "cursor"), "next") != NULL;
         project_pending(s, r);
         touch(s, OC_TOUCH_MESSAGES, rq->session);
@@ -1071,9 +1156,9 @@ void oc_store_complete(oc_store *s, const oc_store_req *rq, long status, json_t 
     case OC_READ_MESSAGE: {
         if (!ok || r->missing || !r->transcript) break;
         json_t *m = data_of(body);
-        int i = find_id(r->transcript, jstr(m, "id"));
-        if (i >= 0) json_array_set_new(r->transcript, i, json_deep_copy(m));
-        else json_array_append_new(r->transcript, json_deep_copy(m));
+        int i = tfind(r, jstr(m, "id"));
+        if (i >= 0) { json_array_set_new(r->transcript, i, json_deep_copy(m)); if (r->lw > (size_t)i) r->lw = (size_t)i; }
+        else { json_t *c = json_deep_copy(m); tappend(r, c); json_decref(c); }
         touch(s, OC_TOUCH_MESSAGES, rq->session);
         break;
     }
@@ -1165,6 +1250,7 @@ int oc_store_missing(oc_store *s, const char *id) { return is_missing(s, id); }
 int oc_store_running(oc_store *s, const char *id) { sess *r = find(s, id); return r && r->running; }
 json_t *oc_store_messages(oc_store *s, const char *id) { flush_hot(s); sess *r = find(s, id); return r && !r->missing ? r->transcript : NULL; }
 int oc_store_more(oc_store *s, const char *id) { sess *r = find(s, id); return r && r->more; }
+int oc_store_stale(oc_store *s, const char *id) { sess *r = find(s, id); return r && r->stale; }
 json_t *oc_store_pending(oc_store *s, const char *id) { sess *r = find(s, id); return r ? r->pending : NULL; }
 json_t *oc_store_permissions(oc_store *s, const char *id) { sess *r = find(s, id); return r ? r->perms : NULL; }
 json_t *oc_store_forms(oc_store *s, const char *owner)
@@ -1227,9 +1313,11 @@ void oc_store_free(oc_store *s)
     if (!s) return;
     flush_hot(s);
     free(s->hot.buf);
+    json_decref(s->pc.arr);
     for (int i = 0; i < s->ns; i++) {
         sess *r = &s->ss[i];
         free(r->id); free(r->rename);
+        ix_drop(r);
         json_decref(r->info); json_decref(r->transcript); json_decref(r->pending);
         json_decref(r->perms); json_decref(r->forms); json_decref(r->replay);
     }

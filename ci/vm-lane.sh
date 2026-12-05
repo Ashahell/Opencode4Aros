@@ -35,4 +35,16 @@ qemu-system-x86_64 -name oc_aros -m 2048 -smp 2 -enable-kvm -cpu host \
   -netdev user,id=net1,net=10.0.3.0/24,ipv6=off -device e1000,netdev=net1 \
   -usb -device usb-tablet >"$VM/qemu.log" 2>&1 &
 echo "lane up: opencode=$! (see $VM/*.log)"
+
+# Reconnect storm (Phase 7): writing a number of seconds to build/vm/storm.go starts
+# tests/live/storm.sh here, a chaos proxy on :4097 (guest: 10.0.2.2:4097 or 10.0.3.2:4097) in
+# front of the server, and drive.py; its report goes to build/vm/storm.log.
+(while :; do
+  if [ -f "$VM/storm.go" ]; then
+    secs=$(cat "$VM/storm.go"); rm -f "$VM/storm.go"
+    LISTEN=0.0.0.0:4097 BASE=http://127.0.0.1:4096 PW=$(cat "$VM/password") \
+      "$ROOT/tests/live/storm.sh" - "$secs" >"$VM/storm.log" 2>&1 || true
+  fi
+  sleep 1
+done) &
 wait

@@ -315,3 +315,21 @@
 ## [2026-12-05] ingest | Packaging a Program for AROS Contrib (pull request opened)
 - Disposition: Update
 - Raw: raw/port/2026-12-05-start-without-tcpip.md
+
+## [2026-12-05] ingest | Upstream Tracking (store case count check)
+- Disposition: Update
+- Raw: raw/port/2026-12-05-upstream-v2.4.5.md
+
+## [2026-12-05] ingest | Phase 7 Hardening
+- Disposition: New
+- Raw: raw/port/2026-12-05-phase7-large-transcripts.md
+- Updated: Phase 2 Core
+
+## [2026-12-05] ingest | Phase 7 Hardening (slice 2)
+- Disposition: Update
+- Raw: raw/port/2026-12-05-phase7-transcript-and-turns.md
+
+## [2026-12-05] ingest | Phase 7 Hardening (slice 3)
+- Disposition: Update
+- Raw: raw/port/2026-12-05-phase7-storms-and-stress.md
+- Updated: bsdsocket.library and the TCP/IP Stack on AROS

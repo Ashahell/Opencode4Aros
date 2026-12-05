@@ -227,6 +227,14 @@ unsigned oc_app_pump(oc_app *a)
             oc_store_sync_catalog(st, OC_CAT_AGENT);
             oc_store_sync_catalog(st, OC_CAT_MODEL);
             oc_store_sync_catalog(st, OC_CAT_COMMAND);
+            /* events of the shown session may have been lost with the old stream */
+            if (*a->selected) {     /* not oc_store_stale: server.connected may not be folded yet */
+                oc_store_sync_session(st, a->selected);
+                oc_store_sync_messages(st, a->selected);
+                oc_store_sync_permissions(st, a->selected);
+                oc_store_sync_forms(st, a->selected);
+                oc_store_sync_pending(st, a->selected);
+            }
         }
         oc_app_relist(a);
         a->def_next = 0;
@@ -316,7 +324,8 @@ void oc_app_select(oc_app *a, const char *session)
     a->extra |= OC_APP_SELECTED | OC_APP_TRANSCRIPT | OC_APP_STATUS | OC_APP_PERMS | OC_APP_FORMS;
     oc_store *st = oc_core_store(a->core);
     if (*id && st) {
-        if (!oc_store_messages(st, id)) oc_store_sync_messages(st, id);
+        if (oc_store_stale(st, id)) oc_store_sync_session(st, id);
+        if (!oc_store_messages(st, id) || oc_store_stale(st, id)) oc_store_sync_messages(st, id);
         oc_store_sync_permissions(st, id);
         oc_store_sync_forms(st, id);
         oc_store_sync_pending(st, id);

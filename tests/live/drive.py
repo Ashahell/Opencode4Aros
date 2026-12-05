@@ -6,10 +6,10 @@ Repeats bursts of session work, then pauses so oclive can check its store agains
 server: create a session, rename it a few times, add a synthetic inbox message (resume
 false, so no model runs), and delete the oldest session once more than KEEP exist. Only
 sessions this driver made are touched. Prints a summary line at the end."""
-import base64, json, sys, time, urllib.request, urllib.error
+import base64, json, os, sys, time, urllib.request, urllib.error
 
 KEEP = 6
-PAUSE = 4.0
+PAUSE = float(os.environ.get("DRIVE_PAUSE", "4.0"))
 
 
 def main():

@@ -108,6 +108,7 @@ json_t     *oc_store_family(oc_store *s, const char *id);      /* new reference:
 int         oc_store_running(oc_store *s, const char *id);
 json_t     *oc_store_messages(oc_store *s, const char *id);    /* array, NULL when no transcript */
 int         oc_store_more(oc_store *s, const char *id);        /* older messages exist */
+int         oc_store_stale(oc_store *s, const char *id);       /* a reconnect since its last head read: read it again */
 json_t     *oc_store_pending(oc_store *s, const char *id);     /* array, NULL when none */
 json_t     *oc_store_permissions(oc_store *s, const char *id); /* array, NULL when not read */
 json_t     *oc_store_forms(oc_store *s, const char *owner);    /* owner = session id or "global" */

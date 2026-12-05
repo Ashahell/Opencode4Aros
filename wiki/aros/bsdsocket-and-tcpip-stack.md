@@ -1,7 +1,7 @@
 # bsdsocket.library and the TCP/IP Stack on AROS
 
 > Sources: project work log, 2026-12-04; 2026-12-05
-> Raw: [Starting without a TCP/IP stack](../../raw/port/2026-12-05-start-without-tcpip.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md); [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md)
+> Raw: [Starting without a TCP/IP stack](../../raw/port/2026-12-05-start-without-tcpip.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md); [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 7 slice 3: reconnect storms and AROSTCP stress](../../raw/port/2026-12-05-phase7-storms-and-stress.md)
 > Updated: 2026-12-05
 
 ## Overview
@@ -24,6 +24,12 @@ On AROS, sockets come from bsdsocket.library, which exists only while a TCP/IP s
 - Defines `SocketBase` itself in `oc_aros_tls.c`, opened with `ADD2INIT` only when a stack runs; links neither `-lnet` nor `-lmiami`.
 - `oc_net_up()` is checked before each transfer; without a stack the transfer fails with "no TCP/IP stack is running (start it in Prefs/Network)", and the network task waits without `WaitSelect`.
 - Proven on AROS booted without a stack: OCUpdate exits 20 with that message, OpenCode starts and reports "not connected"; after AROSTCP started, `PASS desktop: connected, 200 sessions, ...`. On the Dell, 6/6 test programs and `OCUpdate CHECK` over HTTPS.
+
+## How many sockets at once
+
+- AROSTCP refuses new connects past about 54-60 open sockets in all, whatever the number of tasks: on the Dell 9 tasks x 6 connections pass and 10 x 6 fail; one task with 48 passes and with 64 fails. The error comes in tens of ms (`Could not connect to server`). The QEMU lane behaves the same, so it is the stack, not SLIRP.
+- Each bsdsocket base has its own descriptor table of `FD_SETSIZE` (`amiga_api.c`), so the limit is not per task.
+- OpenCode keeps at most 6 connections per network task (`CURLMOPT_MAX_TOTAL_CONNECTIONS`); more requests wait in curl's queue (2026-12-05).
 
 ## Starting AROSTCP by hand (test machines)
 
