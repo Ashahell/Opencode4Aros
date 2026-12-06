@@ -1,7 +1,7 @@
 # AROS-contrib Components Relevant to the Port
 
 > Sources: aros-development-team/contrib @ 2026-11-30 snapshot, 2026-12-02; contrib clone bd0afa84 and web search, 2026-12-06 (git, JavaScript)
-> Raw: [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md); [C client inputs](../../raw/opencode/c-client-inputs.md); [Git on AROS and Amiga](../../raw/aros/2026-12-06-git-on-aros-and-amiga.md); [JavaScript on AROS](../../raw/aros/2026-12-06-javascript-on-aros.md); [Terminills aros-web](../../raw/aros/2026-12-06-terminills-aros-web-node.md)
+> Raw: [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md); [C client inputs](../../raw/opencode/c-client-inputs.md); [Git on AROS and Amiga](../../raw/aros/2026-12-06-git-on-aros-and-amiga.md); [JavaScript on AROS](../../raw/aros/2026-12-06-javascript-on-aros.md); [Terminills aros-web](../../raw/aros/2026-12-06-terminills-aros-web-node.md); [Git on the machines](../../raw/aros/2026-12-06-git-on-the-machines.md); [Git cross-build and tests](../../raw/aros/2026-12-06-git-cross-build-and-tests.md)
 > Updated: 2026-12-06
 
 ## Overview
@@ -34,7 +34,7 @@ AROS-contrib already ships every protocol-level building block an OpenCode clien
 - No `git` in contrib: the agent's VCS endpoints work on the host; AROS-machine projects need a git port or host-side repo (open question).
 
   > **Status: Outdated** (2026-12-06)
-  > contrib has git: `development/scm/git` builds git 2.55.0 with `--with-curl` (patch `v2.55.0-aros.diff`, 10850 lines), installed under `Developer:` by `contrib-development`. Not yet checked on the QEMU image or the Dell. Source: [Git on AROS and Amiga](../../raw/aros/2026-12-06-git-on-aros-and-amiga.md).
+  > contrib has git: `development/scm/git` builds git 2.55.0 with `--with-curl` (patch `v2.55.0-aros.diff`, 10850 lines), installed under `Developer:` by `contrib-development`. Not installed on the QEMU image or the Dell (checked 2026-12-06, [Git on the machines](../../raw/aros/2026-12-06-git-on-the-machines.md)). Built here with the project toolchain and four extra fixes (`NIL:` for `/dev/null`, no volume requesters, no TCP/IP needed for local commands, error routines after vfork): local commands work on both machines, but clone needs git child processes, which fail on QEMU's posixc.library 0.40 (shared descriptors) and hang on the Dell's 0.42 (`git fsck`). See [Git cross-build and tests](../../raw/aros/2026-12-06-git-cross-build-and-tests.md). Source: [Git on AROS and Amiga](../../raw/aros/2026-12-06-git-on-aros-and-amiga.md).
 
 - Git on other Amiga systems: AmigaOS 4 has a Git 2.45 port (February 2026) and sgit (libgit2); MorphOS has Git 2.16.2; 68k AmigaOS has am-git. No libgit2 port for AROS was found.
 - No Node/Bun/Deno: confirms the engine cannot run on AROS.

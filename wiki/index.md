@@ -21,11 +21,12 @@ AROS platform components available for the port.
 | [AROS-contrib Components](aros/aros-contrib-components.md) | curl, openssl, jansson, sqlite, rust crates, MUI classes, git, SpiderMonkey, Node outside contrib mapped to needs | 2026-12-06 |
 | [AROS Rust Toolchain](aros/aros-rust-toolchain.md) | [Outdated] Rust crosstool; not used (project is all C) | 2026-12-02 |
 | [AROS Core: Zune and Libraries](aros/aros-core-zune-and-libs.md) | Zune classes and system libs mapped to desktop UI elements | 2026-12-04 |
-| [Native gcc Toolchain on AROS](aros/native-gcc-toolchain.md) | gcc 16.2.0 + binutils 2.47 on QEMU and the Dell; vfork, path, stderr and stack pitfalls | 2026-12-04 |
-| [GNU Tools on AROS](aros/gnu-tools-on-aros.md) | coreutils, grep, sed, diffutils, patch, findutils, abc-shell cross-built; C library gaps and fixes; AmigaShell use; abc-shell fault | 2026-12-04 |
+| [Native gcc Toolchain on AROS](aros/native-gcc-toolchain.md) | gcc 16.2.0 + binutils 2.47 on QEMU and the Dell; vfork, path, stderr and stack pitfalls | 2026-12-06 |
+| [GNU Tools on AROS](aros/gnu-tools-on-aros.md) | coreutils, grep, sed, diffutils, patch, findutils, abc-shell cross-built; C library gaps and fixes; AmigaShell use; abc-shell fault | 2026-12-06 |
 | [LHA Archives for AROS](aros/lha-archives.md) | Own LHA writer (mklha.py, lh5enc.c) and reader (oc_lha_unpack): -lh0- and -lh5-, 31.2 MB releases to 8.4 MB, read by bsdtar and 7-Zip | 2026-12-04 |
 | [Packaging a Program for AROS Contrib](aros/contrib-packaging.md) | contrib mmakefile recipe for OpenCode: %fetch of the release source, %build_prog against contrib curl/openssl/jansson, FlexCat needs ISO-8859-1 .ct files | 2026-12-05 |
 | [bsdsocket.library and the TCP/IP Stack on AROS](aros/bsdsocket-and-tcpip-stack.md) | net.lib autoinit requester, per-task curl bases, OpenCode starts without a stack (oc_net_up), AROSTCP refuses connects past about 54-60 sockets (curl capped at 6 per task), starting AROSTCP by hand | 2026-12-05 |
+| [aros-mcp: MCP on AROS](aros/aros-mcp.md) | JJDSNT's MCP library and server; its mcpattach bridge gave the OpenCode 2.4.5 engine AROS tools on the QEMU lane (list_volumes, engine cancel); plaintext, isolated networks only | 2026-12-06 |
 
 ## port
 

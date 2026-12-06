@@ -370,3 +370,24 @@
 ## [2026-12-06] ingest | Phase 7 Hardening (oclive late echoes)
 - Disposition: Update
 - Raw: raw/port/2026-12-06-oclive-late-echo.md
+
+## [2026-12-06] ingest | Risks and Open Questions (git on the machines)
+- Disposition: Update
+- Raw: raw/aros/2026-12-06-git-on-the-machines.md
+- Updated: AROS-contrib Components Relevant to the Port
+
+## [2026-12-06] ingest | Risks and Open Questions (git cross-build)
+- Disposition: Update
+- Raw: raw/aros/2026-12-06-git-cross-build-and-tests.md
+- Updated: AROS-contrib Components Relevant to the Port
+
+## [2026-12-06] ingest | aros-mcp: MCP on AROS
+- Disposition: New
+- Raw: raw/aros/2026-12-06-aros-mcp-opencode-bridge-trial.md
+
+## [2026-12-06] ingest | Native gcc Toolchain on AROS (git and vfork)
+- Disposition: Update
+- Raw: raw/aros/2026-12-06-git-cross-build-and-tests.md
+- Updated: GNU Tools on AROS
+
+## [2026-12-06] lint | 0 issues found, 0 auto-fixed

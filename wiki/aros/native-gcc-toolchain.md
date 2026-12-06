@@ -1,8 +1,8 @@
 # Native gcc Toolchain on AROS
 
 > Sources: project work log, 2026-12-04
-> Raw: [Native gcc log](../../raw/port/2026-12-04-native-gcc-log.md); [Dell run](../../raw/port/2026-12-04-native-gcc-dell-run.md); [Phase 5 rest](../../raw/port/2026-12-04-phase5-gnu-tools-autostart.md)
-> Updated: 2026-12-04
+> Raw: [Native gcc log](../../raw/port/2026-12-04-native-gcc-log.md); [Dell run](../../raw/port/2026-12-04-native-gcc-dell-run.md); [Phase 5 rest](../../raw/port/2026-12-04-phase5-gnu-tools-autostart.md); [Git cross-build and tests](../../raw/aros/2026-12-06-git-cross-build-and-tests.md)
+> Updated: 2026-12-06
 
 ## Overview
 
@@ -28,7 +28,7 @@ gcc 16.2.0 and binutils 2.47 run natively on AROS x86_64, built as a Canadian cr
   - Never add `/` after `:` or `/`.
   - No `.` entry: gcc's `dir/.` folder test had to change, otherwise `-lgcc` is not found.
   - The sysroot is `SYS:Developer`.
-- **vfork()** child faults at PC 0 on the Dell's SMP kernel once its program ends, and the parent hangs. gcc's pex and collect-aros now run tools with SystemTags.
+- **vfork()** child faults at PC 0 on the Dell's SMP kernel once its program ends, and the parent hangs. gcc's pex and collect-aros now run tools with SystemTags. The same happened to git 2.55.0 on the Dell (2026-12-06): `git fsck` left `RAM:git/git` and a `vfork()` process that `Break C` did not end; on QEMU (posixc.library 0.40) git's remote helper failed instead with `can't dup helper output fd: Bad file number`. See [Git cross-build and tests](../../raw/aros/2026-12-06-git-cross-build-and-tests.md).
 - **Shell command lines** are cut at about 512 bytes. Long tool lines go through a response file.
 - **SystemTags child stderr** is lost unless `SYS_Error` is passed explicitly.
 - **popen()** fails in posixc. Tools that run another posixc program close the parent's open files when they exit.

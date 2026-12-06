@@ -1,8 +1,8 @@
 # GNU Tools on AROS
 
 > Sources: project work log, 2026-12-04
-> Raw: [Phase 5 rest: identity, GNU tools and autostart](../../raw/port/2026-12-04-phase5-gnu-tools-autostart.md)
-> Updated: 2026-12-04
+> Raw: [Phase 5 rest: identity, GNU tools and autostart](../../raw/port/2026-12-04-phase5-gnu-tools-autostart.md); [Git cross-build and tests](../../raw/aros/2026-12-06-git-cross-build-and-tests.md)
+> Updated: 2026-12-06
 
 ## Overview
 
@@ -30,7 +30,7 @@ coreutils 9.11, grep 3.12, sed 4.10, diffutils 3.12, patch 2.8, findutils 4.11.0
 | sort: "close failed: t1.txt: Bad file number" | gnulib replaced fclose when cross-building | `gl_cv_func_fflush_stdin=yes gl_cv_func_fclose_stdin=yes` |
 | xargs stopped at "insert volume "proc"", then hung | requesters for POSIX paths; vfork and a close-on-exec pipe | requesters off per tool; SystemTags instead of vfork, lines up to 480 bytes (E2BIG makes xargs pass fewer arguments) |
 
-These tools still use vfork, which faults on the Dell's SMP kernel: timeout, `split --filter`, `sort --compress-program` and `install -s`.
+These tools still use vfork, which faults on the Dell's SMP kernel: timeout, `split --filter`, `sort --compress-program` and `install -s`. git's run_command uses vfork too (contrib patch: `#define fork vfork`), so clone and fetch fail on both machines; see [Git cross-build and tests](../../raw/aros/2026-12-06-git-cross-build-and-tests.md).
 
 ## Using them from AmigaShell
 
