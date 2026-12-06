@@ -1,8 +1,8 @@
 # Risks and Open Questions
 
 > Sources: project work log, 2026-12-02; [AROS Rust toolchain](../aros/aros-rust-toolchain.md); [Machine link](../opencode/machine-link-protocol.md); [AROS-contrib components](../aros/aros-contrib-components.md); aros-development skill notes
-> Raw: [Phase 1 work log](../../raw/port/2026-12-02-phase1-log.md); [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md); [machine link sources](../../raw/opencode/machine-link-protocol-sources.md); [monorepo snapshot](../../raw/opencode/monorepo-snapshot-2.4.3.md); [Phase 2 work log](../../raw/port/2026-12-02-phase2-log.md); [Phase 7 slice 5](../../raw/port/2026-12-05-phase7-fuzz-corpus-in-ci.md)
-> Updated: 2026-12-05
+> Raw: [Phase 1 work log](../../raw/port/2026-12-02-phase1-log.md); [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md); [machine link sources](../../raw/opencode/machine-link-protocol-sources.md); [monorepo snapshot](../../raw/opencode/monorepo-snapshot-2.4.3.md); [Phase 2 work log](../../raw/port/2026-12-02-phase2-log.md); [Phase 7 slice 5](../../raw/port/2026-12-05-phase7-fuzz-corpus-in-ci.md); [Git on AROS and Amiga](../../raw/aros/2026-12-06-git-on-aros-and-amiga.md)
+> Updated: 2026-12-06
 
 ## Overview
 
@@ -16,7 +16,7 @@ Ranked risks for the port, with the probe that retires each one early.
 | R4 | SDK ABI mismatch (r12 vs rdx) | crashes on first LVO | audit `mov %rax,%r12` == 0 on all artifacts |
 | R5 | Zune is not UTF-8 native; rich Markdown/code rendering | poor transcript | custom transcript class prototype |
 | R6 | Machine link is `experimental` and may change | worker breaks | conformance tests vs upstream TS tests; fallback: host-side SSHFS/SMB share |
-| R7 | No git on AROS | VCS tools fail for AROS-local repos | keep repo on host; or port git (libgit2 / dulwich-free) later |
+| R7 | ~~No git on AROS~~ Outdated 2026-12-06: contrib builds git 2.55.0 (`development/scm/git`, into `Developer:`); not yet tried on the QEMU image or the Dell | VCS tools fail for AROS-local repos if git is missing or broken there | check `git --version` and a clone over HTTPS on both machines; else keep the repo on the host |
 | R8 | Process model (no fork, no PTY) | `shell` tool semantics differ | `SystemTags` + PIPE:, document deviations |
 | R9 | Memory fragmentation / no `avail flush` | long sessions degrade | bounded caches, soak tests |
 | R10 | Upstream API churn (`experimental` = 43 operations) | frequent breaks | only bind stable groups first; gate experimental behind flags |

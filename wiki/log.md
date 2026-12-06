@@ -342,3 +342,8 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-05-phase7-fuzz-corpus-in-ci.md
 - Updated: Risks and Open Questions
+
+## [2026-12-06] ingest | AROS-contrib Components Relevant to the Port
+- Disposition: Update; Disputed
+- Raw: raw/aros/2026-12-06-git-on-aros-and-amiga.md
+- Updated: Risks and Open Questions
