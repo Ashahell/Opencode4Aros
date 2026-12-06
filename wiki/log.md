@@ -358,3 +358,7 @@
 - Raw: raw/aros/2026-12-06-terminills-aros-web-node.md
 - Updated: Porting Strategy: OpenCode 2.x on AROS
 - Updated: Risks and Open Questions
+
+## [2026-12-06] ingest | Risks and Open Questions (engine on AROS)
+- Disposition: Update
+- Raw: raw/port/2026-12-06-engine-on-aros-inputs.md
