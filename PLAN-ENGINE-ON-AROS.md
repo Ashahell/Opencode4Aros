@@ -1,6 +1,6 @@
 # Plan: the OpenCode engine on AROS (uniprocessor and SMP)
 
-Status: proposal, 2026-12-06. Nothing in it has run yet. Inputs: `raw/port/2026-12-06-engine-on-aros-inputs.md`,
+Status: E0 done and GE0 passed on Linux (2026-12-06); E1 next. Inputs: `raw/port/2026-12-06-engine-on-aros-inputs.md`,
 `raw/aros/2026-12-06-terminills-aros-web-node.md`, the Vulkan4Aros wiki (`aros-smp.md`,
 `aros-v1-elf-loader-large-modules.md`, `aros-elf-plt32-loadseg-blocker.md`), and this project's wiki.
 
@@ -46,6 +46,19 @@ Two targets, kept apart throughout:
 **Gate GE0:** the bundle serves the project's tests on Node 22.23.1 with at most a small preload shim, inside a memory
 budget the Dell has (free memory measured on the Dell, not assumed). If it needs Node 26, stop and decide between
 porting a newer Node (V8 no longer shared with Chromium 124) and patching upstream.
+
+**E0 result (2026-12-06), GE0 passed.** Record: `raw/port/2026-12-06-e0-node22-feasibility.md`; wiki
+`wiki/port/engine-on-node22.md`.
+- Node 22.23.1 runs the v2.4.5 bundle without `--experimental-ffi`. The only unguarded newer API is `Promise.try` in the
+  MCP socket transport; a 5-line `--import` preload adds it (without it a client-MCP attach closes with 1011).
+- Minimal native set for `serve`: node-pty (loaded at start; a JS stub keeps the server up with the terminal off) and
+  ripgrep (`/api/fs/find`). Not needed: @parcel/watcher, fff + ffi-rs, opencode-pty, libopentui. WebAssembly is needed
+  at start (photon), so `--jitless` does not run and the AROS V8 must keep WebAssembly.
+- With node-pty only: `make test-live` passes (core 9, app 131, drive.py, oclive ws 8/8, late/lost).
+- Memory: about 490 MB high-water mark at start whatever `--max-old-space-size` says; 184 MB after 1 h of drive.py
+  (5382 operations, 0 errors); 246-352 MB over 200 model turns (all passed), no growth. The Dell had 3832547952 bytes
+  free when idle. 11 threads even with `--single-threaded`.
+- Not done: `oclive` from the QEMU lane against the Node 22 server; a speed model of the Dell's CPU.
 
 ### E1: Node on AROS, UP, QEMU
 

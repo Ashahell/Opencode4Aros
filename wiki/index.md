@@ -45,6 +45,7 @@ Decisions, process and risks for the AROS port.
 | [Gate G2 Report](port/gate-g2-report.md) | G2 passed: 1 h soaks on QEMU and the Dell, 674 checks 0 failed, ws all echoed; Dell Avail slope matches idle | 2026-12-03 |
 | [Gate G0 Report](port/gate-g0-report.md) | G0 passed with conditions; spike evidence, size, carry-over items | 2026-12-02 |
 | [Phase 0 Results](port/phase0-results.md) | Spike outcomes on QEMU and the Dell; pthread, curl and SDK fixes | 2026-12-02 |
+| [The OpenCode Engine on Node 22 (E0)](port/engine-on-node22.md) | Upstream's v2.4.5 Node bundle on Node 22.23.1: Promise.try shim (client-MCP attach fails without it), minimal natives node-pty and ripgrep, about 490 MB peak at start, 200 model turns and 1 h drive.py with no growth, --jitless fails on WebAssembly; GE0 passed | 2026-12-06 |
 | [Porting Strategy](port/porting-strategy.md) | Host engine + all-C AROS stack: Zune desktop, ocore-c, machine worker | 2026-12-06 |
 | [All-C Client Design](port/c-client-design.md) | ocgen OpenAPI→C generator, ocore-c modules, AROS C constraints | 2026-12-02 |
 | [Upstream Tracking](port/upstream-tracking.md) | CI build loop and on-AROS self-update loop | 2026-12-05 |

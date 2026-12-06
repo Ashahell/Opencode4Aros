@@ -391,3 +391,9 @@
 - Updated: GNU Tools on AROS
 
 ## [2026-12-06] lint | 0 issues found, 0 auto-fixed
+
+## [2026-12-06] ingest | The OpenCode Engine on Node 22 (E0)
+- Disposition: New
+- Raw: raw/port/2026-12-06-e0-node22-feasibility.md
+- Updated: Risks and Open Questions
+- Updated: Porting Strategy
