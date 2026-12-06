@@ -1,8 +1,8 @@
 # Phase 7 Hardening
 
-> Sources: project work log, 2026-12-05
-> Raw: [Phase 7 slice 1: large transcripts](../../raw/port/2026-12-05-phase7-large-transcripts.md); [Phase 7 slice 2: the Zune transcript and turn ends](../../raw/port/2026-12-05-phase7-transcript-and-turns.md); [Phase 7 slice 3: reconnect storms and AROSTCP stress](../../raw/port/2026-12-05-phase7-storms-and-stress.md); [Phase 7 slice 4: Mungwall and crash capture](../../raw/port/2026-12-05-phase7-mungwall-and-crash-capture.md); [Phase 7 slice 5: fuzz corpus in CI](../../raw/port/2026-12-05-phase7-fuzz-corpus-in-ci.md)
-> Updated: 2026-12-05
+> Sources: project work log, 2026-12-05; project work log, 2026-12-06
+> Raw: [Phase 7 slice 1: large transcripts](../../raw/port/2026-12-05-phase7-large-transcripts.md); [Phase 7 slice 2: the Zune transcript and turn ends](../../raw/port/2026-12-05-phase7-transcript-and-turns.md); [Phase 7 slice 3: reconnect storms and AROSTCP stress](../../raw/port/2026-12-05-phase7-storms-and-stress.md); [Phase 7 slice 4: Mungwall and crash capture](../../raw/port/2026-12-05-phase7-mungwall-and-crash-capture.md); [Phase 7 slice 5: fuzz corpus in CI](../../raw/port/2026-12-05-phase7-fuzz-corpus-in-ci.md); [Phase 7 slice 6: 24 h soak on QEMU and the Dell](../../raw/port/2026-12-06-phase7-soak.md); [oclive: late WebSocket echoes](../../raw/port/2026-12-06-oclive-late-echo.md)
+> Updated: 2026-12-06
 
 ## Overview
 
@@ -17,8 +17,8 @@ Phase 7 makes the client hold up under long use before v1.0: soaks, reconnect st
 | 3 | Reconnect storms and AROSTCP stress (many connections, server restarts) | done 2026-12-05 |
 | 4 | Mungwall run of the AROS tests; crash capture to serial | done 2026-12-05 |
 | 5 | Fuzz corpus in CI | done 2026-12-05 |
-| 6 | 24 h soak on QEMU and the Dell | next |
-| 7 | AmigaGuide and HTML docs, Installer script, screenshots; v1.0 | planned |
+| 6 | 24 h soak on QEMU and the Dell | done 2026-12-06; 2 WebSocket echoes lost on QEMU |
+| 7 | AmigaGuide and HTML docs, Installer script, screenshots; v1.0 | next |
 
 ## Slice 1: large transcripts
 
@@ -101,6 +101,19 @@ Phase 7 makes the client hold up under long use before v1.0: soaks, reconnect st
 | mfs | 110 |
 | update | 78 |
 | link | 11 |
+
+## Slice 6: 24 h soak
+
+- Each machine ran the app, `oclive` (PTY WebSocket echo every 5 s) and host `drive.py` load for 86400 s; the Dell also ran `ocrexx` with a prompt every 30 min (48). Programs were started with `ocspawn` (own CLI, output file, PROGDIR:), because the spike agent waits for every command and C:Run on the Dell gives a C program no CLI. AROS keeps a program's output file locked until it exits, so results are read afterwards.
+- drive.py: 129396 operations on the Dell and 129330 on QEMU, 0 errors each. The app ended with `PASS desktop` on both; ocrexx `48 sent, 0 failed`, each with the model's reply.
+- oclive: 0 failed checks and 0 reconnects on both (Dell 16185 checks, QEMU 16180). Dell `ws 17264/17264`, `PASS oclive`. QEMU `ws 17225/17227`, `FAIL oclive`: lines 13022 and 13023 (about t=65303 s) did not come back within 5 s; the next line did, with no reconnect. Cause not found; oclive then could not tell a late echo from a lost one.
+- Since then oclive watches a missed line for 120 s more (`OCLIVE_WS_LATE_MS`): if it comes back it is reported as late and does not fail the run; otherwise it is lost. `make test-live` checks both with `tests/live/ws-slow.sh` (line 3 held 7 s, line 5 dropped); the same check passes on QEMU (`line 3 came back late (7034 ms)`, `line 5 lost`).
+- Memory: no leak. QEMU's idle Avail after the runs is above oclive's first sample. On the Dell, first − after-free (39416080 bytes) equals 24 h of the idle system's fall (265312 bytes in 582 s, 39386523 bytes per 86400 s), as at gate G2.
+
+| Machine | drive.py operations | oclive checks | WebSocket lines | Result |
+|---|---|---|---|---|
+| Dell | 129396, 0 errors | 16185, 0 failed | 17264/17264 | PASS |
+| QEMU | 129330, 0 errors | 16180, 0 failed | 17225/17227 | FAIL (2 lost) |
 
 ## See Also
 

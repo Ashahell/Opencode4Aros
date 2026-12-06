@@ -186,6 +186,10 @@ test-live: $(B)/test_core $(B)/oclive $(B)/test_app
 	tests/live/with-server.sh $(B)/test_core @BASE pw
 	ASAN_OPTIONS=detect_leaks=1 tests/live/with-server.sh $(B)/test_app @BASE pw
 	tests/live/with-server.sh sh -c '$(PY) -I tests/live/drive.py @BASE pw 40 & $(B)/oclive @BASE pw 45 http://127.0.0.1:9; s=$$?; wait; exit $$s'
+	# a line held 7 s is late (no failure), a line never echoed is lost (FAIL)
+	OCLIVE_WS_LATE_MS=8000 OCLIVE_WS_SHELL="sh $(CURDIR)/tests/live/ws-slow.sh 5" tests/live/with-server.sh $(B)/oclive @BASE pw 36 >$(B)/oclive-late.out || true
+	grep -q 'line 3 came back late' $(B)/oclive-late.out && grep -q 'line 5 lost' $(B)/oclive-late.out && \
+	  grep -q '^FAIL oclive: .*, 1 late$$' $(B)/oclive-late.out && echo 'PASS oclive late/lost'
 
 # make apidiff OLD=path/to/old/openapi.json [NEW=...]: report against tools/apidiff/bound.txt
 NEW ?= $(SPEC)

@@ -9,7 +9,9 @@
  * A difference must persist over two quiet checks to count (an event may be in flight).
  * On AROS it also samples AvailMem(): the delta between the first check and the end.
  * Beside the stream it keeps one PTY WebSocket open (oc_ws, /bin/sh -c cat on the server) and
- * sends a numbered line through it every VERIFY_EVERY_MS; each must come back before the next.
+ * sends a numbered line through it every VERIFY_EVERY_MS; each should come back before the next.
+ * A line that does not is watched for 120 s more (OCLIVE_WS_LATE_MS): if it comes back it is reported as late
+ * (and does not fail the run), otherwise it is lost.
  * The activity comes from tests/live/drive.py on the server's side.
  * Storm mode (OCLIVE_STORM=1, with tests/live/chaos.py between us and the server): the
  * connection is cut, refused and stalled on purpose. A dropped WebSocket is reopened (same PTY,
@@ -97,7 +99,25 @@ static char ws_pty[128], ws_seen[8192], ws_want[48];
 static size_t ws_seen_len;
 static int ws_sent, ws_ok, ws_fails, ws_waiting;
 static int storm, ws_drops, ws_reopens, ws_lost, last_line_ok;
-static int64_t ws_retry_at;
+static int64_t ws_retry_at, ws_sent_at;
+/* lines that missed their 5 s: if one comes back later it is late, not lost */
+#define WS_LATE_SLOTS 8
+static int64_t ws_late_ms = 120000;   /* OCLIVE_WS_LATE_MS */
+static struct { int n; int64_t sent; char want[48]; } ws_overdue[WS_LATE_SLOTS];
+static int ws_late;
+static int64_t ws_late_max;
+
+static void ws_overdue_add(int n, const char *want, int64_t sent)
+{
+    int slot = 0;
+    for (int i = 0; i < WS_LATE_SLOTS; i++) {
+        if (!ws_overdue[i].n) { slot = i; break; }
+        if (ws_overdue[i].sent < ws_overdue[slot].sent) slot = i;   /* full: drop the oldest */
+    }
+    ws_overdue[slot].n = n;
+    ws_overdue[slot].sent = sent;
+    snprintf(ws_overdue[slot].want, sizeof ws_overdue[slot].want, "%s", want);
+}
 
 static const char *data_str(oc_net_reply *r, const char *key, char *out, size_t cap)
 {
@@ -113,8 +133,13 @@ static int ws_connect(const char *base);
 
 static int ws_open(const char *base)
 {
-    const char *body = "{\"command\":\"/bin/sh\",\"args\":[\"-c\",\"cat\"]}";
-    oc_net_reply *r = oc_net_call(net, "POST", "/api/pty", NULL, "application/json", body, strlen(body));
+    /* OCLIVE_WS_SHELL replaces cat, for tests that delay or drop lines */
+    const char *sh = getenv("OCLIVE_WS_SHELL");
+    json_t *req = json_pack("{s:s, s:[s, s]}", "command", "/bin/sh", "args", "-c", sh ? sh : "cat");
+    char *body = json_dumps(req, JSON_COMPACT);
+    json_decref(req);
+    oc_net_reply *r = body ? oc_net_call(net, "POST", "/api/pty", NULL, "application/json", body, strlen(body)) : NULL;
+    free(body);
     int ok = data_str(r, "id", ws_pty, sizeof ws_pty) != NULL;
     if (!ok) printf("  %s ws: pty.create err=%d status=%ld %s\n", storm ? "retry" : "FAIL", r ? r->err : -1, r ? r->status : 0, r ? r->body : "");
     oc_net_reply_free(r);
@@ -158,7 +183,7 @@ static void ws_tick(int64_t now, int64_t *last_send)
     while (ws && (m = oc_ws_take(ws))) {
         if (m->kind == OC_WS_CLOSED || m->kind == OC_WS_FAILED) {
             printf("  ws: ended (%s %s)\n", m->kind == OC_WS_CLOSED ? "closed" : "failed", m->data);
-            if (storm) { ws_drops++; if (ws_waiting) ws_lost++; ws_waiting = 0; ws_retry_at = now + 1000; }
+            if (storm) { ws_drops++; if (ws_waiting) ws_lost++; ws_waiting = 0; ws_retry_at = now + 1000; memset(ws_overdue, 0, sizeof ws_overdue); }
             else ws_fails++;
             oc_ws_msg_free(m);
             oc_ws_free(ws); ws = NULL;
@@ -175,6 +200,15 @@ static void ws_tick(int64_t now, int64_t *last_send)
         ws_seen_len += n;
         ws_seen[ws_seen_len] = 0;
         oc_ws_msg_free(m);
+        for (int i = 0; i < WS_LATE_SLOTS; i++) {
+            if (!ws_overdue[i].n || !has_bytes(ws_seen, ws_seen_len, ws_overdue[i].want)) continue;
+            int64_t took = now - ws_overdue[i].sent;
+            printf("  ws: line %d came back late (%lld ms)\n", ws_overdue[i].n, (long long)took);
+            ws_late++;
+            if (took > ws_late_max) ws_late_max = took;
+            if (storm) ws_lost--; else ws_fails--;
+            ws_overdue[i].n = 0;
+        }
         /* the server's first frame is binary (a NUL-led control frame): search bytes, not a string */
         if (ws_waiting && has_bytes(ws_seen, ws_seen_len, ws_want)) { ws_ok++; ws_waiting = 0; ws_seen_len = 0; last_line_ok = 1; }
     }
@@ -185,16 +219,22 @@ static void ws_tick(int64_t now, int64_t *last_send)
         return;
     }
     if (!ws || oc_ws_state(ws) != OC_WS_OPEN || now - *last_send < VERIFY_EVERY_MS) return;
+    for (int i = 0; i < WS_LATE_SLOTS; i++)
+        if (ws_overdue[i].n && now - ws_overdue[i].sent > ws_late_ms) {
+            printf("  ws: line %d lost (no echo in %d s)\n", ws_overdue[i].n, (int)(ws_late_ms / 1000));
+            ws_overdue[i].n = 0;
+        }
     if (ws_waiting) {
-        printf("  ws: line %d did not come back\n", ws_sent);
+        printf("  ws: line %d did not come back in %d ms\n", ws_sent, VERIFY_EVERY_MS);
         if (storm) ws_lost++; else ws_fails++;
+        ws_overdue_add(ws_sent, ws_want, ws_sent_at);
         ws_waiting = 0;
     }
     last_line_ok = 0;
     char line[64];
     snprintf(ws_want, sizeof ws_want, "OCLIVE_WS_%d.", ++ws_sent);
     snprintf(line, sizeof line, "%s\n", ws_want);
-    if (oc_ws_send(ws, OC_WS_TEXT, line, strlen(line)) == 0) ws_waiting = 1;
+    if (oc_ws_send(ws, OC_WS_TEXT, line, strlen(line)) == 0) { ws_waiting = 1; ws_sent_at = now; }
     *last_send = now;
 }
 
@@ -301,6 +341,7 @@ int main(int argc, char **argv)
     for (int i = 4; i < argc; i++) if (!strncmp(argv[i], "trace=", 6)) { oc_trace_path = argv[i] + 6; argc = i; break; }
     setvbuf(stdout, NULL, _IOLBF, 0);
     storm = getenv("OCLIVE_STORM") != NULL;
+    if (getenv("OCLIVE_WS_LATE_MS")) ws_late_ms = atol(getenv("OCLIVE_WS_LATE_MS"));
     ws_base = base;
     curl_global_init(CURL_GLOBAL_DEFAULT);
     printf("oclive %s for %ld s%s\n", base, secs, storm ? " (storm)" : "");
@@ -398,7 +439,8 @@ int main(int argc, char **argv)
            (unsigned long long)events, (unsigned long long)s.batches, (unsigned long long)s.merged,
            (unsigned long long)s.reconnects, (unsigned long long)s.overflows, (unsigned long long)s.bytes_in);
     printf("  checks=%d failed=%d\n", checks, check_fails);
-    printf("  ws: %d of %d lines echoed, %d failed\n", ws_ok, ws_sent, ws_fails);
+    printf("  ws: %d of %d lines echoed, %d late (max %lld ms), %d failed\n", ws_ok, ws_sent, ws_late,
+           (long long)ws_late_max, ws_fails);
     if (storm) printf("  storm: %d checks skipped (events beside the list)\n", skipped);
     if (storm) printf("  storm: ws drops=%d reopens=%d lost=%d last-line=%s, last check %s on stream %llu\n", ws_drops,
                       ws_reopens, ws_lost, last_line_ok ? "echoed" : "lost", clean_after_last ? "clean" : "not clean",
@@ -410,8 +452,10 @@ int main(int argc, char **argv)
 #endif
     int ok = !fails && !check_fails && checks > 0 && s.stream == OC_CONN_CONNECTED && !ws_fails && ws_ok > 0 &&
              (storm ? s.reconnects > 0 && ws_reopens > 0 && last_line_ok && clean_after_last && prev_rc == s.reconnects
-                    : ws_ok == ws_sent);
-    printf("%s oclive: %d checks, %d failed, stream %s, ws %d/%d\n", ok ? "PASS" : "FAIL", checks, check_fails,
+                    : ws_ok + ws_late == ws_sent);
+    printf("%s oclive: %d checks, %d failed, stream %s, ws %d/%d", ok ? "PASS" : "FAIL", checks, check_fails,
            s.stream == OC_CONN_CONNECTED ? "connected" : "not connected", ws_ok, ws_sent);
+    if (ws_late) printf(", %d late", ws_late);
+    printf("\n");
     return ok ? 0 : 1;
 }

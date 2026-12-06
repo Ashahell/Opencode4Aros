@@ -362,3 +362,11 @@
 ## [2026-12-06] ingest | Risks and Open Questions (engine on AROS)
 - Disposition: Update
 - Raw: raw/port/2026-12-06-engine-on-aros-inputs.md
+
+## [2026-12-06] ingest | Phase 7 Hardening (slice 6)
+- Disposition: Update
+- Raw: raw/port/2026-12-06-phase7-soak.md
+
+## [2026-12-06] ingest | Phase 7 Hardening (oclive late echoes)
+- Disposition: Update
+- Raw: raw/port/2026-12-06-oclive-late-echo.md
