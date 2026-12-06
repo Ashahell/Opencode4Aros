@@ -18,7 +18,7 @@ AROS platform components available for the port.
 
 | Article | Summary | Updated |
 |---------|---------|---------|
-| [AROS-contrib Components](aros/aros-contrib-components.md) | curl, openssl, jansson, sqlite, rust crates, MUI classes, git, SpiderMonkey mapped to needs | 2026-12-06 |
+| [AROS-contrib Components](aros/aros-contrib-components.md) | curl, openssl, jansson, sqlite, rust crates, MUI classes, git, SpiderMonkey, Node outside contrib mapped to needs | 2026-12-06 |
 | [AROS Rust Toolchain](aros/aros-rust-toolchain.md) | [Outdated] Rust crosstool; not used (project is all C) | 2026-12-02 |
 | [AROS Core: Zune and Libraries](aros/aros-core-zune-and-libs.md) | Zune classes and system libs mapped to desktop UI elements | 2026-12-04 |
 | [Native gcc Toolchain on AROS](aros/native-gcc-toolchain.md) | gcc 16.2.0 + binutils 2.47 on QEMU and the Dell; vfork, path, stderr and stack pitfalls | 2026-12-04 |

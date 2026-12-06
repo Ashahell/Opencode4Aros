@@ -352,3 +352,9 @@
 - Disposition: Update
 - Raw: raw/aros/2026-12-06-javascript-on-aros.md
 - Updated: Porting Strategy: OpenCode 2.x on AROS
+
+## [2026-12-06] ingest | AROS-contrib Components Relevant to the Port (Node outside contrib)
+- Disposition: Update; Disputed
+- Raw: raw/aros/2026-12-06-terminills-aros-web-node.md
+- Updated: Porting Strategy: OpenCode 2.x on AROS
+- Updated: Risks and Open Questions

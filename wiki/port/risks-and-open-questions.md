@@ -1,7 +1,7 @@
 # Risks and Open Questions
 
 > Sources: project work log, 2026-12-02; [AROS Rust toolchain](../aros/aros-rust-toolchain.md); [Machine link](../opencode/machine-link-protocol.md); [AROS-contrib components](../aros/aros-contrib-components.md); aros-development skill notes
-> Raw: [Phase 1 work log](../../raw/port/2026-12-02-phase1-log.md); [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md); [machine link sources](../../raw/opencode/machine-link-protocol-sources.md); [monorepo snapshot](../../raw/opencode/monorepo-snapshot-2.4.3.md); [Phase 2 work log](../../raw/port/2026-12-02-phase2-log.md); [Phase 7 slice 5](../../raw/port/2026-12-05-phase7-fuzz-corpus-in-ci.md); [Git on AROS and Amiga](../../raw/aros/2026-12-06-git-on-aros-and-amiga.md)
+> Raw: [Phase 1 work log](../../raw/port/2026-12-02-phase1-log.md); [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md); [machine link sources](../../raw/opencode/machine-link-protocol-sources.md); [monorepo snapshot](../../raw/opencode/monorepo-snapshot-2.4.3.md); [Phase 2 work log](../../raw/port/2026-12-02-phase2-log.md); [Phase 7 slice 5](../../raw/port/2026-12-05-phase7-fuzz-corpus-in-ci.md); [Git on AROS and Amiga](../../raw/aros/2026-12-06-git-on-aros-and-amiga.md); [Terminills aros-web](../../raw/aros/2026-12-06-terminills-aros-web-node.md)
 > Updated: 2026-12-06
 
 ## Overview
@@ -32,3 +32,4 @@ Ranked risks for the port, with the probe that retires each one early.
 - Target AROS flavours: x86_64 ABIv11 first; all-C keeps i386/m68k/PPC possible later.
 - Memory-safety in C JSON/network code: fuzz `oc_sse`, `oc_noise` frames and generated decoders on Linux (libFuzzer/ASan) in CI. Done in Phase 7 slice 5: ten targets, committed corpus replayed in `make test`, fuzzing in `ci/upstream.sh` (see [Phase 7 Hardening](phase7-hardening.md)).
 - Host default: local Linux in a VM, LAN server, or OpenCode cloud via `/pair`?
+- Can the engine run on AROS itself? Terminills' `aros-web` brings Node 22.23.1 (libuv, npm) to ADT AROS as source, validated in QEMU. Unchecked: whether the OpenCode server runs on plain Node (upstream lists `@effect/platform-node` and `@effect/sql-sqlite-node` next to Bun), node-pty and native SQLite on AROS, memory on the Dell, and whether it builds for our AROS images.
