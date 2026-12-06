@@ -18,7 +18,7 @@ AROS platform components available for the port.
 
 | Article | Summary | Updated |
 |---------|---------|---------|
-| [AROS-contrib Components](aros/aros-contrib-components.md) | curl, openssl, jansson, sqlite, rust crates, MUI classes, git mapped to needs | 2026-12-06 |
+| [AROS-contrib Components](aros/aros-contrib-components.md) | curl, openssl, jansson, sqlite, rust crates, MUI classes, git, SpiderMonkey mapped to needs | 2026-12-06 |
 | [AROS Rust Toolchain](aros/aros-rust-toolchain.md) | [Outdated] Rust crosstool; not used (project is all C) | 2026-12-02 |
 | [AROS Core: Zune and Libraries](aros/aros-core-zune-and-libs.md) | Zune classes and system libs mapped to desktop UI elements | 2026-12-04 |
 | [Native gcc Toolchain on AROS](aros/native-gcc-toolchain.md) | gcc 16.2.0 + binutils 2.47 on QEMU and the Dell; vfork, path, stderr and stack pitfalls | 2026-12-04 |
@@ -44,7 +44,7 @@ Decisions, process and risks for the AROS port.
 | [Gate G2 Report](port/gate-g2-report.md) | G2 passed: 1 h soaks on QEMU and the Dell, 674 checks 0 failed, ws all echoed; Dell Avail slope matches idle | 2026-12-03 |
 | [Gate G0 Report](port/gate-g0-report.md) | G0 passed with conditions; spike evidence, size, carry-over items | 2026-12-02 |
 | [Phase 0 Results](port/phase0-results.md) | Spike outcomes on QEMU and the Dell; pthread, curl and SDK fixes | 2026-12-02 |
-| [Porting Strategy](port/porting-strategy.md) | Host engine + all-C AROS stack: Zune desktop, ocore-c, machine worker | 2026-12-02 |
+| [Porting Strategy](port/porting-strategy.md) | Host engine + all-C AROS stack: Zune desktop, ocore-c, machine worker | 2026-12-06 |
 | [All-C Client Design](port/c-client-design.md) | ocgen OpenAPI→C generator, ocore-c modules, AROS C constraints | 2026-12-02 |
 | [Upstream Tracking](port/upstream-tracking.md) | CI build loop and on-AROS self-update loop | 2026-12-05 |
 | [Risks and Open Questions](port/risks-and-open-questions.md) | Ranked risks with Phase 0 probes | 2026-12-06 |

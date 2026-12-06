@@ -1,7 +1,7 @@
 # AROS-contrib Components Relevant to the Port
 
-> Sources: aros-development-team/contrib @ 2026-11-30 snapshot, 2026-12-02; contrib clone bd0afa84 and web search, 2026-12-06
-> Raw: [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md); [C client inputs](../../raw/opencode/c-client-inputs.md); [Git on AROS and Amiga](../../raw/aros/2026-12-06-git-on-aros-and-amiga.md)
+> Sources: aros-development-team/contrib @ 2026-11-30 snapshot, 2026-12-02; contrib clone bd0afa84 and web search, 2026-12-06 (git, JavaScript)
+> Raw: [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md); [C client inputs](../../raw/opencode/c-client-inputs.md); [Git on AROS and Amiga](../../raw/aros/2026-12-06-git-on-aros-and-amiga.md); [JavaScript on AROS](../../raw/aros/2026-12-06-javascript-on-aros.md)
 > Updated: 2026-12-06
 
 ## Overview
@@ -38,6 +38,7 @@ AROS-contrib already ships every protocol-level building block an OpenCode clien
 
 - Git on other Amiga systems: AmigaOS 4 has a Git 2.45 port (February 2026) and sgit (libgit2); MorphOS has Git 2.16.2; 68k AmigaOS has am-git. No libgit2 port for AROS was found.
 - No Node/Bun/Deno: confirms the engine cannot run on AROS.
+- JavaScript engine: contrib builds SpiderMonkey 128 ESR (`development/libs/mozjs`) as static libraries (`libmozjs128.a`, `libmozjs128-rust.a`), with the x86_64 JIT in one 140 MB block allocated at start, no WebAssembly, no Intl/ICU and no shell; it needs the Rust crosstool. It is an engine only: no Node-style file, process or socket API, and no TypeScript compiler. NodeAmiga (Aminet, 0.28.0) is a Node-inspired interpreter for classic Amiga, MorphOS and AmigaOS 4, with no AROS build. Source: [JavaScript on AROS](../../raw/aros/2026-12-06-javascript-on-aros.md).
 
 ## See Also
 

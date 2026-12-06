@@ -1,8 +1,8 @@
 # Porting Strategy: OpenCode 2.x on AROS
 
 > Sources: [OpenCode 2.x architecture](../opencode/opencode-2-architecture.md); [Native Rust client](../opencode/native-rust-client-cli-rs.md); [Machine link](../opencode/machine-link-protocol.md); [AROS Rust toolchain](../aros/aros-rust-toolchain.md); [AROS core Zune](../aros/aros-core-zune-and-libs.md)
-> Raw: [C client inputs](../../raw/opencode/c-client-inputs.md); [monorepo snapshot](../../raw/opencode/monorepo-snapshot-2.4.3.md); [cli-rs architecture](../../raw/opencode/cli-rs-native-client-architecture.md); [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md)
-> Updated: 2026-12-02
+> Raw: [C client inputs](../../raw/opencode/c-client-inputs.md); [monorepo snapshot](../../raw/opencode/monorepo-snapshot-2.4.3.md); [cli-rs architecture](../../raw/opencode/cli-rs-native-client-architecture.md); [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md); [JavaScript on AROS](../../raw/aros/2026-12-06-javascript-on-aros.md)
+> Updated: 2026-12-06
 
 ## Overview
 
@@ -47,7 +47,7 @@ Split OpenCode along the line upstream already drew: the TypeScript engine stays
 
 | Option | Rejected because |
 |---|---|
-| Run the TS engine on AROS | needs Bun/Node JIT, node-pty, mmap; no JS runtime port exists |
+| Run the TS engine on AROS | needs Bun/Node JIT, node-pty, mmap; no Node-compatible runtime exists (contrib's SpiderMonkey 128 ESR, added 2026, is an engine library with no Node API; its JIT takes one 140 MB block) |
 | Embed web UI via OWB | OWB WebKit is far too old for the SolidJS app |
 | Hand-written C client without codegen | every upstream API change becomes manual work; fails the updatable goal |
 | Rust core from upstream cli-rs crates | project prefers all C (one toolchain, m68k/PPC stay possible) |

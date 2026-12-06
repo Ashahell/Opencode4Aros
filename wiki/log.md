@@ -347,3 +347,8 @@
 - Disposition: Update; Disputed
 - Raw: raw/aros/2026-12-06-git-on-aros-and-amiga.md
 - Updated: Risks and Open Questions
+
+## [2026-12-06] ingest | AROS-contrib Components Relevant to the Port (JavaScript)
+- Disposition: Update
+- Raw: raw/aros/2026-12-06-javascript-on-aros.md
+- Updated: Porting Strategy: OpenCode 2.x on AROS
