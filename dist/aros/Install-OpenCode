@@ -1,0 +1,4 @@
+; Install-OpenCode - double-click to install OpenCode with the AROS Installer.
+; Its icon starts it with IconX, which makes this drawer the current folder. The AROS Installer
+; reads tooltypes from its own icon, not from a project's, so the script is passed here.
+SYS:Utilities/Installer SCRIPT=OpenCode.install APPNAME=OpenCode MINUSER=AVERAGE DEFUSER=AVERAGE LOGFILE=T:OpenCode-install.log

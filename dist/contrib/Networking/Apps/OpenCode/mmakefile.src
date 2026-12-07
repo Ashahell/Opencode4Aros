@@ -12,7 +12,7 @@
 
 include $(SRCDIR)/config/aros-contrib.cfg
 
-OPENCODE_VERSION := 0.8.2
+OPENCODE_VERSION := 1.0.0
 OPENCODE_REPO    := https://github.com/Ashahell/Opencode4Aros/releases/download/v$(OPENCODE_VERSION)
 OPENCODE_ARCHIVE := OpenCode-$(OPENCODE_VERSION)-src
 OPENCODE_SRC     := $(PORTSDIR)/opencode/OpenCode-$(OPENCODE_VERSION)

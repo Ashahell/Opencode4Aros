@@ -5,12 +5,18 @@ A native AROS client for [OpenCode](https://github.com/anomalyco/opencode) 2.x, 
 The OpenCode engine keeps running on a host (Linux, macOS, a LAN box or the cloud). AROS gets:
 
 - **OpenCode**: a Zune desktop app (sessions, streaming chat, tools, permissions, diffs).
-- **OpenCode-Machine**: a worker so the agent can read AROS files and run AROS commands.
-- **OpenCode-Update**: a launcher that keeps the install current.
+- **ocworker**: a machine worker so the agent can read AROS files and run AROS commands.
+- **OCUpdate**: keeps the install current from signed releases.
 
 All three sit on `ocore-c`. Its protocol layer is generated from upstream's `openapi.json` by `tools/ocgen`, so each upstream release becomes an AROS build with little hand work.
 
-Status: Phase 1 (foundations). See [PLAN.md](PLAN.md) and the project wiki at [wiki/index.md](wiki/index.md).
+Status: 1.0. The user guide is [docs/OpenCode.md](docs/OpenCode.md) (shipped as `OpenCode.guide` and `OpenCode.html`). See [PLAN.md](PLAN.md) and the project wiki at [wiki/index.md](wiki/index.md).
+
+![The OpenCode main window on AROS](docs/screenshots/main-window.png)
+
+| | |
+|---|---|
+| ![OpenCode.guide in MultiView](docs/screenshots/guide.png) | ![Install-OpenCode with the AROS Installer](docs/screenshots/installer.png) |
 
 ## Layout
 
@@ -23,6 +29,8 @@ Status: Phase 1 (foundations). See [PLAN.md](PLAN.md) and the project wiki at [w
 | `tests/` | unit tests, replay fixtures, fuzz targets, AROS runners |
 | `spikes/` | Phase 0 feasibility probes |
 | `ci/` | AROS cross toolchain wrapper, dependency build, QEMU lane |
+| `docs/` | the user guide source and screenshots |
+| `dist/` | AROS drawer files (installer, icons), release notes, Aminet and contrib recipes |
 | `raw/`, `wiki/` | project knowledge base |
 
 ## Build
@@ -33,6 +41,7 @@ make test          # Linux: unit + replay tests under ASan/UBSan
 make fuzz          # Linux: libFuzzer targets (clang)
 make gen-check     # regenerate ocore/gen and fail on any diff
 make aros          # cross build for AROS x86_64 (needs build/sdk and build/deps)
+make docs          # OpenCode.guide and OpenCode.html from docs/OpenCode.md
 make lha           # AROS release archive
 ```
 

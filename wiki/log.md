@@ -397,3 +397,7 @@
 - Raw: raw/port/2026-12-06-e0-node22-feasibility.md
 - Updated: Risks and Open Questions
 - Updated: Porting Strategy
+
+## [2026-12-07] ingest | Phase 7 Hardening
+- Disposition: Update
+- Raw: raw/port/2026-12-07-phase7-docs-installer-v1.md

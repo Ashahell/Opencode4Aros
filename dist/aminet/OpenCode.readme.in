@@ -25,6 +25,12 @@ What is in the drawer
   OCUpdate     checks, fetches, installs and rolls back updates
   cacert.pem   CA certificates for HTTPS
   Catalogs/    Deutsch and Nederlands
+  OpenCode.guide, OpenCode.html
+               the user guide
+  Install-OpenCode
+               installs the drawer with the AROS Installer (version 44+)
+  ocworker-autostart
+               starts the worker at boot
 
 Two builds
 ----------
@@ -38,8 +44,10 @@ This archive is @NAME@.lha.
 Install
 -------
 
-Copy the OpenCode drawer anywhere, for example to Work:. Start OpenCode and
-enter the server's address (http://host:4096) and its password.
+Unpack the archive and double-click Install-OpenCode in the OpenCode drawer,
+or copy the drawer anywhere yourself, for example to Work:. Start OpenCode
+and enter the server's address (http://host:4096) and its password.
+OpenCode.guide explains the rest.
 
 On the server computer:
 

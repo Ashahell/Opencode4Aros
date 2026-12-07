@@ -6,6 +6,7 @@
 #   make gen         regenerate ocore/gen from upstream/packages/protocol/openapi.json
 #   make gen-check   regenerate into a temp dir and fail on any diff (also the golden spec)
 #   make aros        cross build libocore.a and the AROS test programs (gates: r12, libpthread)
+#   make docs        OpenCode.guide and OpenCode.html from docs/OpenCode.md (tools/docgen.py)
 #   make lha         AROS release archive in build/dist
 #   make aros-test   run the AROS test programs on the QEMU lane (ci/aros-test.sh)
 #   make apidiff OLD=x.json   API diff against the pinned spec (tools/apidiff/bound.txt)
@@ -35,7 +36,7 @@ FOLDS    := $(UPSTREAM)/packages/cli-rs/parity/fixtures/F.7/folds.json
 NET_SRC  := ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_sse.c ocore/src/oc_ws.c
 CORE_SRC := ocore/src/ocore.c ocore/src/oc_local.c ocore/src/oc_store.c $(NET_SRC) $(GEN_SRC) ocore/src/oc_rt.c
 
-.PHONY: all test test-live fuzz fuzz-replay fuzz-merge gen gen-check apidiff record aros aros-dell lha aros-test clean
+.PHONY: all test test-live fuzz fuzz-replay fuzz-merge gen gen-check apidiff record aros aros-dell lha aros-test docs clean
 all: test
 
 # ---------------------------------------------------------------- generator
@@ -150,6 +151,7 @@ $(B)/test_net_tsan: tests/net/test_net.c $(NET_SRC) | $(B)
 
 test: $(TESTS) $(B)/test_net_tsan $(B)/test_ws_tsan $(addprefix $(B)/replay_,$(FUZZ_T))
 	for ct in app/aros/catalogs/*.ct; do $(PY) tools/catcomp.py check app/aros/catalogs/OpenCode.cd $$ct || exit 1; done
+	$(MAKE) --no-print-directory docs >/dev/null
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_rt
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_golden
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_noise $(FIXTURES)/noise-xx-vectors.json $(FIXTURES)/link-v1-transcript.json
@@ -257,6 +259,15 @@ AOBJ     := $(A)/obj
 LIBOCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c ocore/src/oc_mfs.c ocore/src/oc_mproc.c ocore/src/oc_aros_tls.c ocore/src/oc_aros_crash.c ocore/src/oc_update.c ocore/src/oc_store.c \
                 ocore/src/oc_sse.c ocore/src/oc_net.c ocore/src/oc_ws.c ocore/src/oc_sys.c ocore/src/oc_local.c ocore/src/ocore.c $(GEN_SRC)
 
+OC_VERSION := $(shell sed -n 's/^\#define OC_APP_VERSION "\(.*\)"/\1/p' app/oc_version.h)
+OC_DATE    := $(shell sed -n 's/^\#define OC_APP_DATE "\(.*\)"/\1/p' app/oc_version.h)
+
+# the user guide (AmigaGuide and HTML) from docs/OpenCode.md; also part of make aros
+docs:
+	@mkdir -p $(B)/docs
+	$(PY) tools/docgen.py docs/OpenCode.md --guide $(B)/docs/OpenCode.guide --html $(B)/docs/OpenCode.html \
+	  --version $(OC_VERSION) --date $(OC_DATE)
+
 # The Dell runs an SMP master kernel whose struct Task has no tc_SpinLock; build its binaries
 # against build/sdk-dell (ci/sdk-freeze-dell.sh), output in build/aros-dell.
 aros-dell:
@@ -306,6 +317,13 @@ aros:
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Iapp -I$$AROS_DEPS/include -DOC_UPDATE_TARGET='"$(OC_TARGET)"' app/ocupdate.c \
 	  -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/app/OCUpdate; \
 	install -m 644 /etc/ssl/certs/ca-certificates.crt $(A)/app/cacert.pem; \
+	$(PY) tools/docgen.py docs/OpenCode.md --guide $(A)/app/OpenCode.guide --html $(A)/app/OpenCode.html \
+	  --version $(OC_VERSION) --date $(OC_DATE); \
+	$(PY) tools/mkicons.py $$AROS_HOSTTOOLS/ilbmtoicon $(A)/icons; \
+	for i in OpenCode OCUpdate OpenCode.guide Install-OpenCode ocworker-autostart; do cp $(A)/icons/$$i.info $(A)/app/; done; \
+	mkdir -p $(A)/app/Icons; cp $(A)/icons/drawer.info $(A)/app/Icons/drawer.info; \
+	install -m 644 dist/aros/OpenCode.install $(A)/app/OpenCode.install; \
+	install -m 755 dist/aros/Install-OpenCode dist/aros/ocworker-autostart $(A)/app/; \
 	ci/aros-gates.sh $(A)/libocore.a $(A)/tests/* $(A)/app/OpenCode $(A)/app/ocworker $(A)/app/OCUpdate
 	@ls -l $(A)/libocore.a $(A)/tests
 

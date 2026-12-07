@@ -1,0 +1,57 @@
+; OpenCode.install - AROS Installer script for OpenCode for AROS (Installer 44 or newer).
+; Started by Install-OpenCode (an IconX script) from the unpacked release drawer, which is the
+; current folder, so the sources below are relative. Copies the programs, catalogs, guide and
+; icons to <dest>/OpenCode. Settings in ENVARC:OpenCode are not touched.
+; Notes from testing on AROS: Installer 43.3 skips askdir and copies nothing, so the script
+; stops there; in 44.10, askbool returns 0 while it shows "Yes", so the script asks nothing
+; but the destination; select counts from 1. (delopts "askuser") replaces files
+; of an older install without asking.
+
+( if ( < @installer-version 2883584 )
+  ( abort "This Installer is too old for OpenCode (version 44 or newer is needed).\n\n"
+          "Copy the OpenCode drawer by hand instead, for example:\n"
+          "Copy RAM:OpenCode SYS:Utilities/OpenCode ALL CLONE" )
+)
+( if ( <> ( exists "OpenCode" ) 1 )
+  ( abort "Start Install-OpenCode from the unpacked OpenCode drawer." )
+)
+
+( set #dest
+  ( askdir
+    ( prompt "Where should OpenCode be installed?\nA drawer \"OpenCode\" is made there." )
+    ( help "OpenCode goes into a drawer called OpenCode inside the drawer you pick. "
+           "Your settings in ENVARC:OpenCode stay as they are." )
+    ( default "SYS:Utilities" )
+  )
+)
+( set #target ( tackon #dest "OpenCode" ) )
+( set @default-dest #target )
+
+( if ( = ( exists #target ) 0 )
+  ( makedir #target ( prompt "Making the drawer " #target ) ( help "" ) )
+)
+( if ( = ( exists ( cat #target ".info" ) ) 0 )
+  ( copyfiles ( prompt "Copying the drawer icon" ) ( help "" )
+    ( source "Icons/drawer.info" ) ( dest #dest ) ( newname "OpenCode.info" ) )
+)
+
+( copyfiles ( prompt "Copying OpenCode" ) ( help "" ) ( source "OpenCode" ) ( dest #target ) ( delopts "askuser" ) )
+( copyfiles ( prompt "Copying OpenCode.info" ) ( help "" ) ( source "OpenCode.info" ) ( dest #target ) ( delopts "askuser" ) )
+( copyfiles ( prompt "Copying OCUpdate" ) ( help "" ) ( source "OCUpdate" ) ( dest #target ) ( delopts "askuser" ) )
+( copyfiles ( prompt "Copying OCUpdate.info" ) ( help "" ) ( source "OCUpdate.info" ) ( dest #target ) ( delopts "askuser" ) )
+( copyfiles ( prompt "Copying ocworker" ) ( help "" ) ( source "ocworker" ) ( dest #target ) ( delopts "askuser" ) )
+( copyfiles ( prompt "Copying cacert.pem" ) ( help "" ) ( source "cacert.pem" ) ( dest #target ) ( delopts "askuser" ) )
+( copyfiles ( prompt "Copying OpenCode.guide" ) ( help "" ) ( source "OpenCode.guide" ) ( dest #target ) ( delopts "askuser" ) )
+( copyfiles ( prompt "Copying OpenCode.guide.info" ) ( help "" ) ( source "OpenCode.guide.info" ) ( dest #target ) ( delopts "askuser" ) )
+( copyfiles ( prompt "Copying OpenCode.html" ) ( help "" ) ( source "OpenCode.html" ) ( dest #target ) ( delopts "askuser" ) )
+( copyfiles ( prompt "Copying ocworker-autostart" ) ( help "" ) ( source "ocworker-autostart" ) ( dest #target ) ( delopts "askuser" ) )
+( copyfiles ( prompt "Copying ocworker-autostart.info" ) ( help "" ) ( source "ocworker-autostart.info" ) ( dest #target ) ( delopts "askuser" ) )
+( copyfiles ( prompt "Copying the catalogs" ) ( help "" )
+  ( source "Catalogs" ) ( dest ( tackon #target "Catalogs" ) ) ( all ) ( delopts "askuser" ) )
+
+( exit
+  ( cat "OpenCode is installed in " #target ".\n\n"
+        "Start the server on the host, then double-click OpenCode.\n"
+        "OpenCode.guide in the same drawer explains the rest, also how to\n"
+        "start the machine worker at boot (ocworker-autostart)." )
+)

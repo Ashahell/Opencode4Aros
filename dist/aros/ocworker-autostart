@@ -1,10 +1,11 @@
-.KEY HOME/A,REMOVE/S
+.KEY HOME/A,REMOVE/S,PROG/K
 .BRA {
 .KET }
 ; ocworker-autostart - start the OpenCode machine worker at boot (Phase 5).
 ;   Execute ocworker-autostart HOME=<folder>         turn it on, serving <folder>
 ;   Execute ocworker-autostart HOME=x REMOVE         turn it off
-; The worker must be SYS:Utilities/OpenCode/ocworker and paired once by hand
+;   PROG=<drawer>  where OpenCode is installed (default SYS:Utilities/OpenCode)
+; The worker must be PROG/ocworker and paired once by hand
 ; (ocworker <url> <join string>), which leaves ENVARC:OpenCode/machine.key, .home and .url.
 ; At boot S:OpenCode-Startup starts S:OpenCode-Run in the background (no window, no
 ; requesters, output in T:ocworker.log). It waits for the AROSTCP port and 10 s more, then
@@ -16,8 +17,8 @@ If "{REMOVE}" NOT EQ ""
   Echo "ocworker autostart: off"
   Quit 0
 EndIf
-If NOT EXISTS SYS:Utilities/OpenCode/ocworker
-  Echo "ocworker autostart: SYS:Utilities/OpenCode/ocworker is missing"
+If NOT EXISTS "{PROG$SYS:Utilities/OpenCode}/ocworker"
+  Echo "ocworker autostart: {PROG$SYS:Utilities/OpenCode}/ocworker is missing"
   Quit 10
 EndIf
 If NOT EXISTS ENVARC:OpenCode/machine.key.url
@@ -43,7 +44,7 @@ Echo "If WARN" >>S:OpenCode-Run
 Echo "  Skip net BACK" >>S:OpenCode-Run
 Echo "EndIf" >>S:OpenCode-Run
 Echo "Wait 10" >>S:OpenCode-Run
-Echo "SYS:Utilities/OpenCode/ocworker - - HOME={HOME}" >>S:OpenCode-Run
+Echo "{PROG$SYS:Utilities/OpenCode}/ocworker - - HOME={HOME}" >>S:OpenCode-Run
 Echo "; OpenCode machine worker, written by ocworker-autostart" >S:OpenCode-Startup
 Echo "If EXISTS ENVARC:OpenCode/machine.key.url" >>S:OpenCode-Startup
 Echo "  Run <NIL: >T:ocworker.log Execute S:OpenCode-Run" >>S:OpenCode-Startup

@@ -1,8 +1,8 @@
 # Phase 7 Hardening
 
-> Sources: project work log, 2026-12-05; project work log, 2026-12-06
-> Raw: [Phase 7 slice 1: large transcripts](../../raw/port/2026-12-05-phase7-large-transcripts.md); [Phase 7 slice 2: the Zune transcript and turn ends](../../raw/port/2026-12-05-phase7-transcript-and-turns.md); [Phase 7 slice 3: reconnect storms and AROSTCP stress](../../raw/port/2026-12-05-phase7-storms-and-stress.md); [Phase 7 slice 4: Mungwall and crash capture](../../raw/port/2026-12-05-phase7-mungwall-and-crash-capture.md); [Phase 7 slice 5: fuzz corpus in CI](../../raw/port/2026-12-05-phase7-fuzz-corpus-in-ci.md); [Phase 7 slice 6: 24 h soak on QEMU and the Dell](../../raw/port/2026-12-06-phase7-soak.md); [oclive: late WebSocket echoes](../../raw/port/2026-12-06-oclive-late-echo.md)
-> Updated: 2026-12-06
+> Sources: project work log, 2026-12-05; project work log, 2026-12-06; project work log, 2026-12-07
+> Raw: [Phase 7 slice 1: large transcripts](../../raw/port/2026-12-05-phase7-large-transcripts.md); [Phase 7 slice 2: the Zune transcript and turn ends](../../raw/port/2026-12-05-phase7-transcript-and-turns.md); [Phase 7 slice 3: reconnect storms and AROSTCP stress](../../raw/port/2026-12-05-phase7-storms-and-stress.md); [Phase 7 slice 4: Mungwall and crash capture](../../raw/port/2026-12-05-phase7-mungwall-and-crash-capture.md); [Phase 7 slice 5: fuzz corpus in CI](../../raw/port/2026-12-05-phase7-fuzz-corpus-in-ci.md); [Phase 7 slice 6: 24 h soak on QEMU and the Dell](../../raw/port/2026-12-06-phase7-soak.md); [oclive: late WebSocket echoes](../../raw/port/2026-12-06-oclive-late-echo.md); [Phase 7 slice 7: docs, installer, screenshots, 1.0.0](../../raw/port/2026-12-07-phase7-docs-installer-v1.md)
+> Updated: 2026-12-07
 
 ## Overview
 
@@ -18,7 +18,7 @@ Phase 7 makes the client hold up under long use before v1.0: soaks, reconnect st
 | 4 | Mungwall run of the AROS tests; crash capture to serial | done 2026-12-05 |
 | 5 | Fuzz corpus in CI | done 2026-12-05 |
 | 6 | 24 h soak on QEMU and the Dell | done 2026-12-06; 2 WebSocket echoes lost on QEMU |
-| 7 | AmigaGuide and HTML docs, Installer script, screenshots; v1.0 | next |
+| 7 | AmigaGuide and HTML docs, Installer script, screenshots; v1.0 | done 2026-12-07 on QEMU; not run on the Dell; 1.0.0 not published |
 
 ## Slice 1: large transcripts
 
@@ -114,6 +114,16 @@ Phase 7 makes the client hold up under long use before v1.0: soaks, reconnect st
 |---|---|---|---|---|
 | Dell | 129396, 0 errors | 16185, 0 failed | 17264/17264 | PASS |
 | QEMU | 129330, 0 errors | 16180, 0 failed | 17225/17227 | FAIL (2 lost) |
+
+## Slice 7: docs, installer, 1.0.0
+
+- One ASCII source, `docs/OpenCode.md`, becomes `OpenCode.guide` and `OpenCode.html` (`tools/docgen.py`, `make docs`, checked in `make test`). docgen fails on non-ASCII, links to missing nodes and guide lines over 76 columns; `@wordwrap` is not used because it joins code and table lines.
+- `tools/mkicons.py` makes PNG icons with the SDK's `ilbmtoicon`. The drawer icon ships as `Icons/drawer.info`, since the updater refuses paths outside the archive's `OpenCode/` root.
+- The lane's Installer V43.3 skips `askdir` and copies nothing; the AROS tree's V44.10 works. Both read tooltypes from Installer's own icon, so `Install-OpenCode` is an IconX script that passes `SCRIPT=OpenCode.install`. `OpenCode.install` stops on an Installer older than 44 with a note to copy by hand (seen on the lane with V43.3).
+- V44.10 quirks: `select` counts from 1, `askbool` returns 0 while showing "Yes" (so no autostart question), `run` needs full paths, and `copyfiles` asks before replacing unless `( delopts "askuser" )`.
+- On QEMU the V44.10 install filled `SYS:Utilities/OpenCode`, MultiView showed the guide, and the installed app connected. Screenshots are in `docs/screenshots/`, cropped to the program's window.
+- Lane GUI driving: mouse clicks do not arrive, `sendkey` keys do, but only to the active window.
+- 1.0.0: `make test` and both `make aros` builds pass, `ci/release.sh 1.0.0` made and signed both archives (17 files; 8421983 and 8422504 bytes) without publishing, and `aros_arch_gate.py` passes on both. The Dell could not be driven (its agent needs proto>=2).
 
 ## See Also
 
