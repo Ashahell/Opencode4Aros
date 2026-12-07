@@ -122,7 +122,7 @@ static int spit(const char *path, const char *text)
 /* ---------------------------------------------------------------- settings */
 
 /* Whether the app looks for updates by itself when the settings do not say. Builds made by the
- * AROS contrib tree pass -DOC_UPDATE_CHECK=0: AROS updates them, and the feed's targets are the
+ * AROS Ports recipe pass -DOC_UPDATE_CHECK=0: AROS updates them, and the feed's targets are the
  * project's own builds (aros-x86_64, aros-x86_64-dell), which may not match that system. */
 #ifndef OC_UPDATE_CHECK
 #define OC_UPDATE_CHECK 1

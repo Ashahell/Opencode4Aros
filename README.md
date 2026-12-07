@@ -30,7 +30,7 @@ Status: 1.0. The user guide is [docs/OpenCode.md](docs/OpenCode.md) (shipped as 
 | `spikes/` | Phase 0 feasibility probes |
 | `ci/` | AROS cross toolchain wrapper, dependency build, QEMU lane |
 | `docs/` | the user guide source and screenshots |
-| `dist/` | AROS drawer files (installer, icons), release notes, Aminet and contrib recipes |
+| `dist/` | AROS drawer files (installer, icons), release notes, Aminet readme, AROS Ports recipe (`dist/ports`) |
 | `raw/`, `wiki/` | project knowledge base |
 
 ## Build

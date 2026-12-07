@@ -7,7 +7,7 @@
 #   OpenCode-<V>-<target>.lha            one per target: aros-x86_64 (make aros, the QEMU lane's
 #                                        ABI v1 image) and aros-x86_64-dell (make aros-dell)
 #   feed-<channel>/<target>.json         signed with ~/.config/opencode-aros/release-ed25519.key
-#   OpenCode-<V>-src.tar.gz              git archive of HEAD, for the AROS contrib recipe
+#   OpenCode-<V>-src.tar.gz              git archive of HEAD, for the AROS Ports recipe
 # Release notes: dist/notes/<V>.md when it exists.
 # On GitHub (--publish, needs gh): the archives go to release v<V>, the feeds to release
 # feed-<channel> (replaced); the app reads
@@ -44,7 +44,7 @@ if [ $promote = 0 ]; then
     make $m >build/dist/$m.log 2>&1 || { tail -20 build/dist/$m.log; echo "FAIL make $m"; exit 1; }
     grep '^PASS gates' build/dist/$m.log
   done
-  # the source for the AROS contrib recipe (dist/contrib): the committed tree, without submodules
+  # the source for the AROS Ports recipe (dist/ports): the committed tree, without submodules
   rm -f "build/dist/OpenCode-$V-src.tar.gz"
   git archive --prefix="OpenCode-$V/" -o "build/dist/OpenCode-$V-src.tar.gz" HEAD
   for t in $TARGETS; do

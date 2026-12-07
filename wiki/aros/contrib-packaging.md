@@ -1,12 +1,15 @@
 # Packaging a Program for AROS Contrib
 
 > Sources: project work log, 2026-12-04; 2026-12-05
-> Raw: [Phase 6: an AROS contrib recipe for OpenCode](../../raw/port/2026-12-04-phase6-contrib-recipe.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md); [Starting without a TCP/IP stack](../../raw/port/2026-12-05-start-without-tcpip.md); [Release 1.0.0: GitHub, the contrib pull request and the Dell](../../raw/port/2026-12-07-release-1.0.0-contrib-dell.md)
+> Raw: [OpenCode moves from AROS Contrib to AROS Ports](../../raw/port/2026-12-07-aros-ports-pull-request.md); [Phase 6: an AROS contrib recipe for OpenCode](../../raw/port/2026-12-04-phase6-contrib-recipe.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md); [Starting without a TCP/IP stack](../../raw/port/2026-12-05-start-without-tcpip.md); [Release 1.0.0: GitHub, the contrib pull request and the Dell](../../raw/port/2026-12-07-release-1.0.0-contrib-dell.md)
 > Updated: 2026-12-07
 
 ## Overview
 
 AROS contrib (aros-development-team/contrib) builds third-party programs with the AROS build system. OpenCode's recipe is `dist/contrib/Networking/Apps/OpenCode/mmakefile.src`: it fetches the release's source archive and builds the three programs with mmake's macros against contrib's own curl, openssl and jansson.
+
+> **Status: Outdated** (2026-12-07)
+> Contrib was the wrong destination: OpenCode is a port, so the owner moved it to the AROS Ports tree. Contrib pull request 97 is closed; the recipe is now `network/opencode` in aros-development-team/ports#28. See [Packaging a Program for AROS Ports](ports-packaging.md).
 
 ## How a contrib recipe is put together
 
@@ -43,6 +46,9 @@ AROS contrib (aros-development-team/contrib) builds third-party programs with th
 - The docs step now runs `$(PYTHON) $(OPENCODE_SRC)/tools/docgen.py` (the AROS build needs Python anyway) to install `OpenCode.guide`.
 - Build in the AROS tree: `rc=0`, `$VER: OpenCode 1.0.0 (07.12.2026)`, `@$VER: OpenCode.guide 1.0.0 (07.12.2026)`. Commit b9295f00 on the fork branch; pull request 97 retitled "Networking/Apps/OpenCode: add OpenCode for AROS 1.0.0", still open.
 
+> **Status: Outdated** (2026-12-07)
+> Contrib was the wrong destination: OpenCode is a port, so the owner moved it to the AROS Ports tree. Contrib pull request 97 is closed; the recipe is now `network/opencode` in aros-development-team/ports#28. See [Packaging a Program for AROS Ports](ports-packaging.md).
+
 ## A TCP/IP stack is needed at start
 
 AROS net.lib's autoinit (`_STI_200_openSockets`) opens bsdsocket.library when a program starts, if the program references `SocketBase`. All OpenCode builds link it, so without a running stack each program shows "Unable to open bsdsocket.library version 4 or later" and waits. A boot ISO starts no stack. To start AROSTCP from RAM:, copy the whole `SYS:System/Network/AROSTCP` folder (it loads `inet.prot` and other modules from `Libs` beside the program) and `Run >NIL:` it; `Run >DEBUG:` fails with "filesystem action type unknown".
@@ -62,6 +68,7 @@ AROS net.lib's autoinit (`_STI_200_openSockets`) opens bsdsocket.library when a 
 
 ## See Also
 
+- [Packaging a Program for AROS Ports](ports-packaging.md)
 - [AROS-contrib Components](aros-contrib-components.md)
 - [Phase 6 Updater and Release Pipeline](../port/phase6-updater.md)
 - [LHA Archives for AROS](lha-archives.md)

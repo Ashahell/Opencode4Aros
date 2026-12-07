@@ -407,3 +407,10 @@
 - Raw: raw/port/2026-12-07-release-1.0.0-contrib-dell.md
 - Updated: Packaging a Program for AROS Contrib
 - Updated: Phase 7 Hardening
+
+## [2026-12-07] ingest | Packaging a Program for AROS Ports
+- Disposition: New; Update
+- Raw: raw/port/2026-12-07-aros-ports-pull-request.md
+- Updated: Packaging a Program for AROS Contrib
+- Updated: Phase 6 Updater and Release Pipeline
+- Updated: Phase 7 Hardening

@@ -233,7 +233,7 @@ Settings live in `ENVARC:OpenCode/update`, one `key=value` per line:
 | feed | where the release feeds are | the project's GitHub releases |
 | ca | certificate file for HTTPS | `cacert.pem` in the OpenCode drawer |
 
-OpenCode built by the AROS contrib tree does not check for updates: AROS updates it.
+OpenCode built by the AROS build (from AROS Ports) does not check for updates: AROS updates it.
 
 ## Settings
 

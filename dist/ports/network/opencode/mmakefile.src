@@ -6,8 +6,8 @@
 # OCUpdate, with the user guide OpenCode.guide (made from docs/OpenCode.md with Python, which
 # the AROS build needs anyway). Source: https://github.com/Ashahell/Opencode4Aros (MIT licence).
 #
-# The sources come from the project's release (OpenCode-<version>-src.tar.gz); they are built
-# against contrib's curl, openssl and jansson. The app does not look for updates by itself in
+# The sources come from the project's release (OpenCode-<version>-src.tar.gz, hash in
+# SHA256SUMS); they are built against contrib's curl, openssl and jansson. The app does not look for updates by itself in
 # this build (OC_UPDATE_CHECK=0): AROS updates it. "check=1" in ENVARC:OpenCode/update turns
 # the checks on; they fetch the project's own aros-x86_64 builds.
 
@@ -21,31 +21,31 @@ OPENCODE_OBJ     := $(GENDIR)/$(CURDIR)
 TARGETDIR        := $(AROS_CONTRIB)/Networking/Apps/OpenCode
 
 # The code is 64-bit only.
-#MM- contrib-networking-apps : contrib-networking-apps-opencode-$(AROS_TARGET_CPU)
-#MM- contrib-networking-apps-opencode-x86_64 : contrib-networking-apps-opencode
+#MM- ports-network : ports-network-opencode-$(AROS_TARGET_CPU)
+#MM- ports-network-opencode-x86_64 : ports-network-opencode
 
-#MM- contrib-networking-apps-opencode : \
-#MM     contrib-networking-apps-opencode-app \
-#MM     contrib-networking-apps-opencode-ocworker \
-#MM     contrib-networking-apps-opencode-ocupdate \
-#MM     contrib-networking-apps-opencode-catalogs \
-#MM     contrib-networking-apps-opencode-docs
+#MM- ports-network-opencode : \
+#MM     ports-network-opencode-app \
+#MM     ports-network-opencode-ocworker \
+#MM     ports-network-opencode-ocupdate \
+#MM     ports-network-opencode-catalogs \
+#MM     ports-network-opencode-docs
 
-#MM contrib-networking-apps-opencode-app : contrib-networking-apps-opencode-deps
-#MM contrib-networking-apps-opencode-ocworker : contrib-networking-apps-opencode-deps
-#MM contrib-networking-apps-opencode-ocupdate : contrib-networking-apps-opencode-deps
-#MM contrib-networking-apps-opencode-catalogs : contrib-networking-apps-opencode-fetch
-#MM contrib-networking-apps-opencode-docs : contrib-networking-apps-opencode-fetch
+#MM ports-network-opencode-app : ports-network-opencode-deps
+#MM ports-network-opencode-ocworker : ports-network-opencode-deps
+#MM ports-network-opencode-ocupdate : ports-network-opencode-deps
+#MM ports-network-opencode-catalogs : ports-network-opencode-fetch
+#MM ports-network-opencode-docs : ports-network-opencode-fetch
 
-#MM- contrib-networking-apps-opencode-deps : \
+#MM- ports-network-opencode-deps : \
 #MM     includes \
 #MM     linklibs \
 #MM     workbench-libs-application-includes \
 #MM     contrib-curl \
 #MM     development-jansson \
-#MM     contrib-networking-apps-opencode-fetch
+#MM     ports-network-opencode-fetch
 
-%fetch mmake=contrib-networking-apps-opencode-fetch archive=$(OPENCODE_ARCHIVE) \
+%fetch mmake=ports-network-opencode-fetch archive=$(OPENCODE_ARCHIVE) \
     destination=$(PORTSDIR)/opencode location=$(PORTSSOURCEDIR) \
     archive_origins=$(OPENCODE_REPO) suffixes="tar.gz"
 
@@ -71,28 +71,33 @@ OPENCODE_ATOMIC_LIBS := atomic
 endif
 OPENCODE_LIBS := curl ssl crypto z zstd brotlidec brotlicommon jansson $(OPENCODE_ATOMIC_LIBS)
 
-%build_prog mmake=contrib-networking-apps-opencode-app progname=OpenCode \
+%build_prog mmake=ports-network-opencode-app progname=OpenCode \
     files="$(APP_FILES) $(OCORE)" targetdir=$(TARGETDIR) objdir=$(OPENCODE_OBJ)/app \
     uselibs="$(OPENCODE_LIBS) iffparse locale"
 
-%build_prog mmake=contrib-networking-apps-opencode-ocworker progname=ocworker \
+%build_prog mmake=ports-network-opencode-ocworker progname=ocworker \
     files="$(OPENCODE_SRC)/worker/ocworker $(OCORE)" targetdir=$(TARGETDIR) objdir=$(OPENCODE_OBJ)/ocworker \
     uselibs="$(OPENCODE_LIBS)"
 
-%build_prog mmake=contrib-networking-apps-opencode-ocupdate progname=OCUpdate \
+%build_prog mmake=ports-network-opencode-ocupdate progname=OCUpdate \
     files="$(OPENCODE_SRC)/app/ocupdate $(OCORE)" targetdir=$(TARGETDIR) objdir=$(OPENCODE_OBJ)/ocupdate \
     uselibs="$(OPENCODE_LIBS)"
 
 # app/aros/strings.h is in the source; only the catalogs are made here.
-%build_catalogs mmake=contrib-networking-apps-opencode-catalogs name=OpenCode subdir=. \
+%build_catalogs mmake=ports-network-opencode-catalogs name=OpenCode subdir=. \
     catalogs="deutsch nederlands" source= description=$(OPENCODE_SRC)/app/aros/catalogs/OpenCode \
     srcdir=$(OPENCODE_SRC)/app/aros/catalogs dir=$(TARGETDIR)/Catalogs
 
 #MM
-contrib-networking-apps-opencode-docs :
+ports-network-opencode-docs :
 	@$(MKDIR) $(TARGETDIR)
 	@$(CP) $(OPENCODE_SRC)/LICENSE $(TARGETDIR)/LICENSE
 	@$(CP) $(OPENCODE_SRC)/dist/contrib/OpenCode.readme $(TARGETDIR)/OpenCode.readme
+	@$(CP) $(SRCDIR)/$(CURDIR)/README.md $(TARGETDIR)/README.md
+	@$(CP) $(OPENCODE_SRC)/dist/aros/ocworker-autostart $(TARGETDIR)/ocworker-autostart
+	@for i in OpenCode OCUpdate OpenCode.guide ocworker-autostart; do \
+	    $(CP) $(SRCDIR)/$(CURDIR)/icons/$$i.info $(TARGETDIR)/$$i.info; done
+	@$(CP) $(SRCDIR)/$(CURDIR)/icons/drawer.info $(TARGETDIR).info
 	@$(PYTHON) $(OPENCODE_SRC)/tools/docgen.py $(OPENCODE_SRC)/docs/OpenCode.md \
 	    --guide $(TARGETDIR)/OpenCode.guide --version $(OPENCODE_VERSION) \
 	    --date $$(sed -n 's/^#define OC_APP_DATE "\(.*\)"/\1/p' $(OPENCODE_SRC)/app/oc_version.h)
