@@ -401,3 +401,9 @@
 ## [2026-12-07] ingest | Phase 7 Hardening
 - Disposition: Update
 - Raw: raw/port/2026-12-07-phase7-docs-installer-v1.md
+
+## [2026-12-07] ingest | Phase 6 Updater and Release Pipeline (release 1.0.0)
+- Disposition: Update
+- Raw: raw/port/2026-12-07-release-1.0.0-contrib-dell.md
+- Updated: Packaging a Program for AROS Contrib
+- Updated: Phase 7 Hardening

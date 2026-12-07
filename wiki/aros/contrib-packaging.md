@@ -1,8 +1,8 @@
 # Packaging a Program for AROS Contrib
 
 > Sources: project work log, 2026-12-04; 2026-12-05
-> Raw: [Phase 6: an AROS contrib recipe for OpenCode](../../raw/port/2026-12-04-phase6-contrib-recipe.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md); [Starting without a TCP/IP stack](../../raw/port/2026-12-05-start-without-tcpip.md)
-> Updated: 2026-12-05
+> Raw: [Phase 6: an AROS contrib recipe for OpenCode](../../raw/port/2026-12-04-phase6-contrib-recipe.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md); [Starting without a TCP/IP stack](../../raw/port/2026-12-05-start-without-tcpip.md); [Release 1.0.0: GitHub, the contrib pull request and the Dell](../../raw/port/2026-12-07-release-1.0.0-contrib-dell.md)
+> Updated: 2026-12-07
 
 ## Overview
 
@@ -36,6 +36,12 @@ AROS contrib (aros-development-team/contrib) builds third-party programs with th
 - The programs link libpthread through contrib's curl. The project's own builds forbid it because older systems' stdc.library lacks `__stdc_set_taskexit`; a contrib build ships with the stdc.library of the same AROS build.
 - Run on AROS built from the same tree (ISO in QEMU, AROSTCP started by hand): OCUpdate STATUS worked; OpenCode printed `PASS desktop: connected, 200 sessions, ...` with `lang deutsch: _Neue Sitzung` (the FlexCat catalog, umlauts as ISO-8859-1). libpthread caused no problem there.
 - 0.8.2 (the recipe's version) is released with its source archive (2026-12-05, dev channel). The recipe, without `miami net`, builds from the published archive (`PASS gates: 3 file(s), r12=0, libpthread absent`); a local branch `networking-apps-opencode` in the contrib clone holds it. Pull request opened 2026-12-05: https://github.com/aros-development-team/contrib/pull/97 (from the fork `Ashahell/contrib`), waiting for review.
+
+### 1.0.0 (2026-12-07)
+
+- The recipe moved to 1.0.0. Its first build failed to link OpenCode (`U oc_crash_install`, `U oc_crash_task`): `OCORE_FILES` lacked `oc_aros_crash`, which the project's Makefile gained in Phase 7. The recipe's file lists must follow the Makefile's; a rebuild of the recipe in the AROS tree is the check.
+- The docs step now runs `$(PYTHON) $(OPENCODE_SRC)/tools/docgen.py` (the AROS build needs Python anyway) to install `OpenCode.guide`.
+- Build in the AROS tree: `rc=0`, `$VER: OpenCode 1.0.0 (07.12.2026)`, `@$VER: OpenCode.guide 1.0.0 (07.12.2026)`. Commit b9295f00 on the fork branch; pull request 97 retitled "Networking/Apps/OpenCode: add OpenCode for AROS 1.0.0", still open.
 
 ## A TCP/IP stack is needed at start
 

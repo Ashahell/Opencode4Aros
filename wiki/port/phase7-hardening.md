@@ -1,7 +1,7 @@
 # Phase 7 Hardening
 
 > Sources: project work log, 2026-12-05; project work log, 2026-12-06; project work log, 2026-12-07
-> Raw: [Phase 7 slice 1: large transcripts](../../raw/port/2026-12-05-phase7-large-transcripts.md); [Phase 7 slice 2: the Zune transcript and turn ends](../../raw/port/2026-12-05-phase7-transcript-and-turns.md); [Phase 7 slice 3: reconnect storms and AROSTCP stress](../../raw/port/2026-12-05-phase7-storms-and-stress.md); [Phase 7 slice 4: Mungwall and crash capture](../../raw/port/2026-12-05-phase7-mungwall-and-crash-capture.md); [Phase 7 slice 5: fuzz corpus in CI](../../raw/port/2026-12-05-phase7-fuzz-corpus-in-ci.md); [Phase 7 slice 6: 24 h soak on QEMU and the Dell](../../raw/port/2026-12-06-phase7-soak.md); [oclive: late WebSocket echoes](../../raw/port/2026-12-06-oclive-late-echo.md); [Phase 7 slice 7: docs, installer, screenshots, 1.0.0](../../raw/port/2026-12-07-phase7-docs-installer-v1.md)
+> Raw: [Phase 7 slice 1: large transcripts](../../raw/port/2026-12-05-phase7-large-transcripts.md); [Phase 7 slice 2: the Zune transcript and turn ends](../../raw/port/2026-12-05-phase7-transcript-and-turns.md); [Phase 7 slice 3: reconnect storms and AROSTCP stress](../../raw/port/2026-12-05-phase7-storms-and-stress.md); [Phase 7 slice 4: Mungwall and crash capture](../../raw/port/2026-12-05-phase7-mungwall-and-crash-capture.md); [Phase 7 slice 5: fuzz corpus in CI](../../raw/port/2026-12-05-phase7-fuzz-corpus-in-ci.md); [Phase 7 slice 6: 24 h soak on QEMU and the Dell](../../raw/port/2026-12-06-phase7-soak.md); [oclive: late WebSocket echoes](../../raw/port/2026-12-06-oclive-late-echo.md); [Phase 7 slice 7: docs, installer, screenshots, 1.0.0](../../raw/port/2026-12-07-phase7-docs-installer-v1.md); [Release 1.0.0: GitHub, the contrib pull request and the Dell](../../raw/port/2026-12-07-release-1.0.0-contrib-dell.md)
 > Updated: 2026-12-07
 
 ## Overview
@@ -18,7 +18,7 @@ Phase 7 makes the client hold up under long use before v1.0: soaks, reconnect st
 | 4 | Mungwall run of the AROS tests; crash capture to serial | done 2026-12-05 |
 | 5 | Fuzz corpus in CI | done 2026-12-05 |
 | 6 | 24 h soak on QEMU and the Dell | done 2026-12-06; 2 WebSocket echoes lost on QEMU |
-| 7 | AmigaGuide and HTML docs, Installer script, screenshots; v1.0 | done 2026-12-07 on QEMU; not run on the Dell; 1.0.0 not published |
+| 7 | AmigaGuide and HTML docs, Installer script, screenshots; v1.0 | done 2026-12-07; 1.0.0 published and installed on the Dell |
 
 ## Slice 1: large transcripts
 
@@ -124,6 +124,7 @@ Phase 7 makes the client hold up under long use before v1.0: soaks, reconnect st
 - On QEMU the V44.10 install filled `SYS:Utilities/OpenCode`, MultiView showed the guide, and the installed app connected. Screenshots are in `docs/screenshots/`, cropped to the program's window.
 - Lane GUI driving: mouse clicks do not arrive, `sendkey` keys do, but only to the active window.
 - 1.0.0: `make test` and both `make aros` builds pass, `ci/release.sh 1.0.0` made and signed both archives (17 files; 8421983 and 8422504 bytes) without publishing, and `aros_arch_gate.py` passes on both. The Dell could not be driven (its agent needs proto>=2).
+- Published the same day: `v1.0.0` on GitHub (stable, then beta and dev feeds), with its source archive. The contrib recipe in pull request 97 moved to 1.0.0; its first build failed to link (`U oc_crash_install`) because the recipe lacked `oc_aros_crash`, and it now also installs `OpenCode.guide`. The Dell got the published Dell build in `SYS:Utilities/OpenCode`; `OCUpdate CHECK` there says `OpenCode 1.0.0 is up to date (stable channel)`. Single commands to the Dell's agent go through when retried; see [Phase 6 Updater and Release Pipeline](phase6-updater.md).
 
 ## See Also
 

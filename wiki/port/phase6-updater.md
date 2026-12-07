@@ -1,8 +1,8 @@
 # Phase 6 Updater and Release Pipeline
 
 > Sources: project work log, 2026-12-04
-> Raw: [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2: host range, lh5, upstream job, Aminet](../../raw/port/2026-12-04-phase6-slice2.md); [Phase 6: first release and upstream timer](../../raw/port/2026-12-04-phase6-first-release.md); [Phase 6: an AROS contrib recipe](../../raw/port/2026-12-04-phase6-contrib-recipe.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md); [Starting without a TCP/IP stack](../../raw/port/2026-12-05-start-without-tcpip.md); [Upstream v2.4.5](../../raw/port/2026-12-05-upstream-v2.4.5.md)
-> Updated: 2026-12-05
+> Raw: [Release 1.0.0: GitHub, the contrib pull request and the Dell](../../raw/port/2026-12-07-release-1.0.0-contrib-dell.md); [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2: host range, lh5, upstream job, Aminet](../../raw/port/2026-12-04-phase6-slice2.md); [Phase 6: first release and upstream timer](../../raw/port/2026-12-04-phase6-first-release.md); [Phase 6: an AROS contrib recipe](../../raw/port/2026-12-04-phase6-contrib-recipe.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md); [Starting without a TCP/IP stack](../../raw/port/2026-12-05-start-without-tcpip.md); [Upstream v2.4.5](../../raw/port/2026-12-05-upstream-v2.4.5.md)
+> Updated: 2026-12-07
 
 ## Overview
 
@@ -93,6 +93,12 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
 - AROS `Rename` moves the files of a running program. The loaded copy stays in memory, so OCUpdate can replace itself.
 - AROS `Version` shows only version.revision ("OpenCode 0.8" for 0.8.1).
 - Found during the test: the main loop read `oc_app_info()` with no server connected, so the connect window crashed. That value is now read only when connected.
+
+## Release 1.0.0
+
+- 2026-12-07: `ci/release.sh 1.0.0 stable --publish`, then `promote 1.0.0 beta` and `dev`. `v1.0.0` is a full release with `OpenCode-1.0.0-aros-x86_64.lha` (8421983 bytes), `OpenCode-1.0.0-aros-x86_64-dell.lha` (8422504 bytes) and `OpenCode-1.0.0-src.tar.gz` (1692519 bytes); the files on GitHub match the local ones.
+- The Dell now has the app in `SYS:Utilities/OpenCode` (before, only the worker was installed there). `OCUpdate STATUS`: `installed 1.0.0, target aros-x86_64-dell, channel stable`; `OCUpdate CHECK`: `OpenCode 1.0.0 is up to date (stable channel)`.
+- Its agent (e6320) refuses many jobs with "exec_result carries no 'proto' field ... (needs proto>=2)"; one command per job, retried, goes through. An exec sometimes shows the previous command's output. Puts need `--chunked-put` and report `sha_ok=None ... MISMATCH` (no checksum from the agent), so sizes are checked with List.
 
 ## Open points
 
