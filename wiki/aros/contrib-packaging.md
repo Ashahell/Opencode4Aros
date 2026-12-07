@@ -1,7 +1,7 @@
 # Packaging a Program for AROS Contrib
 
-> Sources: project work log, 2026-12-04; 2026-12-05
-> Raw: [OpenCode moves from AROS Contrib to AROS Ports](../../raw/port/2026-12-07-aros-ports-pull-request.md); [Phase 6: an AROS contrib recipe for OpenCode](../../raw/port/2026-12-04-phase6-contrib-recipe.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md); [Starting without a TCP/IP stack](../../raw/port/2026-12-05-start-without-tcpip.md); [Release 1.0.0: GitHub, the contrib pull request and the Dell](../../raw/port/2026-12-07-release-1.0.0-contrib-dell.md)
+> Sources: Kalamatee (contrib#97 review), 2026-12-05; project work log, 2026-12-04; 2026-12-05
+> Raw: [Back to contrib: reply to the review, ports#28 closed](../../raw/port/2026-12-07-back-to-contrib.md); [Review of contrib#97 by Kalamatee](../../raw/port/2026-12-05-contrib-97-maintainer-review.md); [OpenCode moves from AROS Contrib to AROS Ports](../../raw/port/2026-12-07-aros-ports-pull-request.md); [Phase 6: an AROS contrib recipe for OpenCode](../../raw/port/2026-12-04-phase6-contrib-recipe.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md); [Starting without a TCP/IP stack](../../raw/port/2026-12-05-start-without-tcpip.md); [Release 1.0.0: GitHub, the contrib pull request and the Dell](../../raw/port/2026-12-07-release-1.0.0-contrib-dell.md)
 > Updated: 2026-12-07
 
 ## Overview
@@ -11,6 +11,9 @@ AROS contrib (aros-development-team/contrib) builds third-party programs with th
 > **Status: Outdated** (2026-12-07)
 > Contrib was the wrong destination: OpenCode is a port, so the owner moved it to the AROS Ports tree. Contrib pull request 97 is closed; the recipe is now `network/opencode` in aros-development-team/ports#28. See [Packaging a Program for AROS Ports](ports-packaging.md).
 
+> **Status: Outdated** (2026-12-07, later)
+> Reversed the same day: the maintainer's review of #97 asks for contrib with the sources in tree, and the owner chose contrib; ports#28 is closed. See [Packaging a Program for AROS Ports](ports-packaging.md).
+
 ## How a contrib recipe is put together
 
 - The `mmakefile.src` includes `$(SRCDIR)/config/aros-contrib.cfg` and hangs its metatarget on a parent one with `#MM-` lines (Networking/Apps: `contrib-networking-apps`). A per-CPU metatarget (`...-$(AROS_TARGET_CPU)`, with only `...-x86_64` defined) limits a 64-bit-only program to x86_64.
@@ -18,6 +21,8 @@ AROS contrib (aros-development-team/contrib) builds third-party programs with th
 - Libraries: `uselibs="curl ssl crypto z zstd brotlidec brotlicommon ..."` (as in `scalos/Modules/Updater.MUI`), after the metatargets `contrib-curl` and `development-jansson`. curl itself is built with `-lmiami -lnet`.
 - Each program gets its own `objdir` when several programs share source files.
 - `%build_catalogs` runs FlexCat on the `.cd` and each `.ct`; return codes below 10 (warnings) pass. With sources that only exist after the fetch, give `catalogs=` explicitly: the default list is a wildcard read before the fetch.
+
+- A maintainer review of #97 (Kalamatee, 2026-12-05) asked for the sources in the tree instead of a `%fetch`, catalogs in a `catalogs/` subdirectory with a generated `strings.h`, and several smaller fixes; see [Packaging a Program for AROS Ports](ports-packaging.md) for the list. On 2026-12-07 the owner chose contrib after all; the reply on #97 accepts the review, plans the sources in tree and asks whether a contrib build without OCUpdate is acceptable. A new contrib pull request is next (or #97 reopened).
 
 ## FlexCat and codesets
 
@@ -48,6 +53,9 @@ AROS contrib (aros-development-team/contrib) builds third-party programs with th
 
 > **Status: Outdated** (2026-12-07)
 > Contrib was the wrong destination: OpenCode is a port, so the owner moved it to the AROS Ports tree. Contrib pull request 97 is closed; the recipe is now `network/opencode` in aros-development-team/ports#28. See [Packaging a Program for AROS Ports](ports-packaging.md).
+
+> **Status: Outdated** (2026-12-07, later)
+> Reversed the same day: the maintainer's review of #97 asks for contrib with the sources in tree, and the owner chose contrib; ports#28 is closed. See [Packaging a Program for AROS Ports](ports-packaging.md).
 
 ## A TCP/IP stack is needed at start
 

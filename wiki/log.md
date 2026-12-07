@@ -414,3 +414,15 @@
 - Updated: Packaging a Program for AROS Contrib
 - Updated: Phase 6 Updater and Release Pipeline
 - Updated: Phase 7 Hardening
+
+## [2026-12-07] ingest | Packaging a Program for AROS Ports (contrib#97 review)
+- Disposition: Update; Disputed
+- Raw: raw/port/2026-12-05-contrib-97-maintainer-review.md
+- Updated: Packaging a Program for AROS Contrib
+
+## [2026-12-07] lint | 0 issues found, 0 auto-fixed
+
+## [2026-12-07] ingest | Packaging a Program for AROS Contrib (back to contrib)
+- Disposition: Update
+- Raw: raw/port/2026-12-07-back-to-contrib.md
+- Updated: Packaging a Program for AROS Ports
