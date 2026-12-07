@@ -426,3 +426,7 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-07-back-to-contrib.md
 - Updated: Packaging a Program for AROS Ports
+
+## [2026-12-07] ingest | aros-mcp: MCP on AROS (410340a tested)
+- Disposition: Update
+- Raw: raw/aros/2026-12-07-aros-mcp-410340a-qemu-dell-test.md
