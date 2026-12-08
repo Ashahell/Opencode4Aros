@@ -60,6 +60,16 @@ struct oc_net {
 
 static char *dup0(const char *s) { if (!s) return NULL; size_t n = strlen(s) + 1; char *p = malloc(n); if (p) memcpy(p, s, n); return p; }
 
+/* Request bodies and extra header lines may carry a credential (a Bearer in an MCP server's
+ * config, say): they are cleared before they are freed. Volatile stores, so the compiler keeps them. */
+static void wipe(void *p, size_t n) { volatile unsigned char *v = p; while (n--) *v++ = 0; }
+static void free_wiped(void *p, size_t n) { if (p) { wipe(p, n); free(p); } }
+static void slist_free_wiped(struct curl_slist *l)
+{
+    for (struct curl_slist *e = l; e; e = e->next) if (e->data) wipe(e->data, strlen(e->data));
+    curl_slist_free_all(l);
+}
+
 /* ------------------------------------------------------------------ owner side */
 oc_net *oc_net_new(const oc_net_cfg *cfg)
 {
@@ -104,6 +114,7 @@ static uint64_t enqueue(oc_net *n, const char *method, const char *path, const c
         if (!headers[1]) continue;
         char h[512]; snprintf(h, sizeof h, "%s: %s", headers[0], headers[1]);
         j->extra = curl_slist_append(j->extra, h);
+        wipe(h, sizeof h);
     }
     oc_lock_take(n->lock);
     j->id = ++n->next_id;
@@ -147,7 +158,7 @@ int oc_net_transport(void *ctx, const oc_req *rq, oc_resp *resp)
     size_t len = js ? strlen(js) : rq->raw_len;
     const char *ctype = js ? "application/json" : rq->raw_type;
     oc_net_reply *r = oc_net_call(n, rq->method, rq->path, rq->headers, ctype, body, len);
-    free(js);
+    free_wiped(js, js ? len : 0);
     memset(resp, 0, sizeof *resp);
     if (!r || (r->err != OC_NET_OK && r->err != OC_NET_EAUTH)) { oc_net_reply_free(r); return -1; }
     resp->status = r->status;
@@ -193,7 +204,7 @@ void oc_net_set_auth(oc_net *n, const char *user, const char *password)
 {
     oc_lock_take(n->lock);
     free(n->user); n->user = dup0(user ? user : "opencode");
-    free(n->password); n->password = dup0(password);
+    free_wiped(n->password, n->password ? strlen(n->password) : 0); n->password = dup0(password);
     n->st.auth_failed = 0;
     oc_lock_give(n->lock);
     oc_task_wake(n->task);
@@ -324,10 +335,10 @@ static void finish_job(oc_net *n, job *j, CURLcode rc)
         if (!r->body) r->body = dup0("");
     }
     if (j->easy) { curl_multi_remove_handle(n->multi, j->easy); curl_easy_cleanup(j->easy); }
-    curl_slist_free_all(j->hdr);
-    curl_slist_free_all(j->extra);
+    slist_free_wiped(j->hdr);
+    slist_free_wiped(j->extra);
     oc_sync *sy = j->sync;
-    free(j->rbuf); free(j->url); free(j->body); free(j);
+    free(j->rbuf); free(j->url); free_wiped(j->body, j->blen + 1); free(j);
     oc_lock_take(n->lock);
     n->st.replies++;
     if (r && r->err == OC_NET_EAUTH) n->st.auth_failed = 1;
@@ -524,8 +535,8 @@ static void net_main(oc_task *self, void *arg)
         if (q->sync) { q->sync->r = r; q->sync->done = 1; }
         else if (r) { if (n->outq_tail) n->outq_tail->next = r; else n->outq = r; n->outq_tail = r; }
         oc_lock_give(n->lock);
-        curl_slist_free_all(q->extra);
-        free(q->url); free(q->body); free(q);
+        slist_free_wiped(q->extra);
+        free(q->url); free_wiped(q->body, q->blen + 1); free(q);
         q = nx;
     }
     if (n->multi) curl_multi_cleanup(n->multi);
@@ -565,7 +576,7 @@ void oc_net_free(oc_net *n)
     while ((r = oc_net_take(n))) oc_net_reply_free(r);
     oc_evq_free(&n->evq);
     if (n->lock) oc_lock_free(n->lock);
-    free(n->base); free(n->user); free(n->password); free(n->cafile);
+    free(n->base); free(n->user); free_wiped(n->password, n->password ? strlen(n->password) : 0); free(n->cafile);
     free(n);
 }
 

@@ -1,8 +1,8 @@
 # aros-mcp: MCP on AROS
 
-> Sources: JJDSNT/aros-mcp, 2026-12-06; JJDSNT/aros-mcp 410340a and CoolCat's update message, 2026-12-07; project work log, 2026-12-06 and 2026-12-07
-> Raw: [aros-mcp's OpenCode bridge tried on the QEMU lane](../../raw/aros/2026-12-06-aros-mcp-opencode-bridge-trial.md); [aros-mcp 410340a tested on the QEMU lane and the Dell](../../raw/aros/2026-12-07-aros-mcp-410340a-qemu-dell-test.md)
-> Updated: 2026-12-07
+> Sources: JJDSNT/aros-mcp, 2026-12-06; JJDSNT/aros-mcp 410340a and CoolCat's update message, 2026-12-07; JJDSNT/aros-mcp f5a7252 (ISSUE-0029) and CoolCat's message, 2026-12-07; project work log, 2026-12-06 and 2026-12-07
+> Raw: [aros-mcp's OpenCode bridge tried on the QEMU lane](../../raw/aros/2026-12-06-aros-mcp-opencode-bridge-trial.md); [aros-mcp 410340a tested on the QEMU lane and the Dell](../../raw/aros/2026-12-07-aros-mcp-410340a-qemu-dell-test.md); [aros-mcp f5a7252: the fixes retested on the QEMU lane](../../raw/aros/2026-12-08-aros-mcp-f5a7252-fixes-retest.md); [Catalog names german/dutch, and request bodies wiped in oc_net](../../raw/port/2026-12-08-catalog-names-and-request-wipe.md)
+> Updated: 2026-12-08
 
 ## Overview
 
@@ -38,12 +38,38 @@ CoolCat listed: SDK-specific builds with the ABI named in the binaries, optional
 
 - Builds: `build/ext/build-mcp2.sh` and `build/ext/build-mcptls.sh` (local, not in git) with the project toolchain; gates pass.
 - Problems found:
+
+> **Status: Outdated** (2026-12-08)
+> All four are fixed in f5a7252 and the fixes hold on the QEMU lane; see the next section. The hang came from a token of the wrong form, refused in the library before anything was sent.
+
   - A wrong `NATIVETOKEN` hangs at "listing the native tools" until `SECONDS` runs out, with no refusal; the README says "A refusal stops the bridge".
   - A wrong `NATIVECA` is retried with backoff 500 ms to 8000 ms, and the note does not name the certificate reason.
   - An engine 401 is reported well and not retried, but the exit code is 0.
   - `mcpattach` against OpenCode for AROS 1.0.0 fails to link (`U oc_crash_task`) until `oc_aros_crash.c` is added; aros-mcp's file lists are 0.8.2's.
 - Patches 0001–0003 (Status-window AROS tools, one MCP servers list, servers managed on the engine) target 0.8.2. They merge onto 1.0.0 without conflicts and the merged app builds and passes the arch gate; not run yet. Their new strings are English only, and 0003 keeps its list in `ENVARC:`.
 - Not tested: direct mode, DNS-SD at run time, the patched app running, m68k, SMP.
+
+## Fixes in f5a7252 retested (2026-12-08)
+
+aros-mcp's ISSUE-0029 answers the 410340a findings. Retested on the QEMU lane against the lane's own v2.4.5 engine, with a TLS + Bearer `mcpserver` and a plaintext one:
+
+| Case | Exit | What the bridge said |
+|---|---|---|
+| Pairing, ordinary end (`SECONDS`) | 0 | paired, attached |
+| Native token of the wrong form | 10 | "no native call can be made: invalid token: 16 to 256 characters ..."; not retried |
+| Well-formed wrong native token | 10 | "the native endpoint refused its token (HTTP 401); not retried" |
+| Wrong `NATIVECA` | 10 | "the certificate is not from a trusted authority"; "check NATIVECA and NATIVENAME; not retried" |
+| Engine 401 (bad session token) | 10 | "the engine refused the credentials (pair again, or check the password); not retried" |
+| TLS against a plaintext endpoint | 0 | reason named ("not a TLS server, or nothing in common"), retried with backoff |
+
+- Gates PASS. No token or pairing code in any log or output. Small leftovers: a `-Wsometimes-uninitialized` warning in `src/net/mcp_call.c`, and the shell's "returned with unfreed signal 0x10000" after an ordinary end.
+- All five patches (0005 puts the new strings in `OpenCode.cd`, German and Dutch) now apply to this project's 1.0.0 with `patch -p1`; the patched app builds with no warnings, gates pass, and `catcomp.py check` passes both translations. Not run on AROS here; CoolCat's bench passed it with the German catalog.
+- Two points CoolCat left for this project, both confirmed:
+  - **Catalog names.** AROS's languages are `german` and `dutch` (`german.language`, `Locale/Catalogs/german`). The project ships `Catalogs/deutsch` and `Catalogs/nederlands`, which locale.library finds only when `LANG` names them; earlier German tests passed `LANG=deutsch`.
+
+> **Status: Outdated** (2026-12-08)
+> Tested on the lane: locale.library tries the native name (`deutsch`) first and then the on-disk name (`german`), so the old folders were found from Locale prefs as well. Not a bug; the catalogs were still renamed to `german` and `dutch`, as AROS names its own. The request bodies are now wiped before they are freed. See [Phase 4 Desktop Parity](../port/phase4-parity.md).
+  - **Request bodies.** `oc_net.c` serialises the body with `json_dumps`, copies it into the job, and frees both without wiping. Only patch 0003 sends a credential in a body.
 
 ## For this port
 

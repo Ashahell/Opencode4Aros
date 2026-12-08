@@ -310,6 +310,8 @@ aros:
 	  app/oc_view.c app/oc_form.c -L$(A) -locore $(ALIBS) -lm -o $(A)/tests/trbig; \
 	mkdir -p $(A)/app; \
 	$(PY) tools/catcomp.py header app/aros/catalogs/OpenCode.cd app/aros/strings.h; \
+	for d in $(A)/app/Catalogs/*/; do [ -d "$$d" ] || continue; l=$$(basename $$d); \
+	  [ -e app/aros/catalogs/$$l.ct ] || { rm -f $$d/OpenCode.catalog; rmdir $$d; }; done; \
 	for ct in app/aros/catalogs/*.ct; do l=$$(basename $$ct .ct); mkdir -p $(A)/app/Catalogs/$$l; \
 	  $(PY) tools/catcomp.py catalog app/aros/catalogs/OpenCode.cd $$ct $(A)/app/Catalogs/$$l/OpenCode.catalog; done; \
 	$$AROS_CC $$AROS_CFLAGS -Wno-pointer-sign $(ACFLAGS) -Iapp -Iapp/aros -I$$AROS_DEPS/include -DOC_UPDATE_TARGET='"$(OC_TARGET)"' app/aros/opencode.c app/aros/transcript.c \

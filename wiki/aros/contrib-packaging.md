@@ -1,8 +1,8 @@
 # Packaging a Program for AROS Contrib
 
 > Sources: Kalamatee (contrib#97 review), 2026-12-05; project work log, 2026-12-04; 2026-12-05
-> Raw: [Back to contrib: reply to the review, ports#28 closed](../../raw/port/2026-12-07-back-to-contrib.md); [Review of contrib#97 by Kalamatee](../../raw/port/2026-12-05-contrib-97-maintainer-review.md); [OpenCode moves from AROS Contrib to AROS Ports](../../raw/port/2026-12-07-aros-ports-pull-request.md); [Phase 6: an AROS contrib recipe for OpenCode](../../raw/port/2026-12-04-phase6-contrib-recipe.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md); [Starting without a TCP/IP stack](../../raw/port/2026-12-05-start-without-tcpip.md); [Release 1.0.0: GitHub, the contrib pull request and the Dell](../../raw/port/2026-12-07-release-1.0.0-contrib-dell.md)
-> Updated: 2026-12-07
+> Raw: [Back to contrib: reply to the review, ports#28 closed](../../raw/port/2026-12-07-back-to-contrib.md); [Review of contrib#97 by Kalamatee](../../raw/port/2026-12-05-contrib-97-maintainer-review.md); [OpenCode moves from AROS Contrib to AROS Ports](../../raw/port/2026-12-07-aros-ports-pull-request.md); [Phase 6: an AROS contrib recipe for OpenCode](../../raw/port/2026-12-04-phase6-contrib-recipe.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md); [Starting without a TCP/IP stack](../../raw/port/2026-12-05-start-without-tcpip.md); [Release 1.0.0: GitHub, the contrib pull request and the Dell](../../raw/port/2026-12-07-release-1.0.0-contrib-dell.md); [aros-mcp f5a7252: the fixes retested on the QEMU lane](../../raw/aros/2026-12-08-aros-mcp-f5a7252-fixes-retest.md); [Catalog names german/dutch, and request bodies wiped in oc_net](../../raw/port/2026-12-08-catalog-names-and-request-wipe.md)
+> Updated: 2026-12-08
 
 ## Overview
 
@@ -35,9 +35,15 @@ AROS contrib (aros-development-team/contrib) builds third-party programs with th
 |---|---|
 | Source | `OpenCode-<V>-src.tar.gz` on GitHub release `v<V>` (`ci/release.sh`, `git archive`; `ocore/gen` is committed) |
 | Programs | OpenCode, ocworker, OCUpdate, each with the libocore sources |
-| Catalogs | deutsch, nederlands, in the program's `Catalogs` drawer |
+| Catalogs | deutsch, nederlands, in the program's `Catalogs` drawer (renamed german, dutch on 2026-12-08: see the status notes below) |
 | Updates | `-DOC_UPDATE_CHECK=0`: AROS updates the program; `check=1` in the settings turns checks on |
 | Install | `$(AROS_CONTRIB)/Networking/Apps/OpenCode`, with LICENSE and a readme |
+
+> **Status: Disputed**
+> The catalog drawers are named `deutsch` and `nederlands`, but AROS's language names are `german` and `dutch` (`german.language`, `Locale/Catalogs/german`). With Locale prefs set to German the catalog is not found; the German tests passed `LANG=deutsch`. Reported by CoolCat on 2026-12-07 and confirmed in the AROS tree; see [aros-mcp](aros-mcp.md).
+
+> **Status: Outdated** (2026-12-08)
+> Wrong: locale.library tries the native name (`deutsch`) and then the on-disk name (`german`), and the old folders loaded from German Locale prefs on the lane. The catalogs are now `german` and `dutch` anyway, as AROS names its own; contrib's `catalogs=` should list `german dutch`.
 
 - Checked without an AROS tree: the recipe's file lists and flags link all three programs with the project SDK and pass the gates; AROS's FlexCat, built for the host, compiles the catalogs.
 - Built in an AROS tree (AROS f4ce436d with contrib cda71d6f, pc-x86_64, gcc 10.5.0): OpenCode, ocworker, OCUpdate and both catalogs, with no gcc warnings; `$VER: OpenCode 0.8.2 (04.12.2026)`.

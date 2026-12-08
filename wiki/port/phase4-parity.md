@@ -1,8 +1,8 @@
 # Phase 4 Desktop Parity
 
 > Sources: project work log, 2026-12-03; project work log, 2026-12-04
-> Raw: [Phase 4 log](../../raw/port/2026-12-03-phase4-log.md); [Phase 4 finish log](../../raw/port/2026-12-04-phase4-finish-log.md); [Phase 4 findings](../../raw/port/2026-12-04-phase4-findings.md)
-> Updated: 2026-12-04
+> Raw: [Phase 4 log](../../raw/port/2026-12-03-phase4-log.md); [Phase 4 finish log](../../raw/port/2026-12-04-phase4-finish-log.md); [Phase 4 findings](../../raw/port/2026-12-04-phase4-findings.md); [Catalog names german/dutch, and request bodies wiped in oc_net](../../raw/port/2026-12-08-catalog-names-and-request-wipe.md)
+> Updated: 2026-12-08
 
 ## Summary
 
@@ -46,7 +46,7 @@ Open sessions get a tab row (at most 8; past 8 the oldest unselected tab closes)
 
 ## Catalogs and theming
 
-All window strings (128) come from `OpenCode.cd` through `locale.library`; Dutch and German catalogs ship, built by `tools/catcomp.py`, which `make test` also uses to check each translation. Notices from the shared C core stay English. The transcript and changes viewer backgrounds follow Zune prefs.
+All window strings (128) come from `OpenCode.cd` through `locale.library`; Dutch and German catalogs ship, built by `tools/catcomp.py`, which `make test` also uses to check each translation. Since 2026-12-08 the sources are `german.ct` and `dutch.ct` (language lines still `deutsch` and `nederlands`, as in AROS's own catalogs) and the drawers `Catalogs/german` and `Catalogs/dutch`; locale.library finds a catalog under either the native or the on-disk name from Locale prefs, but `LANG` must name the drawer. Notices from the shared C core stay English. The transcript and changes viewer backgrounds follow Zune prefs.
 
 ## Deviation notes
 

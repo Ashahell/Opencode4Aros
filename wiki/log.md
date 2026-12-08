@@ -430,3 +430,14 @@
 ## [2026-12-07] ingest | aros-mcp: MCP on AROS (410340a tested)
 - Disposition: Update
 - Raw: raw/aros/2026-12-07-aros-mcp-410340a-qemu-dell-test.md
+
+## [2026-12-08] ingest | aros-mcp: MCP on AROS (f5a7252 fixes retested)
+- Disposition: Update; Disputed
+- Raw: raw/aros/2026-12-08-aros-mcp-f5a7252-fixes-retest.md
+- Updated: Packaging a Program for AROS Contrib
+
+## [2026-12-08] ingest | Phase 4 Desktop Parity (catalogs german and dutch, request bodies wiped)
+- Disposition: Update; Disputed
+- Raw: raw/port/2026-12-08-catalog-names-and-request-wipe.md
+- Updated: aros-mcp: MCP on AROS
+- Updated: Packaging a Program for AROS Contrib

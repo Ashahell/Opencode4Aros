@@ -245,8 +245,8 @@ OpenCode built by the AROS build (from AROS Ports) does not check for updates: A
 
 `client.json` holds the server password as plain text: keep the file to yourself.
 
-OpenCode uses the language set in Locale prefs. It comes with English, German (deutsch) and
-Dutch (nederlands). Messages from the host stay English. Fonts and colours come from Zune
+OpenCode uses the language set in Locale prefs. It comes with English, German and
+Dutch. Messages from the host stay English. Fonts and colours come from Zune
 prefs.
 
 ## Troubleshooting

@@ -2709,8 +2709,9 @@ int main(void)
                                ApplicationBase ? "application.library" : "no application.library", *G.last_alert ? G.last_alert : "none");
         if (U.autotest) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", update %s", *U.result ? U.result : "no answer");
         snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", %s", *U.host_result ? U.host_result : "server version unknown");
-        if (args[15]) snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", lang %s: %s", catalog ? (const char *)args[15] : "built-in",
-                               T(MSG_NEW_SESSION_BTN));
+        if (args[15] || catalog)      /* the catalog opened, from LANG or from Locale prefs */
+            snprintf(tog + strlen(tog), sizeof tog - strlen(tog), ", lang %s: %s",
+                     catalog ? (catalog->cat_Language ? (const char *)catalog->cat_Language : "?") : "built-in", T(MSG_NEW_SESSION_BTN));
         if (args[8]) {
             oc_view_row rr[MAX_ROWS];
             const char *pj = oc_app_project(G.oc);
