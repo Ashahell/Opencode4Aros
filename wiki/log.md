@@ -441,3 +441,7 @@
 - Raw: raw/port/2026-12-08-catalog-names-and-request-wipe.md
 - Updated: aros-mcp: MCP on AROS
 - Updated: Packaging a Program for AROS Contrib
+
+## [2026-12-08] ingest | aros-mcp: MCP on AROS (patched app on the QEMU lane)
+- Disposition: Update
+- Raw: raw/aros/2026-12-08-aros-mcp-patched-app-lane-bench.md
