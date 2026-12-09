@@ -128,21 +128,23 @@ Phase 7 makes the client hold up under long use before v1.0: soaks, reconnect st
 
 ## Dell deployment (permanent)
 
-OpenCode 1.0.0 is installed on the Dell E6320 (machine "dell5", agent "e6320") at `SYS:Utilities/OpenCode`. The Dell is on the local network but no TCP ports are currently open (AROSTCP may not be running); the build host cannot directly access the Dell's filesystem.
+OpenCode 1.0.0 is installed on the Dell E6320 (machine "dell5", agent "e6320") at `SYS:Utilities/OpenCode`. The Dell is on the local network at 192.168.1.60 with AROSTCP running. The OpenCode GUI is running and connected to host `opencode serve` at http://192.168.1.81:4096.
 
-**Installed components** (all from the Dell archive `OpenCode-1.0.0-aros-x86_64-dell.lha` on GitHub): OpenCode (10701048), OCUpdate (10176872), ocworker (10217680), cacert.pem (182304), OpenCode.guide (13772), OpenCode.html (15697), icons, ocworker-autostart (2771), Catalogs/german (4492) and Catalogs/dutch (4420), drawer icon `SYS:Utilities/OpenCode.info` (2424 bytes).
+**Installed components** (all from the Dell archive `OpenCode-1.0.0-aros-x86_64-dell.lha` on GitHub): OpenCode (10701048), OCUpdate (10176872), ocworker (10217680), cacert.pem (182304), OpenCode.guide (13772), OpenCode.html (15697), icons, ocworker-autostart (2771), Catalogs/german (4492) and Catalogs/dutch (4420), drawer icon `SYS:Utilities/OpenCode.info` (2424 bytes), desktop icon `SYS:OpenCode.info` (2648).
 
 **Update status**: `OCUpdate STATUS`: `installed 1.0.0, target aros-x86_64-dell, channel stable`. `OCUpdate CHECK` over HTTPS: `OpenCode 1.0.0 is up to date (stable channel)` (rc=5).
 
 **Machine worker**: paired as machine "dell5". Identity in `ENVARC:OpenCode/` (machine.key, .home, .url). Home: `RAM:`. Autostart via `S:OpenCode-Run` + `S:OpenCode-Startup` from `S:User-Startup`; the worker waits for AROSTCP, then 10s, then runs `ocworker - -`, retrying every 3s when the link drops. The running worker is the old version in memory; the new one starts at the next Dell reboot.
 
-**Spike server** (host side, for Dell connections): `python3 build/vm/spike/spike_server.py serve --port 9292 --bulk-port 9192 --spool build/dellvm/spool --pairs build/dellvm/spool/pairs.json`. Running on port 9292 (agent control) / 9192 (bulk transfer). Spool: `build/dellvm/spool/`. Pairs: `{"name":"e6320", ...}`. Password: `build/vm/password`.
+**OpenCode GUI**: launched via `Run SYS:Utilities/OpenCode/OpenCode "http://192.168.1.81:4096" PASSWORD <password>`. Full-screen OpenCode window visible on screen. `OPENCODE_PASSWORD` set in `ENV:` on the Dell for authentication.
+
+**Network stack**: AROSTCP running on the Dell (Process 7 in `Status`).
+
+**Spike server** (host side, for Dell connections): `python3 build/vm/spike/spike_server.py serve --port 9292 --bulk-port 9192 --spool build/dellvm/spool --pairs build/dellvm/spool/pairs.json`. Running on port 9292 (agent control) / 9192 (bulk transfer). Spool: `build/dellvm/spool/`. Pairs: `{"name":"e6320", ...}`. Password: `build/vm/password`. Dell agent (e6320) connected from 192.168.1.60.
 
 **Needed for permanent operation**:
-1. AROSTCP running on the Dell (`S:ATCP-Startup` in `S:Startup-Sequence`)
-2. The OpenCode app started on the Dell (not yet done as of 2026-12-07)
-3. The spike server running when the Dell boots (worker reconnects automatically)
-4. Dell owner reboot (new ocworker starts in memory at boot)
+1. Dell owner reboot (new ocworker starts in memory at boot)
+2. Post-reboot verification of autostart and GUI launch
 
 ## See Also
 

@@ -49,10 +49,12 @@ OpenCode 1.0.0 is installed and running on the Dell E6320 (machine name "dell5",
 
 ## OpenCode GUI — RUNNING
 
-- Launched via `Run SYS:Utilities/OpenCode/OpenCode`
-- Multiple "OpenCode - connect" windows open on screen (588,285, 189x197)
+- Launched via `Run SYS:Utilities/OpenCode/OpenCode "http://192.168.1.81:4096" PASSWORD <password>`
+- Connected to host `opencode serve` at http://192.168.1.81:4096
+- Full-screen OpenCode window visible on screen (1366x750)
 - Screenshot captured via spike server `--ui-capture`
-- Icon `SYS:OpenCode.info` placed on desktop root for one-click launch
+- Desktop icon `SYS:OpenCode.info` placed on desktop root for one-click launch
+- `OPENCODE_PASSWORD` set in `ENV:` on the Dell for authentication
 
 ## Spike server (host side) — RUNNING
 
