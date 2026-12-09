@@ -47,7 +47,7 @@ Decisions, process and risks for the AROS port.
 | [Gate G0 Report](port/gate-g0-report.md) | G0 passed with conditions; spike evidence, size, carry-over items | 2026-12-02 |
 | [Phase 0 Results](port/phase0-results.md) | Spike outcomes on QEMU and the Dell; pthread, curl and SDK fixes | 2026-12-02 |
 | [The OpenCode Engine on Node 22 (E0)](port/engine-on-node22.md) | Upstream's v2.4.5 Node bundle on Node 22.23.1: Promise.try shim (client-MCP attach fails without it), minimal natives node-pty and ripgrep, about 490 MB peak at start, 200 model turns and 1 h drive.py with no growth, --jitless fails on WebAssembly; GE0 passed | 2026-12-06 |
-| [The OpenCode Engine on AROS (E1–E6)](port/engine-on-aros-e1.md) | E1: Node on AROS, UP, QEMU — licence unblocked (APL on terminills chromium-156-aros-cef); AROS master 10ff84d8 cloned and ABI-stamped; struct Task tc_SpinLock only under SMP (else tc_Pad, same size); ci/aros_arch_gate.py added and passing; SDK build and Chromium 156 checkout in progress | 2026-12-09 |
+| [OpenCode for AROS — Architecture (final)](port/architecture-final.md) | Host engine + all-C AROS client: Zune desktop, ocore-c, machine worker (ocworker), OCUpdate. Engine (opencode serve) runs on a host; AROS connects over HTTP/SSE. Chromium/Node path (E1–E6) not pursued. | 2026-12-09 |
 | [Porting Strategy](port/porting-strategy.md) | Host engine + all-C AROS stack: Zune desktop, ocore-c, machine worker | 2026-12-06 |
 | [All-C Client Design](port/c-client-design.md) | ocgen OpenAPI→C generator, ocore-c modules, AROS C constraints | 2026-12-02 |
 | [Upstream Tracking](port/upstream-tracking.md) | CI build loop and on-AROS self-update loop | 2026-12-05 |

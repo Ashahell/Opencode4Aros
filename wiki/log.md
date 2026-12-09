@@ -451,3 +451,9 @@
 - Raw: raw/port/2026-12-09-e1-inputs.md; raw/port/2026-12-09-e1-chromium-checkout.md
 - Updated: The OpenCode Engine on AROS (E1–E6); The OpenCode Engine on Node 22 (E0) (next-step pointer); Porting Strategy (Node-on-AROS option text)
 - Notes: E1 licence unblocked (terminills: chromium-156-aros-cef defaults to APL); AROS master 10ff84d8 cloned and ABI-stamped (-1); struct Task has tc_SpinLock only under SMP (else tc_Pad, same size) — mirrors Phase 2 Dell ABI trap; ci/aros_arch_gate.py added and passing; SDK make running in background; Chromium 156 pins gathered from terminills PINS / build/chromium.pin
+
+## [2026-12-09] ingest | OpenCode for AROS — final architecture decided
+- Disposition: New; Update
+- Raw: none (design decision)
+- Updated: OpenCode for AROS — Architecture (final); wiki index (E1–E6 row replaced); Porting Strategy (unchanged, already all-C)
+- Notes: Chromium/Node path (E1–E6) NOT pursued — engine (opencode serve) stays on host; AROS gets all-C Zune desktop client + ocworker machine worker + OCUpdate. Reclaimed 135 GB by removing build/e1-lane Chromium checkout. MCP via CoolCat's mcpattach bridge works on QEMU lane + Dell (O8(b) 18/18). ARexx port OPENCODE.1 verified on both lanes.
