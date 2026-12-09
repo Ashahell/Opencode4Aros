@@ -460,3 +460,9 @@
 
 ## [2026-12-09] ingest | no material: raw/port/2026-12-09-e1-status.md
 - Disposition: No material
+
+## [2026-12-09] ingest | OpenCode AROS Workbench icon
+- Disposition: New; Update
+- Raw: tools/make_opencode_icon.py (new icon drawing script); dist/ports/network/opencode/icons/OpenCode.info (built icon)
+- Updated: wiki/port/phase7-hardening.md (icon tooling note)
+- Notes: Drew 46x46 OpenCode Workbench icon with Pillow (terminal screen, </> code brackets, > prompt, cursor, INK/PAPER/ACCENT palette), joined normal+selected images with SDK ilbmtoicon using dist/aros/icons/OpenCode.info.src. Verified as Amiga Workbench tool icon. Replaced previous OpenCode.info in dist/ports/network/opencode/icons/.
