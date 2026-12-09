@@ -454,6 +454,9 @@
 
 ## [2026-12-09] ingest | OpenCode for AROS — final architecture decided
 - Disposition: New; Update
-- Raw: none (design decision)
-- Updated: OpenCode for AROS — Architecture (final); wiki index (E1–E6 row replaced); Porting Strategy (unchanged, already all-C)
-- Notes: Chromium/Node path (E1–E6) NOT pursued — engine (opencode serve) stays on host; AROS gets all-C Zune desktop client + ocworker machine worker + OCUpdate. Reclaimed 135 GB by removing build/e1-lane Chromium checkout. MCP via CoolCat's mcpattach bridge works on QEMU lane + Dell (O8(b) 18/18). ARexx port OPENCODE.1 verified on both lanes.
+- Raw: raw/port/2026-12-09-architecture-decision.md; raw/port/2026-12-09-e1-inputs.md
+- Updated: OpenCode for AROS — Architecture (final); The OpenCode Engine on AROS (E1–E6) (marked Outdated); wiki index (E1–E6 row replaced)
+- Notes: Chromium/Node path (E1–E6) NOT pursued — engine (opencode serve) stays on host; AROS gets all-C Zune desktop client + ocworker machine worker + OCUpdate. Reclaimed 135 GB by removing build/e1-lane Chromium checkout. MCP via CoolCat's mcpattach bridge works on QEMU lane + Dell (O8(b) 18/18). ARexx port OPENCODE.1 verified on both lanes. ci/aros_arch_gate.py created and tested PASS.
+
+## [2026-12-09] ingest | no material: raw/port/2026-12-09-e1-status.md
+- Disposition: No material

@@ -4,6 +4,14 @@
 > Raw: [E1 inputs](../../raw/port/2026-12-09-e1-inputs.md); [E1 Chromium checkout prep](../../raw/port/2026-12-09-e1-chromium-checkout.md); [Terminills aros-web (156 branch)](../../raw/aros/2026-12-06-terminills-aros-web-node.md); [engine-on-AROS inputs](../../raw/port/2026-12-06-engine-on-aros-inputs.md)
 > Updated: 2026-12-09
 
+> **Status: Outdated** (2026-12-09)
+> E1–E6 (run the OpenCode engine on AROS via Node/V8/Chromium) was explored and NOT pursued.
+> Licensing on `aros-web`/`chromium-aros-patches` is unresolved, the Chromium checkout is tens of GB,
+> Node integration with the Chromium 156 engine is unvalidated, and memory concerns exist on AROS
+> hardware. The shipping design is the all-C client: `opencode serve` runs on a host; AROS gets a
+> native Zune desktop client (`ocore-c`) plus `ocworker` machine worker and `OCUpdate` updater.
+> See [OpenCode for AROS — Architecture (final)](architecture-final.md).
+
 ## Overview
 
 Phase E1 of [PLAN-ENGINE-ON-AROS.md](../../PLAN-ENGINE-ON-AROS.md) runs the OpenCode engine on Node for AROS, single-process (UP), on QEMU. E0 (Linux, Node 22.23.1) passed: the v2.4.5 bundle serves the project's tests with a one-function `Promise.try` preload shim, needs only node-pty and ripgrep as natives, peaks at ~490 MB at start, and `--jitless` is not an option because WebAssembly loads at start. E1 is the port of that runtime to AROS itself.

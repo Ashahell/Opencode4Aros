@@ -1,15 +1,22 @@
 # OpenCode for AROS — Architecture (final)
 
-> Status: shipping (v1.0.0). Updated: 2026-12-09
-> Raw: none (design decision record)
+> Sources: project work log, 2026-12-09; terminills aros-web/chromium-aros-patches READMEs, 2026-12-09
+> Raw: [architecture decision record](../../raw/port/2026-12-09-architecture-decision.md); [E1 inputs and findings](../../raw/port/2026-12-09-e1-inputs.md)
+> Updated: 2026-12-09
 
 ## Overview
 
-OpenCode for AROS is a **native AROS x86_64 desktop client** (all C, Zune/MUI) that connects to a host running `opencode serve`. A companion **machine worker** (`ocworker`) lets the host's AI agent read, write, build, and run programs directly on the AROS machine.
+OpenCode for AROS is a **native AROS x86_64 desktop client** (all C, Zune/MUI) that connects to a host
+running `opencode serve`. A companion **machine worker** (`ocworker`) lets the host's AI agent read,
+write, build, and run programs directly on the AROS machine. The engine itself (`opencode serve`,
+TypeScript/Node) stays on the host. Nothing on AROS requires Chromium, V8, Node, Bun, or a JIT.
 
-The engine itself (`opencode serve`, TypeScript/Node) stays on the host. Nothing on AROS requires Chromium, V8, Node, Bun, or a JIT.
+The Chromium/Node path (plan phases E1–E6, "run the OpenCode engine on AROS itself") was explored
+and **not pursued**: licensing on `aros-web`/`chromium-aros-patches` is unresolved, the Chromium
+checkout is tens of GB, Node integration with the Chromium 156 engine is unvalidated, and memory
+concerns exist on AROS hardware. The all-C client already delivers the full desktop experience.
 
-## Architecture diagram
+## Architecture
 
 ```
 AROS (all C, native)                          Host: Linux/macOS VM, LAN box, or cloud
@@ -54,17 +61,23 @@ AROS (all C, native)                          Host: Linux/macOS VM, LAN box, or 
 
 ## What we deliberately do NOT do
 
-- **Do not port `opencode serve` to C on AROS.** The server is a large TypeScript/Node application (HTTP API, SSE, WebSocket, SQLite store, model proxy, auth). Reimplementing it in C is a multi-month effort with no benefit over running it on a host.
-- **Do not run the engine on AROS via Node/V8/Chromium (E1–E6).** That track (Node 22.23.1 on `aros-web`, Chromium 156) is blocked on licensing clarity, requires a tens-of-GB Chromium checkout, has unvalidated Node integration, and raises memory concerns on AROS hardware. The all-C client already delivers the full desktop experience.
+- **Do not port `opencode serve` to C on AROS.** The server is a large TypeScript/Node application
+  (HTTP API, SSE, WebSocket, SQLite store, model proxy, auth). Reimplementing it in C is a
+  multi-month effort with no benefit over running it on a host.
+- **Do not run the engine on AROS via Node/V8/Chromium (E1–E6).** That track (Node 22.23.1 on
+  `aros-web`, Chromium 156) is blocked on licensing clarity, requires a tens-of-GB Chromium
+  checkout, has unvalidated Node integration, and raises memory concerns on AROS hardware. The
+  all-C client already delivers the full desktop experience.
 
 ## Deployment
 
 1. Run `opencode serve --service` on a host (Linux VM, LAN box, or cloud).
 2. Install OpenCode v1.0.0 on AROS (AROS Contrib `network/opencode` or Aminet `.lha`).
 3. Launch OpenCode on AROS, connect to `http://<host>:4096`, authenticate with password/pair code.
-4. Optionally install `ocworker` on AROS and add it to `S:User-Startup` so host agents can operate on AROS files natively.
+4. Optionally install `ocworker` on AROS and add it to `S:User-Startup` so host agents can operate
+   on AROS files natively.
 
-## See also
+## See Also
 
 - [All-C client design](c-client-design.md)
 - [Phase 4 Desktop Parity](phase4-parity.md) (ARexx port, MCP, menus, clipboard)
