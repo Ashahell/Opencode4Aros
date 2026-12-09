@@ -472,3 +472,9 @@
 - Raw: raw/port/2026-12-09-icon-and-category.md
 - Updated: wiki/port/aros-icon.md (new article); wiki/index.md (new port entry); wiki/port/phase7-hardening.md (icon tooling note already present)
 - Notes: Compiled icon + category decision into wiki/port/aros-icon.md following karpathy article template with Sources/Raw/Updated headers. Category options evaluated: network (current, weak fit), devel (recommended), shell, utilities. Contrib vs ports destination still unresolved — upstream icon push on hold.
+
+## [2026-12-09] ingest | Dell E6320 deployment and spike server
+- Disposition: New; Update
+- Raw: raw/port/2026-12-09-dell-deployment.md
+- Updated: wiki/port/phase7-hardening.md (Dell deployment section with spike server info)
+- Notes: OpenCode 1.0.0 installed on Dell E6320 at SYS:Utilities/OpenCode (machine "dell5", agent "e6320"). OCUpdate CHECK: up to date on stable channel. Spike server running on port 9292/9192 with spool at build/dellvm/spool for Dell worker connections. Permanent operation needs: AROSTCP running on Dell, OpenCode app started, spike server up at boot, Dell owner reboot for new ocworker in memory. Direct Dell filesystem access not available from build host (no open TCP ports, ping only at 192.168.1.81).

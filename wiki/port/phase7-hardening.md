@@ -1,7 +1,7 @@
 # Phase 7 Hardening
 
 > Sources: project work log, 2026-12-05; project work log, 2026-12-06; project work log, 2026-12-07
-> Raw: [OpenCode moves from AROS Contrib to AROS Ports](../../raw/port/2026-12-07-aros-ports-pull-request.md); [Phase 7 slice 1: large transcripts](../../raw/port/2026-12-05-phase7-large-transcripts.md); [Phase 7 slice 2: the Zune transcript and turn ends](../../raw/port/2026-12-05-phase7-transcript-and-turns.md); [Phase 7 slice 3: reconnect storms and AROSTCP stress](../../raw/port/2026-12-05-phase7-storms-and-stress.md); [Phase 7 slice 4: Mungwall and crash capture](../../raw/port/2026-12-05-phase7-mungwall-and-crash-capture.md); [Phase 7 slice 5: fuzz corpus in CI](../../raw/port/2026-12-05-phase7-fuzz-corpus-in-ci.md); [Phase 7 slice 6: 24 h soak on QEMU and the Dell](../../raw/port/2026-12-06-phase7-soak.md); [oclive: late WebSocket echoes](../../raw/port/2026-12-06-oclive-late-echo.md); [Phase 7 slice 7: docs, installer, screenshots, 1.0.0](../../raw/port/2026-12-07-phase7-docs-installer-v1.md); [Release 1.0.0: GitHub, the contrib pull request and the Dell](../../raw/port/2026-12-07-release-1.0.0-contrib-dell.md)
+> Raw: [OpenCode moves from AROS Contrib to AROS Ports](../../raw/port/2026-12-07-aros-ports-pull-request.md); [Phase 7 slice 1: large transcripts](../../raw/port/2026-12-05-phase7-large-transcripts.md); [Phase 7 slice 2: the Zune transcript and turn ends](../../raw/port/2026-12-05-phase7-transcript-and-turns.md); [Phase 7 slice 3: reconnect storms and AROSTCP stress](../../raw/port/2026-12-05-phase7-storms-and-stress.md); [Phase 7 slice 4: Mungwall and crash capture](../../raw/port/2026-12-05-phase7-mungwall-and-crash-capture.md); [Phase 7 slice 5: fuzz corpus in CI](../../raw/port/2026-12-05-phase7-fuzz-corpus-in-ci.md); [Phase 7 slice 6: 24 h soak on QEMU and the Dell](../../raw/port/2026-12-06-phase7-soak.md); [oclive: late WebSocket echoes](../../raw/port/2026-12-06-oclive-late-echo.md); [Phase 7 slice 7: docs, installer, screenshots, 1.0.0](../../raw/port/2026-12-07-phase7-docs-installer-v1.md); [Release 1.0.0: GitHub, the contrib pull request and the Dell](../../raw/port/2026-12-07-release-1.0.0-contrib-dell.md); [Dell E6320 deployment and spike server](../../raw/port/2026-12-09-dell-deployment.md)
 > Updated: 2026-12-07
 
 ## Overview
@@ -125,6 +125,24 @@ Phase 7 makes the client hold up under long use before v1.0: soaks, reconnect st
 - Lane GUI driving: mouse clicks do not arrive, `sendkey` keys do, but only to the active window.
 - 1.0.0: `make test` and both `make aros` builds pass, `ci/release.sh 1.0.0` made and signed both archives (17 files; 8421983 and 8422504 bytes) without publishing, and `aros_arch_gate.py` passes on both. The Dell could not be driven (its agent needs proto>=2).
 - Published the same day: `v1.0.0` on GitHub (stable, then beta and dev feeds), with its source archive. The contrib recipe in pull request 97 moved to 1.0.0; its first build failed to link (`U oc_crash_install`) because the recipe lacked `oc_aros_crash`, and it now also installs `OpenCode.guide`. The Dell got the published Dell build in `SYS:Utilities/OpenCode`; `OCUpdate CHECK` there says `OpenCode 1.0.0 is up to date (stable channel)`. The same day the recipe moved to AROS Ports (aros-development-team/ports#28, `network/opencode`; Contrib #97 closed), see [Packaging a Program for AROS Ports](../aros/ports-packaging.md). Single commands to the Dell's agent go through when retried; see [Phase 6 Updater and Release Pipeline](phase6-updater.md).
+
+## Dell deployment (permanent)
+
+OpenCode 1.0.0 is installed on the Dell E6320 (machine "dell5", agent "e6320") at `SYS:Utilities/OpenCode`. The Dell is on the local network but no TCP ports are currently open (AROSTCP may not be running); the build host cannot directly access the Dell's filesystem.
+
+**Installed components** (all from the Dell archive `OpenCode-1.0.0-aros-x86_64-dell.lha` on GitHub): OpenCode (10701048), OCUpdate (10176872), ocworker (10217680), cacert.pem (182304), OpenCode.guide (13772), OpenCode.html (15697), icons, ocworker-autostart (2771), Catalogs/german (4492) and Catalogs/dutch (4420), drawer icon `SYS:Utilities/OpenCode.info` (2424 bytes).
+
+**Update status**: `OCUpdate STATUS`: `installed 1.0.0, target aros-x86_64-dell, channel stable`. `OCUpdate CHECK` over HTTPS: `OpenCode 1.0.0 is up to date (stable channel)` (rc=5).
+
+**Machine worker**: paired as machine "dell5". Identity in `ENVARC:OpenCode/` (machine.key, .home, .url). Home: `RAM:`. Autostart via `S:OpenCode-Run` + `S:OpenCode-Startup` from `S:User-Startup`; the worker waits for AROSTCP, then 10s, then runs `ocworker - -`, retrying every 3s when the link drops. The running worker is the old version in memory; the new one starts at the next Dell reboot.
+
+**Spike server** (host side, for Dell connections): `python3 build/vm/spike/spike_server.py serve --port 9292 --bulk-port 9192 --spool build/dellvm/spool --pairs build/dellvm/spool/pairs.json`. Running on port 9292 (agent control) / 9192 (bulk transfer). Spool: `build/dellvm/spool/`. Pairs: `{"name":"e6320", ...}`. Password: `build/vm/password`.
+
+**Needed for permanent operation**:
+1. AROSTCP running on the Dell (`S:ATCP-Startup` in `S:Startup-Sequence`)
+2. The OpenCode app started on the Dell (not yet done as of 2026-12-07)
+3. The spike server running when the Dell boots (worker reconnects automatically)
+4. Dell owner reboot (new ocworker starts in memory at boot)
 
 ## See Also
 
