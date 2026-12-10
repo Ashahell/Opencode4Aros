@@ -1,7 +1,7 @@
 # Harness² safe dispatch
 
 > Sources: project work log, 2026-12-10; google-research/harness2 (jb_opencode_runner.py)
-> Raw: [Harness² safe dispatch](../../raw/harness2/2026-12-10-h2-safe-dispatch.md); [The user-bus escape](../../raw/harness2/2026-12-10-h2-sandbox-bus-escape.md); [Merged into phase-2](../../raw/harness2/2026-12-10-h2-safe-dispatch-merge.md); [phase-2 pushed at f922a4b](../../raw/harness2/2026-12-10-phase-2-push-f922a4b.md); [phase-2 pushed at fbb33d7](../../raw/harness2/2026-12-10-phase-2-push-fbb33d7.md)
+> Raw: [Harness² safe dispatch](../../raw/harness2/2026-12-10-h2-safe-dispatch.md); [The user-bus escape](../../raw/harness2/2026-12-10-h2-sandbox-bus-escape.md); [Merged into phase-2](../../raw/harness2/2026-12-10-h2-safe-dispatch-merge.md); [phase-2 pushed at f922a4b](../../raw/harness2/2026-12-10-phase-2-push-f922a4b.md); [phase-2 pushed at fbb33d7](../../raw/harness2/2026-12-10-phase-2-push-fbb33d7.md); [VM boot broker](../../raw/harness2/2026-12-10-h2-vm-boot-broker.md)
 > Updated: 2026-12-10
 
 ## Summary
@@ -47,6 +47,46 @@ The sandboxed server starts with fresh state: free `opencode/*` models work as t
 provider needs its key passed with `--env`. The patch is against the staged state, so with
 `--wip` it applies on top of the working tree as it was.
 
+## VM lanes: the boot broker (`--vm`)
+
+A guest round boots a VM lane (Kitty: `tests/aros/lane_run.sh l0025 OUT`), which needs
+`systemctl --user`, `/dev/kvm` and writes under `~/Work/lanes/` — everything the sandbox takes
+away. The sandbox stays as it is; `--vm LANE` adds `tools/h2/h2vmbroker.py`, which runs
+unsandboxed beside the run and boots only when asked (design: `docs/h2-vm-boot-broker.md`).
+
+- **Asking.** The session writes `R/vm/req/<id>.json` (`{"id", "lane", "out", "reason",
+  "timeout"}`; the task text says how). The answer is `R/vm/res/<id>/`: `status`
+  (booted, refused, timeout, stopped, failed), `reason.txt`, `runner.log`, `ledger-new.txt`, `out/`
+  (the runner's outdir) and `rc`, written last. Requests are served one at a time.
+- **Refused, with nothing booted:** another lane, an unknown field, `out` not under `build/m2` of the
+  clone, any path that resolves outside the clone, a symlink leading out of the clone, a changed
+  pinned file, and every request past the grant. The grant is the owner's (`BOOTS GRANTED` /
+  `LANE` in the dispatch prompt, `H2_VM_GRANT`); the boots used are the larger of the broker's
+  ledger and the real repo's `build/m2/boots.txt`, so a run cannot spend boots the real ledger has
+  already counted.
+- **What runs outside.** Only the project's runner, pinned (`H2_VM_PIN`: it and `aros-env.sh`
+  must be byte-identical to the staged clone), on a private snapshot of the clone the session
+  cannot write. Its `make` goes back into the sandbox through a PATH shim
+  (`h2dispatch.sh --sandbox-exec`), so the session's Makefile and sources never run unsandboxed.
+- **Stopping.** The lane is stopped (`H2_VM_STOP`, default `systemctl --user stop LANE-qemu`)
+  after every request, at the wall-clock limit, when the session ends, on SIGTERM/SIGINT and when
+  `h2dispatch.sh` disappears.
+- **Ledger.** The runner writes its line to the snapshot's ledger; the broker keeps it and reports
+  it in `ledger-new.txt` and `status.txt`. With `--vm-ledger-mirror` it is also appended to the
+  real repo's ledger. **Open decision (owner):** make that the default? Without it, the real ledger
+  falls behind the lane's boot records and the next hand-run `lane_run.sh` stops with
+  "ledger mismatch" until the lines are appended by hand.
+
+```sh
+tools/h2/h2dispatch.sh --repo ~/Work/Kitty --tree TREE --task task.md --out OUT \
+    --copy build/m2/boots.txt --copy build/m2/baseline.done --vm l0025 [--vm-ledger-mirror] -- ...
+```
+
+The two `--copy` files let Kitty's own D41 check (boot records against ledger lines) pass in the
+snapshot. Without `--vm` the dispatch is unchanged (one run compared with the `phase-2` script:
+identical output but for the random workspace name). Not yet done: a real boot through the broker
+(it spends a boot of the owner's grant, now 8 of 8 used, and needs their go-ahead).
+
 ## Where it lives
 
 On `phase-2` since merge commit `7985c80` (pushed; the `h2-safe-install` branch is deleted). The wiki record of the merge, `f922a4b`, is pushed too (`7985c80..f922a4b`), and so is its push record (`f922a4b..fbb33d7`). The
@@ -62,6 +102,15 @@ bubblewrap that does not sandbox makes the run stop, and so does a real one with
 left open, which the previous script ran: `FAIL open user bus (rc=0)`). Run the live guard test
 through `tests/live/with-server.sh` (as `make test-live` does); without a server it reports
 `h2run guard: 4 failure(s)`. Not verified: the AROS build of `h2run`.
+
+`tests/tools/h2vm_test.sh` (in `make test`, 27 checks): a fake lane with a stub runner, launcher
+and stop command, no QEMU. One request boots once and adds one ledger line; past the grant (also
+counted from the real ledger) nothing boots; paths outside the clone, a symlink out of it, another
+lane, an unknown field and a changed runner are refused; the lane is stopped after the boot, on the
+session's exit, on SIGTERM and at the wall-clock limit; the runner's `make` cannot write outside or
+reach the user bus; the real ledger is only read unless `--vm-ledger-mirror`. `h2dispatch_test.sh`
+opens one hole at a time (a writable root, the user bus, the credential store) and each stops the
+run, with and without `--vm`, before the broker starts.
 
 ## See Also
 

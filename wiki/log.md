@@ -506,3 +506,8 @@
 ## [2026-12-10] ingest | Harness² safe dispatch (phase-2 pushed at fbb33d7)
 - Disposition: Update
 - Raw: raw/harness2/2026-12-10-phase-2-push-fbb33d7.md
+
+## [2026-12-10] ingest | Harness² safe dispatch (VM boot broker)
+- Disposition: Update
+- Raw: raw/harness2/2026-12-10-h2-vm-boot-broker.md
+- Notes: h2dispatch.sh --vm LANE and tools/h2/h2vmbroker.py on branch claude/h2-vm-broker; sandbox unchanged; fake-lane test h2vm_test.sh; no real boot (grant 8 of 8 used). Open: --vm-ledger-mirror as the default.

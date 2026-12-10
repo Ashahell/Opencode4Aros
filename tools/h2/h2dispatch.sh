@@ -3,6 +3,7 @@
 #
 #   h2dispatch.sh --repo DIR --tree DIR --task FILE --out DIR [--ref REV] [--wip]
 #                 [--copy PATH]... [--harvest PATH]... [--env NAME]... [--keep-ws]
+#                 [--vm LANE [--vm-ledger-mirror]]
 #                 [-- h2run options, e.g. model=PROVIDER/MODEL secs=N]
 #
 # As the reference does (jb_opencode_runner.py), the run gets a fresh workspace outside any git
@@ -27,6 +28,16 @@
 #      (ignored files the run wrote, e.g. build/m2). Review it, then: git -C REPO apply changes.patch
 #   6. R is deleted (--keep-ws keeps it).
 #
+# --vm LANE: the session may ask for boots of VM lane LANE; the sandbox stays exactly as it is.
+# After the sandbox check, tools/h2/h2vmbroker.py runs unsandboxed beside the run: the session
+# writes R/vm/req/<id>.json, the broker checks it against the owner's grant and ledger, runs the
+# project's own lane runner on a private snapshot of the clone (its `make` back in this sandbox),
+# stops the lane and answers in R/vm/res/<id>/. The lane is stopped on exit and on a signal;
+# --out gets vm/ (requests and answers) and vm-broker.log, and status.txt says what happened to
+# the ledger. --vm-ledger-mirror appends each boot's ledger line to the real repo's ledger too.
+# Configuration (H2_VM_RUNNER, H2_VM_GRANT, H2_VM_LEDGER, ...): see h2vmbroker.py and
+# docs/h2-vm-boot-broker.md.
+#
 # H2RUN names the h2run binary (default build/host/h2run beside this script's checkout),
 # H2_OPENCODE the opencode binary (default: opencode on PATH), H2_BWRAP bubblewrap (default bwrap).
 set -u
@@ -36,7 +47,48 @@ OPENCODE=${H2_OPENCODE:-$(command -v opencode)}
 BWRAP=${H2_BWRAP:-bwrap}
 die() { echo "h2dispatch: $*" >&2; exit 10; }
 
-repo= tree= task= out= ref= wip=0 keep=0 copies= harvests= envs=
+# the sandbox: read-only everything, writable R, private /tmp, hidden credential stores
+sandbox() {
+    m=
+    for d in "$HOME/.config/opencode" "$HOME/.local/share/opencode" "$HOME/.local/state/opencode" \
+             "$HOME/.config/ai.opencode.desktop" "$HOME/.config/gh" "$HOME/.ssh" "$HOME/.gnupg"; do
+        [ -d "$d" ] && m="$m --tmpfs $d"
+    done
+    for f in "$HOME/.git-credentials" "$HOME/.netrc"; do [ -f "$f" ] && m="$m --ro-bind /dev/null $f"; done
+    # the session and system buses: through them systemd-run (or any D-Bus service) starts a
+    # process outside the sandbox, so they go too, with the rest of the user's runtime sockets
+    [ -d "/run/user/$(id -u)" ] && m="$m --tmpfs /run/user/$(id -u)"
+    [ -S /run/dbus/system_bus_socket ] && m="$m --ro-bind /dev/null /run/dbus/system_bus_socket"
+    case $OPENCODE in /tmp/*) m="$m --ro-bind $(dirname "$OPENCODE") $(dirname "$OPENCODE")";; esac   # visible past the private /tmp
+    # shellcheck disable=SC2086 # $m is a list of options built above from fixed paths
+    "$BWRAP" --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --bind "$R" "$R" $m \
+        --unshare-pid --unshare-ipc --die-with-parent --chdir "$WS" \
+        --clearenv --setenv PATH "$PATH" --setenv HOME "$HOME" --setenv LANG "${LANG:-C.UTF-8}" \
+        --setenv TMPDIR "$SRV/tmp" --setenv XDG_CONFIG_HOME "$SRV/c" --setenv XDG_DATA_HOME "$SRV/d" \
+        --setenv XDG_STATE_HOME "$SRV/s" --setenv XDG_CACHE_HOME "$SRV/k" "$@"
+}
+
+# internal, for --vm: the lane runner's `make` (and only that) runs here, in the same sandbox with
+# the broker's private snapshot ROOT as the one writable tree; H2_VM_PASSENV names the variables
+# it keeps (default: the AROS toolchain's, VK4A AROS_* MAKEFLAGS)
+if [ "${1:-}" = --sandbox-exec ]; then
+    [ $# -ge 4 ] || die "--sandbox-exec ROOT DIR COMMAND..."
+    R=$(cd "$2" && pwd -P) || die "no $2"; WS=$(cd "$3" && pwd -P) || die "no $3"; shift 3
+    case $WS/ in "$R"/*) ;; *) die "--sandbox-exec: $WS is not inside $R";; esac
+    SRV=$R/srv; mkdir -p "$SRV/c" "$SRV/d" "$SRV/s" "$SRV/k" "$SRV/tmp"; OPENCODE=
+    set -f
+    for n in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p'); do
+        for p in ${H2_VM_PASSENV:-VK4A AROS_* MAKEFLAGS}; do
+            # shellcheck disable=SC2254 # $p is a pattern
+            case $n in $p) eval "v=\${$n}"; set -- --setenv "$n" "$v" "$@"; break;; esac
+        done
+    done
+    set +f
+    sandbox "$@"
+    exit $?
+fi
+
+repo= tree= task= out= ref= wip=0 keep=0 copies= harvests= envs= vm= mirror=0
 while [ $# -gt 0 ]; do
     case $1 in
         --repo) repo=$2; shift 2 ;;
@@ -51,6 +103,8 @@ $2"; shift 2 ;;
 $2"; shift 2 ;;
         --env) case $2 in *[!A-Za-z0-9_]*|'') die "--env $2 is not a variable name";; esac; envs="$envs $2"; shift 2 ;;
         --keep-ws) keep=1; shift ;;
+        --vm) case ${2:-} in *[!a-z0-9]*|'') die "--vm ${2:-} is not a lane name";; esac; vm=$2; shift 2 ;;
+        --vm-ledger-mirror) mirror=1; shift ;;
         --) shift; break ;;
         *) die "unknown argument $1" ;;
     esac
@@ -66,14 +120,23 @@ head=$(git -C "$repo" rev-parse HEAD) || die "cannot read HEAD of $repo"
 ref=${ref:-HEAD}
 rev=$(git -C "$repo" rev-parse --verify "$ref^{commit}") || die "no commit $ref in $repo"
 [ $wip = 1 ] && [ "$rev" != "$head" ] && die "--wip stages uncommitted changes against HEAD; --ref must be HEAD"
+[ $mirror = 1 ] && [ -z "$vm" ] && die "--vm-ledger-mirror needs --vm"
+[ -n "$vm" ] && { [ -f "$here/tools/h2/h2vmbroker.py" ] && command -v python3 >/dev/null || die "--vm needs python3 and tools/h2/h2vmbroker.py"; }
 case $out in /*) ;; *) out=$PWD/$out ;; esac
 
 R=$(mktemp -d "${TMPDIR:-/tmp}/h2ws.XXXXXX") || die "no workspace"
 WS=$R/ws; SRV=$R/srv
 mkdir -p "$WS" "$SRV/c" "$SRV/d" "$SRV/s" "$SRV/k" "$SRV/tmp"
 git -C "$WS" rev-parse --git-dir >/dev/null 2>&1 && { rm -rf "$R"; die "$WS is inside a git repository"; }
-spid=
+spid= hpid= bpid= P=
 fin() {
+    if [ -n "$vm" ]; then
+        # the session first, then the broker (it stops a running boot and the lane), then the server
+        [ -n "$hpid" ] && kill "$hpid" 2>/dev/null && wait "$hpid" 2>/dev/null
+        [ -n "$bpid" ] && kill "$bpid" 2>/dev/null && wait "$bpid" 2>/dev/null
+        [ -n "$P" ] && [ -f "$P/broker.log" ] && [ -d "$out" ] && cp "$P/broker.log" "$out/vm-broker.log"
+        [ -n "$P" ] && { if [ $keep = 1 ]; then echo "h2dispatch: broker state kept: $P"; else rm -rf "$P"; fi; }
+    fi
     [ -n "$spid" ] && kill "$spid" 2>/dev/null && wait "$spid" 2>/dev/null
     [ -f "$SRV/log" ] && [ -d "$out" ] && cp "$SRV/log" "$out/server.log"
     if [ $keep = 1 ]; then echo "h2dispatch: workspace kept: $R"; else rm -rf "$R"; fi
@@ -109,26 +172,7 @@ rel_home=${repo#"$HOME"/}
     sed -e "s|$repo|$WS/repo|g" -e "s|~/$rel_home|$WS/repo|g" "$task"
 } > "$out/task.txt"
 
-# 3. the sandbox: read-only everything, writable R, private /tmp, hidden credential stores
-sandbox() {
-    m=
-    for d in "$HOME/.config/opencode" "$HOME/.local/share/opencode" "$HOME/.local/state/opencode" \
-             "$HOME/.config/ai.opencode.desktop" "$HOME/.config/gh" "$HOME/.ssh" "$HOME/.gnupg"; do
-        [ -d "$d" ] && m="$m --tmpfs $d"
-    done
-    for f in "$HOME/.git-credentials" "$HOME/.netrc"; do [ -f "$f" ] && m="$m --ro-bind /dev/null $f"; done
-    # the session and system buses: through them systemd-run (or any D-Bus service) starts a
-    # process outside the sandbox, so they go too, with the rest of the user's runtime sockets
-    [ -d "/run/user/$(id -u)" ] && m="$m --tmpfs /run/user/$(id -u)"
-    [ -S /run/dbus/system_bus_socket ] && m="$m --ro-bind /dev/null /run/dbus/system_bus_socket"
-    case $OPENCODE in /tmp/*) m="$m --ro-bind $(dirname "$OPENCODE") $(dirname "$OPENCODE")";; esac   # visible past the private /tmp
-    # shellcheck disable=SC2086 # $m is a list of options built above from fixed paths
-    "$BWRAP" --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --bind "$R" "$R" $m \
-        --unshare-pid --unshare-ipc --die-with-parent --chdir "$WS" \
-        --clearenv --setenv PATH "$PATH" --setenv HOME "$HOME" --setenv LANG "${LANG:-C.UTF-8}" \
-        --setenv TMPDIR "$SRV/tmp" --setenv XDG_CONFIG_HOME "$SRV/c" --setenv XDG_DATA_HOME "$SRV/d" \
-        --setenv XDG_STATE_HOME "$SRV/s" --setenv XDG_CACHE_HOME "$SRV/k" "$@"
-}
+# 3. the sandbox (defined above), checked before anything runs in it
 # the check: inside, R is writable and nothing else is; stop if the sandbox does not hold
 probe=$HOME/.h2dispatch-probe-$$
 sandbox sh -c 'touch "$1/ok" && ! touch "$2" 2>/dev/null && ! touch "$3/.h2probe" 2>/dev/null && ! ls "$4" >/dev/null 2>&1 &&
@@ -140,6 +184,35 @@ if [ -e "$probe" ] || [ -e "$repo/.h2probe" ] || [ $okc != 0 ] || [ ! -e "$WS/ok
     die "the sandbox does not hold (a write outside the workspace, a user-bus call or a credential read succeeded, or the workspace is not writable); not running"
 fi
 rm -f "$WS/ok"
+
+# 3b. --vm: the boot broker, outside the sandbox; R/vm/req is the session's only way to it
+if [ -n "$vm" ]; then
+    P=$(mktemp -d "${TMPDIR:-/tmp}/h2vm.XXXXXX") || die "no broker directory"
+    mkdir -p "$R/vm/req" "$R/vm/res" "$P/bin"
+    { echo '#!/bin/sh'
+      echo '# h2dispatch --vm: the lane runner'"'"'s make, back in the sandbox (on the broker'"'"'s snapshot)'
+      printf "PATH='%s'; export PATH\n" "$(printf '%s' "$PATH" | sed "s/'/'\\\\''/g")"
+      printf "exec '%s' --sandbox-exec \"\${H2_VM_SBX_ROOT:?}\" \"\$PWD\" make \"\$@\"\n" "$here/tools/h2/h2dispatch.sh"
+    } > "$P/bin/make"
+    chmod 755 "$P/bin/make"
+    mf=; [ $mirror = 1 ] && mf=--mirror
+    # shellcheck disable=SC2086 # $mf is empty or one flag
+    python3 -I "$here/tools/h2/h2vmbroker.py" --lane "$vm" --root "$R" --priv "$P" --repo "$repo" \
+        --shim "$P/bin" $mf 2>>"$P/broker.err" &
+    bpid=$!
+    i=0
+    until [ -e "$P/ready" ]; do
+        i=$((i+1)); kill -0 "$bpid" 2>/dev/null && [ $i -le 100 ] || { cat "$P/broker.err" >&2; die "the VM broker did not start"; }
+        sleep 0.1
+    done
+    {
+        printf '\nVM boots: this run may boot lane %s, but not from this session (it has no /dev/kvm and no user\n' "$vm"
+        printf 'bus, on purpose). Ask the boot broker: write %s/vm/req/ID.json.tmp, then rename it to ID.json,\n' "$R"
+        printf 'with {"id": "ID", "lane": "%s", "out": "<an outdir under the clone>", "reason": "...",\n' "$vm"
+        printf '"timeout": SECONDS}. One boot per request, one at a time, against the owner'"'"'s grant; the\n'
+        printf 'answer appears in %s/vm/res/ID/ (status, reason.txt, runner.log, out/; rc is written last).\n' "$R"
+    } >> "$out/task.txt"
+fi
 
 pw=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 port=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])') || die "no free port"
@@ -157,8 +230,16 @@ until curl -s -o /dev/null -u "opencode:$pw" "$BASE/api/location"; do
 done
 
 # 4. the run
-"$H2RUN" "$BASE" "$pw" "$tree" "$WS" "$(cat "$out/task.txt")" out="$out/trajectory.txt" "$@" > "$out/h2run.log" 2>&1
-rc=$?
+if [ -z "$vm" ]; then
+    "$H2RUN" "$BASE" "$pw" "$tree" "$WS" "$(cat "$out/task.txt")" out="$out/trajectory.txt" "$@" > "$out/h2run.log" 2>&1
+    rc=$?
+else
+    # in the background, so a signal stops the run (and a boot) at once rather than after it
+    "$H2RUN" "$BASE" "$pw" "$tree" "$WS" "$(cat "$out/task.txt")" out="$out/trajectory.txt" "$@" > "$out/h2run.log" 2>&1 &
+    hpid=$!
+    wait "$hpid"; rc=$?; hpid=
+    kill "$bpid" 2>/dev/null; wait "$bpid" 2>/dev/null; bpid=
+fi
 
 # 5. harvest
 git -C "$WS/repo" add -A && git -C "$WS/repo" diff --cached --binary "$base" > "$out/changes.patch" \
@@ -168,6 +249,10 @@ printf '%s\n' "$harvests" | while IFS= read -r p; do
     case $p in /*|*..*) echo "h2dispatch: --harvest $p skipped (must be inside the repo)" >&2; continue;; esac
     [ -e "$WS/repo/$p" ] && { mkdir -p "$out/harvest"; tar -C "$WS/repo" -cf - "$p" | tar -C "$out/harvest" -xf -; }
 done
+if [ -n "$vm" ]; then
+    cp -r "$R/vm" "$out/vm" 2>/dev/null
+    { echo "vm: --vm $vm"; cat "$P/summary.txt" 2>/dev/null || echo "vm: the broker left no summary"; } >> "$out/status.txt"
+fi
 echo "h2dispatch: h2run exit $rc; $(wc -l < "$out/status.txt") lines of change stat; results in $out"
 echo "h2dispatch: review, then apply with: git -C $repo apply $out/changes.patch"
 exit $rc
