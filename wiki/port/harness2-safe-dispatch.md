@@ -1,7 +1,7 @@
 # Harness² safe dispatch
 
 > Sources: project work log, 2026-12-10; google-research/harness2 (jb_opencode_runner.py)
-> Raw: [Harness² safe dispatch](../../raw/harness2/2026-12-10-h2-safe-dispatch.md); [The user-bus escape](../../raw/harness2/2026-12-10-h2-sandbox-bus-escape.md); [Merged into phase-2](../../raw/harness2/2026-12-10-h2-safe-dispatch-merge.md); [phase-2 pushed at f922a4b](../../raw/harness2/2026-12-10-phase-2-push-f922a4b.md)
+> Raw: [Harness² safe dispatch](../../raw/harness2/2026-12-10-h2-safe-dispatch.md); [The user-bus escape](../../raw/harness2/2026-12-10-h2-sandbox-bus-escape.md); [Merged into phase-2](../../raw/harness2/2026-12-10-h2-safe-dispatch-merge.md); [phase-2 pushed at f922a4b](../../raw/harness2/2026-12-10-phase-2-push-f922a4b.md); [phase-2 pushed at fbb33d7](../../raw/harness2/2026-12-10-phase-2-push-fbb33d7.md)
 > Updated: 2026-12-10
 
 ## Summary
@@ -49,7 +49,7 @@ provider needs its key passed with `--env`. The patch is against the staged stat
 
 ## Where it lives
 
-On `phase-2` since merge commit `7985c80` (pushed; the `h2-safe-install` branch is deleted). The wiki record of the merge, `f922a4b`, is pushed too (`7985c80..f922a4b`). The
+On `phase-2` since merge commit `7985c80` (pushed; the `h2-safe-install` branch is deleted). The wiki record of the merge, `f922a4b`, is pushed too (`7985c80..f922a4b`), and so is its push record (`f922a4b..fbb33d7`). The
 merge kept both sides of each conflict: the `TESTS` list holds `test_h2_guard` beside
 `test_h2_lib` and `test_h2_report`. On the merged tree all eight `test_h2_*` suites pass under
 `ASAN_OPTIONS=detect_leaks=1`, `h2dispatch: 0 failure(s)`, and `h2run guard: 0 failure(s)`.
