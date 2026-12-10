@@ -68,6 +68,11 @@ static void put_rel(oc_buf *q, const char *rel)
 
 char *h2_srv_read(oc_net *n, const char *ws, const char *rel, size_t *len)
 {
+    return h2_srv_read_status(n, ws, rel, len, NULL);
+}
+
+char *h2_srv_read_status(oc_net *n, const char *ws, const char *rel, size_t *len, long *status)
+{
     oc_buf q = { 0 };
     int first = 1;
     oc_buf_put(&q, "/api/fs/read/");
@@ -76,6 +81,7 @@ char *h2_srv_read(oc_net *n, const char *ws, const char *rel, size_t *len)
     oc_net_reply *r = oc_net_call(n, "GET", q.p, NULL, NULL, NULL, 0);
     oc_buf_free(&q);
     char *out = NULL;
+    if (status) *status = r && !r->err ? r->status : 0;
     if (r && !r->err && r->status >= 200 && r->status <= 299) {
         out = malloc(r->len + 1);
         if (out) { memcpy(out, r->body ? r->body : "", r->len); out[r->len] = 0; if (len) *len = r->len; }

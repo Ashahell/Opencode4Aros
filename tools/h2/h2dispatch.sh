@@ -1,0 +1,173 @@
+#!/bin/sh
+# h2dispatch.sh - run a task with a Harness² tree against a git repository without touching it.
+#
+#   h2dispatch.sh --repo DIR --tree DIR --task FILE --out DIR [--ref REV] [--wip]
+#                 [--copy PATH]... [--harvest PATH]... [--env NAME]... [--keep-ws]
+#                 [-- h2run options, e.g. model=PROVIDER/MODEL secs=N]
+#
+# As the reference does (jb_opencode_runner.py), the run gets a fresh workspace outside any git
+# repository, and the repository is only read:
+#   1. R=$TMPDIR/h2ws.XXXXXX; the harness goes in R/ws, a clone of --repo at --ref (default its
+#      HEAD) in R/ws/repo. --wip adds the repo's uncommitted changes and untracked files (needs
+#      --ref HEAD); --copy adds an ignored path (Docs/, build/m2) as it is in the repo.
+#   2. The task text gets a preamble naming R/ws/repo, and every "<repo path>" and "~/<repo path
+#      below home>" in it is rewritten to R/ws/repo.
+#   3. A private `opencode serve` runs in a bubblewrap sandbox: the whole filesystem read-only
+#      except R, a private /tmp, the credential stores hidden (OpenCode's own, gh, ssh, gpg,
+#      git-credentials) and the D-Bus sockets and /run/user hidden (systemd-run --user would
+#      start a process outside), so neither a file tool nor a shell command can write outside R,
+#      and the session cannot reach the user's unsandboxed OpenCode servers with their
+#      passwords. The sandbox is checked before every run (a write outside R, a user-bus call and
+#      a read of OpenCode's credentials must all fail) and the run stops if it is not. Its environment is cleared (PATH, HOME, LANG kept) and its state is fresh: free
+#      opencode/* models work as they are; for another provider pass its key variable with --env
+#      (e.g. --env NVIDIA_API_KEY).
+#   4. h2run installs the harness (guarded, fenced, removed afterwards) and runs the task.
+#   5. --out gets: changes.patch (everything the run changed in R/ws/repo, against what was
+#      staged), status.txt, trajectory.txt, h2run.log, server.log, and each --harvest path
+#      (ignored files the run wrote, e.g. build/m2). Review it, then: git -C REPO apply changes.patch
+#   6. R is deleted (--keep-ws keeps it).
+#
+# H2RUN names the h2run binary (default build/host/h2run beside this script's checkout),
+# H2_OPENCODE the opencode binary (default: opencode on PATH), H2_BWRAP bubblewrap (default bwrap).
+set -u
+here=$(cd "$(dirname "$0")/../.." && pwd)
+H2RUN=${H2RUN:-$here/build/host/h2run}
+OPENCODE=${H2_OPENCODE:-$(command -v opencode)}
+BWRAP=${H2_BWRAP:-bwrap}
+die() { echo "h2dispatch: $*" >&2; exit 10; }
+
+repo= tree= task= out= ref= wip=0 keep=0 copies= harvests= envs=
+while [ $# -gt 0 ]; do
+    case $1 in
+        --repo) repo=$2; shift 2 ;;
+        --tree) tree=$2; shift 2 ;;
+        --task) task=$2; shift 2 ;;
+        --out) out=$2; shift 2 ;;
+        --ref) ref=$2; shift 2 ;;
+        --wip) wip=1; shift ;;
+        --copy) copies="$copies
+$2"; shift 2 ;;
+        --harvest) harvests="$harvests
+$2"; shift 2 ;;
+        --env) case $2 in *[!A-Za-z0-9_]*|'') die "--env $2 is not a variable name";; esac; envs="$envs $2"; shift 2 ;;
+        --keep-ws) keep=1; shift ;;
+        --) shift; break ;;
+        *) die "unknown argument $1" ;;
+    esac
+done
+[ -n "$repo" ] && [ -n "$tree" ] && [ -n "$task" ] && [ -n "$out" ] || die "need --repo, --tree, --task and --out"
+[ -x "$H2RUN" ] || die "no h2run at $H2RUN (make build/host/h2run)"
+[ -n "$OPENCODE" ] && [ -x "$OPENCODE" ] || die "no opencode binary (H2_OPENCODE)"
+command -v "$BWRAP" >/dev/null || die "no bubblewrap ($BWRAP); the run is not started without a sandbox"
+[ -d "$tree" ] && [ -f "$task" ] || die "no tree $tree or task $task"
+repo=$(cd "$repo" && git rev-parse --show-toplevel) || die "$repo is not a git repository"
+[ -e "$out" ] && die "$out exists; give a fresh --out"
+head=$(git -C "$repo" rev-parse HEAD) || die "cannot read HEAD of $repo"
+ref=${ref:-HEAD}
+rev=$(git -C "$repo" rev-parse --verify "$ref^{commit}") || die "no commit $ref in $repo"
+[ $wip = 1 ] && [ "$rev" != "$head" ] && die "--wip stages uncommitted changes against HEAD; --ref must be HEAD"
+case $out in /*) ;; *) out=$PWD/$out ;; esac
+
+R=$(mktemp -d "${TMPDIR:-/tmp}/h2ws.XXXXXX") || die "no workspace"
+WS=$R/ws; SRV=$R/srv
+mkdir -p "$WS" "$SRV/c" "$SRV/d" "$SRV/s" "$SRV/k" "$SRV/tmp"
+git -C "$WS" rev-parse --git-dir >/dev/null 2>&1 && { rm -rf "$R"; die "$WS is inside a git repository"; }
+spid=
+fin() {
+    [ -n "$spid" ] && kill "$spid" 2>/dev/null && wait "$spid" 2>/dev/null
+    [ -f "$SRV/log" ] && [ -d "$out" ] && cp "$SRV/log" "$out/server.log"
+    if [ $keep = 1 ]; then echo "h2dispatch: workspace kept: $R"; else rm -rf "$R"; fi
+}
+trap fin EXIT
+trap 'exit 130' INT TERM
+mkdir -p "$out"
+
+# 1. stage (the repo is only read)
+git clone --quiet --no-hardlinks --no-checkout "$repo" "$WS/repo" || die "clone failed"
+git -C "$WS/repo" checkout --quiet --detach "$rev" || die "checkout $rev failed"
+if [ $wip = 1 ]; then
+    git -C "$repo" diff --binary HEAD > "$R/wip.patch"
+    [ -s "$R/wip.patch" ] && { git -C "$WS/repo" apply --whitespace=nowarn "$R/wip.patch" || die "the uncommitted changes do not apply"; }
+    (cd "$repo" && git ls-files -z --others --exclude-standard | tar --null -T - -cf -) | tar -C "$WS/repo" -xf - \
+        || die "copying untracked files failed"
+    rm -f "$R/wip.patch"
+fi
+printf '%s\n' "$copies" | while IFS= read -r p; do
+    [ -z "$p" ] && continue
+    case $p in /*|*..*) die "--copy $p must be a path inside the repo";; esac
+    [ -e "$repo/$p" ] || die "--copy $p: not in $repo"
+    tar -C "$repo" -cf - "$p" | tar -C "$WS/repo" -xf - || die "--copy $p failed"
+done || exit 10
+# the staged state, as a tree object, so the patch holds only the run's changes; HEAD stays $rev
+git -C "$WS/repo" add -A && base=$(git -C "$WS/repo" write-tree) && git -C "$WS/repo" reset -q || die "cannot record the staged state"
+
+# 2. the task, pointed at the copy
+rel_home=${repo#"$HOME"/}
+{
+    printf 'Your working copy of %s is %s/repo, staged at commit %s.\n' "$repo" "$WS" "$rev"
+    printf 'Wherever this task names %s, use %s/repo: the original cannot be reached from this session.\n\n' "$repo" "$WS"
+    sed -e "s|$repo|$WS/repo|g" -e "s|~/$rel_home|$WS/repo|g" "$task"
+} > "$out/task.txt"
+
+# 3. the sandbox: read-only everything, writable R, private /tmp, hidden credential stores
+sandbox() {
+    m=
+    for d in "$HOME/.config/opencode" "$HOME/.local/share/opencode" "$HOME/.local/state/opencode" \
+             "$HOME/.config/ai.opencode.desktop" "$HOME/.config/gh" "$HOME/.ssh" "$HOME/.gnupg"; do
+        [ -d "$d" ] && m="$m --tmpfs $d"
+    done
+    for f in "$HOME/.git-credentials" "$HOME/.netrc"; do [ -f "$f" ] && m="$m --ro-bind /dev/null $f"; done
+    # the session and system buses: through them systemd-run (or any D-Bus service) starts a
+    # process outside the sandbox, so they go too, with the rest of the user's runtime sockets
+    [ -d "/run/user/$(id -u)" ] && m="$m --tmpfs /run/user/$(id -u)"
+    [ -S /run/dbus/system_bus_socket ] && m="$m --ro-bind /dev/null /run/dbus/system_bus_socket"
+    case $OPENCODE in /tmp/*) m="$m --ro-bind $(dirname "$OPENCODE") $(dirname "$OPENCODE")";; esac   # visible past the private /tmp
+    # shellcheck disable=SC2086 # $m is a list of options built above from fixed paths
+    "$BWRAP" --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --bind "$R" "$R" $m \
+        --unshare-pid --unshare-ipc --die-with-parent --chdir "$WS" \
+        --clearenv --setenv PATH "$PATH" --setenv HOME "$HOME" --setenv LANG "${LANG:-C.UTF-8}" \
+        --setenv TMPDIR "$SRV/tmp" --setenv XDG_CONFIG_HOME "$SRV/c" --setenv XDG_DATA_HOME "$SRV/d" \
+        --setenv XDG_STATE_HOME "$SRV/s" --setenv XDG_CACHE_HOME "$SRV/k" "$@"
+}
+# the check: inside, R is writable and nothing else is; stop if the sandbox does not hold
+probe=$HOME/.h2dispatch-probe-$$
+sandbox sh -c 'touch "$1/ok" && ! touch "$2" 2>/dev/null && ! touch "$3/.h2probe" 2>/dev/null && ! ls "$4" >/dev/null 2>&1 &&
+    ! ls "/run/user/$5/bus" >/dev/null 2>&1 && { ! command -v systemd-run >/dev/null || ! systemd-run --user --quiet --wait true 2>/dev/null; }' \
+    sh "$WS" "$probe" "$repo" "$HOME/.config/opencode/service.json" "$(id -u)" 2>/dev/null
+okc=$?
+if [ -e "$probe" ] || [ -e "$repo/.h2probe" ] || [ $okc != 0 ] || [ ! -e "$WS/ok" ]; then
+    rm -f "$probe" "$repo/.h2probe"
+    die "the sandbox does not hold (a write outside the workspace, a user-bus call or a credential read succeeded, or the workspace is not writable); not running"
+fi
+rm -f "$WS/ok"
+
+pw=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+port=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])') || die "no free port"
+pass=
+for e in $envs; do eval "v=\${$e-}"; [ -n "$v" ] && pass="$pass --setenv $e $v" || echo "h2dispatch: --env $e is not set" >&2; done
+# shellcheck disable=SC2086 # $pass holds --setenv pairs; key values have no spaces
+sandbox $pass --setenv OPENCODE_PASSWORD "$pw" "$OPENCODE" serve --hostname 127.0.0.1 --port "$port" > "$SRV/log" 2>&1 &
+spid=$!
+BASE=http://127.0.0.1:$port
+i=0
+until curl -s -o /dev/null -u "opencode:$pw" "$BASE/api/location"; do
+    i=$((i+1)); [ $i -gt 150 ] && die "the sandboxed server did not start (see server.log)"
+    kill -0 "$spid" 2>/dev/null || die "the sandboxed server exited (see server.log)"
+    sleep 0.2
+done
+
+# 4. the run
+"$H2RUN" "$BASE" "$pw" "$tree" "$WS" "$(cat "$out/task.txt")" out="$out/trajectory.txt" "$@" > "$out/h2run.log" 2>&1
+rc=$?
+
+# 5. harvest
+git -C "$WS/repo" add -A && git -C "$WS/repo" diff --cached --binary "$base" > "$out/changes.patch" \
+    && git -C "$WS/repo" diff --cached --stat "$base" > "$out/status.txt" && git -C "$WS/repo" reset -q
+printf '%s\n' "$harvests" | while IFS= read -r p; do
+    [ -z "$p" ] && continue
+    case $p in /*|*..*) echo "h2dispatch: --harvest $p skipped (must be inside the repo)" >&2; continue;; esac
+    [ -e "$WS/repo/$p" ] && { mkdir -p "$out/harvest"; tar -C "$WS/repo" -cf - "$p" | tar -C "$out/harvest" -xf -; }
+done
+echo "h2dispatch: h2run exit $rc; $(wc -l < "$out/status.txt") lines of change stat; results in $out"
+echo "h2dispatch: review, then apply with: git -C $repo apply $out/changes.patch"
+exit $rc

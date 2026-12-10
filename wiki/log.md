@@ -486,3 +486,11 @@
 - Notes: H5 complete — h2_par.c (parallel AGG mode), h2_lib.c (improvement-harness library), h2_report.c (reports), h2_reflect_adoption in h2_select.c, library plumbing in h2_seq.c/h2seq.c, h2par binary. Golden suites pass (library 27, reports 4) alongside tree 56 / substrate 42 / prompts 70 / core 106 / select 197. Live host test against opencode serve: full pipeline ran, fallback paths behave as in Python; found and fixed a json_pack "s:n"/"s:o" format-string bug that shifted pack arguments and segfaulted h2_mode_dict; h2_lib.c leak fixes verified under ASan detect_leaks=1.
 
 ## [2026-12-10] lint | 58 issues found, 0 auto-fixed
+
+## [2026-12-10] ingest | Harness² safe dispatch
+- Disposition: New
+- Raw: raw/harness2/2026-12-10-h2-safe-dispatch.md
+
+## [2026-12-10] ingest | Harness² safe dispatch (user-bus escape)
+- Disposition: Update
+- Raw: raw/harness2/2026-12-10-h2-sandbox-bus-escape.md

@@ -2,18 +2,24 @@
  * workspace_agents_md install, done through the server instead of a local checkout):
  *
  *   h2run BASE PASSWORD TREE WORKSPACE TASK [out=FILE] [secs=N] [slots=FILE] [title=T]
- *         [obs=N] [max=N] [args=N] [model=PROVIDER/MODEL]
+ *         [obs=N] [max=N] [args=N] [model=PROVIDER/MODEL] [keep=1]
  *
  *   1. reads and validates TREE (a directory on this machine);
- *   2. renders it (AGENTS.md, .opencode/skills, .opencode/agent, scripts, .opencode/plugin) and
- *      writes each file below WORKSPACE (an absolute directory on the server's machine);
+ *   2. renders it (AGENTS.md, .opencode/skills, .opencode/agent, scripts, .opencode/plugin, and
+ *      an opencode.json fencing the session to WORKSPACE) and installs it below WORKSPACE (an
+ *      absolute directory on the server's machine), guarded (h2_guard.h): WORKSPACE inside a
+ *      git project but not its root is refused, and so is any file that would replace different
+ *      content already there; either way nothing is written. To run against a repository, use
+ *      tools/h2/h2dispatch.sh: a clone in a fresh workspace, a sandboxed server, a patch back;
  *   3. opens a session located in WORKSPACE and sends TASK as its prompt;
  *   4. waits (secs, default 600) until the session goes idle after the reply;
- *   5. writes the trajectory in the shared grammar to out (default: standard output).
+ *   5. writes the trajectory in the shared grammar to out (default: standard output);
+ *   6. removes the files step 2 created (not keep=1), also after a timeout or a server error.
  *
- * Exit: 0 done, 5 timed out, 10 bad tree or arguments, 20 server error.
+ * Exit: 0 done, 5 timed out, 10 bad tree or arguments or refused install, 20 server error.
  * Derived from Harness² (Copyright 2026 Google LLC), Apache License 2.0. */
 #include "h2_oc.h"
+#include "h2_guard.h"
 #include "h2_srv.h"
 #include "h2_tree.h"
 #include "oc_net.h"
@@ -50,7 +56,7 @@ int main(int argc, char **argv)
 {
     if (argc < 6) {
         fprintf(stderr, "usage: h2run BASE PASSWORD TREE WORKSPACE TASK [out=FILE] [secs=N] [slots=FILE] "
-                        "[title=T] [obs=N] [max=N] [args=N] [model=PROVIDER/MODEL]\n");
+                        "[title=T] [obs=N] [max=N] [args=N] [model=PROVIDER/MODEL] [keep=1]\n");
         return 10;
     }
     const char *base = argv[1], *pw = argv[2], *tdir = argv[3], *ws = argv[4], *task = argv[5];
@@ -81,8 +87,14 @@ int main(int argc, char **argv)
         if (!json_is_object(slots)) { fprintf(stderr, "h2run: slots %s is not a JSON object\n", slotf); return 10; }
     }
 
-    /* 2. the workspace */
+    /* 2. the workspace, guarded */
     json_t *files = h2_render_workspace(tree, slots);
+    if (!json_object_get(files, "opencode.json")) {
+        char *fence = h2_fence_config(ws);
+        json_object_set_new(files, "opencode.json", json_string(fence ? fence : "{}"));
+        free(fence);
+    }
+    int keep = atoi(opt(argc, argv, "keep", "0")) != 0;
     oc_net_cfg c = { .base = base, .user = "opencode", .password = pw, .request_timeout_ms = 60000 };
     oc_net *n = oc_net_new(&c);
     if (!n || oc_net_start(n)) { fprintf(stderr, "h2run: network task did not start\n"); return 20; }
@@ -90,8 +102,47 @@ int main(int argc, char **argv)
     const char *rel;
     json_t *v;
     char sid[128] = "";
+    json_t *existing = json_object(), *created = NULL;
+    char *proj = h2_srv_project_dir(n, ws);
+    if (!proj || strcmp(proj, ws)) {
+        fprintf(stderr, "h2run: refused: workspace %s is inside the project %s; use its root or a directory "
+                        "outside any git repository\n", ws, proj ? proj : "(unknown)");
+        free(proj);
+        rc = 10;
+        goto done;
+    }
+    free(proj);
+    json_object_foreach(files, rel, v) {
+        if (!h2_rel_safe(rel)) continue;                /* h2_collisions reports it */
+        long st = 0;
+        size_t len = 0;
+        char *was = h2_srv_read_status(n, ws, rel, &len, &st);
+        if (was) {
+            json_t *t = json_stringn(was, len);
+            json_object_set_new(existing, rel, t ? t : json_string("\x01(not UTF-8)"));
+        } else if (st != 404) {
+            fprintf(stderr, "h2run: cannot tell whether %s/%s exists (HTTP %ld)\n", ws, rel, st);
+            free(was);
+            goto done;
+        }
+        free(was);
+    }
+    json_t *coll = h2_collisions(files, existing);
+    if (json_array_size(coll)) {
+        size_t i;
+        json_array_foreach(coll, i, v)
+            fprintf(stderr, "h2run: refused: %s/%s exists with other content (or leaves the workspace)\n", ws,
+                    json_string_value(v));
+        fprintf(stderr, "h2run: nothing written; install into a fresh directory (tools/h2/h2dispatch.sh stages one)\n");
+        json_decref(coll);
+        rc = 10;
+        goto done;
+    }
+    json_decref(coll);
+    created = h2_created(files, existing);
     json_object_foreach(files, rel, v)
-        if (h2_srv_write(n, ws, rel, json_string_value(v), json_string_length(v))) goto done;
+        if (!json_object_get(existing, rel) && h2_srv_write(n, ws, rel, json_string_value(v), json_string_length(v)))
+            goto done;
     printf("h2run: %zu files in %s (%ld always-on chars, %ld skills, %ld subagents, %ld scripts, %ld plugins)\n",
            json_object_size(files), ws, (long)json_integer_value(json_object_get(census, "always_on_chars")),
            (long)json_integer_value(json_object_get(census, "skills")), (long)json_integer_value(json_object_get(census, "sub_agents")),
@@ -125,6 +176,21 @@ int main(int argc, char **argv)
     json_decref(ms);
     rc = ok ? 0 : 5;
 done:
+    if (created && json_array_size(created)) {
+        if (keep) printf("h2run: keep=1, the %zu installed files stay in %s\n", json_array_size(created), ws);
+        else {
+            char *cmd = h2_cleanup_command(created);
+            int x = h2_srv_shell(n, ws, cmd, 60, NULL);
+            if (x == 0) printf("h2run: removed the %zu installed files from %s\n", json_array_size(created), ws);
+            else {
+                fprintf(stderr, "h2run: cleanup did not finish (%d); remove by hand in %s: %s\n", x, ws, cmd);
+                if (rc == 0) rc = 20;
+            }
+            free(cmd);
+        }
+    }
+    json_decref(created);
+    json_decref(existing);
     oc_net_stop(n);
     oc_net_free(n);
     json_decref(files);

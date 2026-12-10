@@ -1,0 +1,76 @@
+#!/bin/sh
+# h2dispatch_test.sh - h2dispatch.sh with a stub h2run and a stub server (no model): the repo is
+# never written, the run's changes come back as a patch against the staged state, ignored
+# outputs are harvested, and a sandbox that does not hold stops the run.
+D=$(cd "$(dirname "$0")/../.." && pwd)/tools/h2/h2dispatch.sh
+# not under /tmp: the sandbox gives the server a private /tmp, and the stub server lives here
+mkdir -p "$(dirname "$0")/../../build"; S=$(mktemp -d "$(cd "$(dirname "$0")/../.." && pwd)/build/h2dt.XXXXXX"); fails=0
+ok() { echo "PASS $1"; }; no() { echo "FAIL $1"; fails=$((fails+1)); }
+R=$S/repo; mkdir -p "$R"; git -C "$R" init -q
+printf 'build/\nDocs/\n' > "$R/.gitignore"; printf 'own rules\n' > "$R/AGENTS.md"; printf 'one\n' > "$R/a.txt"
+git -C "$R" add -A; git -C "$R" -c user.name=t -c user.email=t@t commit -qm base
+printf 'two\n' >> "$R/a.txt"; printf 'new\n' > "$R/untracked.txt"; mkdir -p "$R/Docs"; printf 'prompt\n' > "$R/Docs/p.md"
+mkdir -p "$S/tree"; printf 'x\n' > "$S/tree/systemprompt.md"
+printf 'Work in %s; read %s/Docs/p.md.\n' "$R" "$R" > "$S/task.md"
+cat > "$S/h2run" <<'STUB'
+#!/bin/sh
+ws=$4; printf '%s' "$5" > "$ws/seen-task"
+printf 'harness\n' > "$ws/AGENTS.md"
+[ "$(cat "$ws/repo/a.txt")" = "one
+two" ] && [ -f "$ws/repo/untracked.txt" ] && [ -f "$ws/repo/Docs/p.md" ] && echo staged-ok > "$ws/staged"
+printf 'three\n' >> "$ws/repo/a.txt"; printf 'made\n' > "$ws/repo/made.txt"
+mkdir -p "$ws/repo/build/m2"; printf 'evidence\n' > "$ws/repo/build/m2/report.md"
+cp "$ws/seen-task" "$ws/repo/build/m2/seen-task"; cp "$ws/staged" "$ws/repo/build/m2/staged" 2>/dev/null
+exit 0
+STUB
+chmod +x "$S/h2run"
+printf '#!/bin/sh\nexec python3 -I -m http.server --bind 127.0.0.1 "$5" >/dev/null 2>&1\n' > "$S/opencode"; chmod +x "$S/opencode"
+cat > "$S/nobwrap" <<'NB'
+#!/bin/sh
+while [ $# -gt 0 ]; do case $1 in
+  --ro-bind|--bind|--setenv) shift 3;; --dev|--proc|--tmpfs|--chdir) shift 2;; --*) shift;; *) break;; esac; done
+exec "$@"
+NB
+chmod +x "$S/nobwrap"
+# a real sandbox with the bus holes left open: files are fenced, systemd-run --user is not
+cat > "$S/busbwrap" <<'BB'
+#!/bin/sh
+n=$#; i=0
+while [ $i -lt $n ]; do
+  a=$1; shift; i=$((i+1))
+  case $a in
+    --tmpfs) b=$1; shift; i=$((i+1)); case $b in /run/user/*) ;; *) set -- "$@" --tmpfs "$b";; esac ;;
+    --ro-bind) b=$1; c=$2; shift 2; i=$((i+2)); [ "$c" = /run/dbus/system_bus_socket ] || set -- "$@" --ro-bind "$b" "$c" ;;
+    *) set -- "$@" "$a" ;;
+  esac
+done
+exec bwrap "$@"
+BB
+chmod +x "$S/busbwrap"
+export H2_OPENCODE=$S/opencode
+snap() { (cd "$R" && git rev-parse HEAD && git status --porcelain && find . -path ./.git -prune -o -type f -print | sort | xargs sha256sum); }
+before=$(snap)
+H2RUN=$S/h2run "$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/out" --wip --copy Docs --harvest build/m2 >/dev/null 2>"$S/err"; rc=$?
+[ $rc = 0 ] && ok "runs (rc=0)" || no "runs (rc=$rc): $(cat "$S/err")"
+[ "$before" = "$(snap)" ] && ok "the repo is untouched" || no "the repo changed"
+[ "$(cat "$S/out/harvest/build/m2/staged" 2>/dev/null)" = staged-ok ] && ok "wip, untracked and --copy are staged" || no "staging"
+grep -q '^+three$' "$S/out/changes.patch" && grep -q 'made.txt' "$S/out/changes.patch" && ok "the patch holds the run's changes" || no "patch"
+! grep -q '^+two$' "$S/out/changes.patch" && ! grep -q 'untracked.txt' "$S/out/changes.patch" && ok "the patch leaves out what was staged" || no "patch has staged state"
+! grep -q 'AGENTS.md\|report.md' "$S/out/changes.patch" && ok "harness and ignored files are not in the patch" || no "patch has harness/ignored"
+[ "$(cat "$S/out/harvest/build/m2/report.md" 2>/dev/null)" = evidence ] && ok "--harvest brings back ignored outputs" || no "harvest"
+t=$(cat "$S/out/harvest/build/m2/seen-task" 2>/dev/null)
+echo "$t" | grep -q "/h2ws\..*/repo/Docs/p.md" && ! echo "$t" | grep -q "Work in $R;" && ok "task paths point at the copy" || no "task rewrite: $t"
+cp -r "$R" "$S/r2"; (cd "$S/r2" && git apply "$S/out/changes.patch") && [ "$(tail -1 "$S/r2/a.txt")" = three ] && ok "the patch applies to the repo" || no "patch apply"
+ls -d /tmp/h2ws.* 2>/dev/null | while read w; do [ -f "$w/seen-task" ] && echo leak; done | grep -q leak && no "workspace left behind" || ok "workspace removed"
+H2RUN=$S/h2run "$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/out2" --wip --ref HEAD~0^ >/dev/null 2>&1; [ $? = 10 ] && ok "--wip with another ref is refused" || no "--wip ref"
+H2RUN=$S/h2run H2_BWRAP=$S/nobwrap "$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/out3" >/dev/null 2>"$S/err3"; rc=$?
+[ $rc = 10 ] && grep -q "sandbox does not hold" "$S/err3" && ! ls "$HOME"/.h2dispatch-probe-* >/dev/null 2>&1 && [ "$before" = "$(snap)" ] \
+  && ok "a sandbox that does not hold stops the run" || no "no-sandbox run (rc=$rc)"
+if command -v systemd-run >/dev/null && systemd-run --user --quiet --wait true 2>/dev/null; then
+  H2RUN=$S/h2run H2_BWRAP=$S/busbwrap "$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/out4" >/dev/null 2>"$S/err4"; rc=$?
+  [ $rc = 10 ] && grep -q "sandbox does not hold" "$S/err4" && ok "an open user bus stops the run" || no "open user bus (rc=$rc)"
+else
+  echo "SKIP an open user bus stops the run (no systemd user manager here)"
+fi
+rm -rf "$S"
+echo "h2dispatch: $fails failure(s)"; [ $fails = 0 ]
