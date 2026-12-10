@@ -14,6 +14,8 @@ json_t *h2_srv_call(oc_net *n, const char *method, const char *path, const char 
 int     h2_srv_write(oc_net *n, const char *ws, const char *rel, const char *text, size_t len);
 /* GET /api/fs/read/<rel>?location[directory]=ws: the bytes (malloc'd, NUL-terminated) or NULL. */
 char   *h2_srv_read(oc_net *n, const char *ws, const char *rel, size_t *len);
+/* The same, with the HTTP status in *status (404: no such file; 0: no answer). */
+char   *h2_srv_read_status(oc_net *n, const char *ws, const char *rel, size_t *len, long *status);
 /* Every file below ws/dir: rel (to dir) -> text, or NULL when dir cannot be listed. */
 json_t *h2_srv_files(oc_net *n, const char *ws, const char *dir);
 /* GET /api/location: the project directory OpenCode puts ws in (malloc'd), or NULL. */

@@ -478,3 +478,7 @@
 - Raw: raw/port/2026-12-09-dell-deployment.md
 - Updated: wiki/port/phase7-hardening.md (Dell deployment section with spike server info)
 - Notes: OpenCode 1.0.0 installed at SYS:Utilities/OpenCode (machine "dell5", agent "e6320"). OpenCode GUI launched and connected to host `opencode serve` at http://192.168.1.81:4096 via `Run SYS:Utilities/OpenCode/OpenCode "http://192.168.1.81:4096" PASSWORD <password>`. OCUpdate CHECK: up to date on stable channel. ocworker running as Process 12, AROSTCP as Process 7, OpenCode GUI full-screen on desktop. Spike server running on host port 9292/9192 with spool at build/dellvm/spool for Dell worker connections. Desktop icon SYS:OpenCode.info placed for one-click launch. OPENCODE_PASSWORD set in ENV: on Dell. Permanent operation needs: Dell owner reboot for new ocworker in memory.
+
+## [2026-12-10] ingest | Harness² safe dispatch
+- Disposition: New
+- Raw: raw/harness2/2026-12-10-h2-safe-dispatch.md
