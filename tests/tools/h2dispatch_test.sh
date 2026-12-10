@@ -1,7 +1,7 @@
 #!/bin/sh
 # h2dispatch_test.sh - h2dispatch.sh with a stub h2run and a stub server (no model): the repo is
 # never written, the run's changes come back as a patch against the staged state, ignored
-# outputs are harvested, and a sandbox that does not hold stops the run.
+# outputs are harvested, and a sandbox that does not hold stops the run (with --vm too).
 D=$(cd "$(dirname "$0")/../.." && pwd)/tools/h2/h2dispatch.sh
 # not under /tmp: the sandbox gives the server a private /tmp, and the stub server lives here
 mkdir -p "$(dirname "$0")/../../build"; S=$(mktemp -d "$(cd "$(dirname "$0")/../.." && pwd)/build/h2dt.XXXXXX"); fails=0
@@ -72,5 +72,40 @@ if command -v systemd-run >/dev/null && systemd-run --user --quiet --wait true 2
 else
   echo "SKIP an open user bus stops the run (no systemd user manager here)"
 fi
+# --vm changes nothing in the sandbox: each hole, one at a time, still stops the run, with --vm too,
+# before the broker starts (no h2vm directory, h2run never runs)
+cat > "$S/holebwrap" <<'HB'
+#!/bin/sh
+n=$#; i=0
+while [ $i -lt $n ]; do
+  a=$1; shift; i=$((i+1))
+  case $HOLE:$a in
+    write:--ro-bind) b=$1; c=$2; shift 2; i=$((i+2)); if [ "$b" = / ]; then set -- "$@" --bind / /; else set -- "$@" --ro-bind "$b" "$c"; fi ;;
+    bus:--tmpfs|cred:--tmpfs) b=$1; shift; i=$((i+1)); case $HOLE:$b in bus:/run/user/*|cred:*/.config/opencode) ;; *) set -- "$@" --tmpfs "$b";; esac ;;
+    bus:--ro-bind) b=$1; c=$2; shift 2; i=$((i+2)); [ "$c" = /run/dbus/system_bus_socket ] || set -- "$@" --ro-bind "$b" "$c" ;;
+    *) set -- "$@" "$a" ;;
+  esac
+done
+exec bwrap "$@"
+HB
+chmod +x "$S/holebwrap"
+vmd() { ls -d "${TMPDIR:-/tmp}"/h2vm.* 2>/dev/null | sort; }
+for hole in write bus cred; do
+  case $hole in
+    bus) command -v systemd-run >/dev/null && systemd-run --user --quiet --wait true 2>/dev/null || { echo "SKIP $hole hole (no systemd user manager here)"; continue; } ;;
+    cred) [ -e "$HOME/.config/opencode/service.json" ] || { echo "SKIP $hole hole (no ~/.config/opencode/service.json here)"; continue; } ;;
+  esac
+  for vmopt in "" "--vm l0025"; do
+    v0=$(vmd); rm -rf "$S/oh"
+    # shellcheck disable=SC2086 # $vmopt is empty or two words
+    HOLE=$hole H2RUN=$S/h2run H2_BWRAP=$S/holebwrap "$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/oh" $vmopt >/dev/null 2>"$S/errh"; rc=$?
+    [ $rc = 10 ] && grep -q "sandbox does not hold" "$S/errh" && [ ! -e "$S/oh/h2run.log" ] && [ "$v0" = "$(vmd)" ] \
+      && ! ls "$HOME"/.h2dispatch-probe-* >/dev/null 2>&1 && [ ! -e "$R/.h2probe" ] \
+      && ok "a $hole hole stops the run${vmopt:+ (with $vmopt)}" || no "$hole hole${vmopt:+ with $vmopt} (rc=$rc): $(cat "$S/errh")"
+  done
+done
+# without --vm nothing of it appears
+[ ! -e "$S/out/vm" ] && [ ! -e "$S/out/vm-broker.log" ] && ! grep -q 'vm' "$S/out/status.txt" && ! grep -q 'VM boots' "$S/out/task.txt" \
+  && ok "without --vm there is no broker" || no "a --vm trace without --vm"
 rm -rf "$S"
 echo "h2dispatch: $fails failure(s)"; [ $fails = 0 ]
