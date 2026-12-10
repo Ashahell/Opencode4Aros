@@ -461,6 +461,10 @@ class Broker:
                         f'(ledger lines), {self.n_ref} refused\n')
                 f.write(f'vm: ledger lines {mode}\n' if self.n_boot else
                         'vm: no ledger lines were added\n')
+                if not self.mirror:
+                    f.write(f'vm: WARNING --vm-no-ledger-mirror: the real ledger was not written; '
+                            f'{self.n_boot} boot(s) of this run are missing from it, and the next hand-run '
+                            f'boot stops with "ledger mismatch" until they are appended\n')
             self.say('broker down')
 
 

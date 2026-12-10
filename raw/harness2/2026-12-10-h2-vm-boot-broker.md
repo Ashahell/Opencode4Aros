@@ -38,5 +38,5 @@ command that does nothing four lane-stop checks fail.
 Ledger, the owner's decision (2026-12-10): the broker appends each boot's ledger line to the real
 repo's ledger by default (the grant is a real budget; a real ledger behind the lane's boot records
 makes Kitty's next hand-run boot stop with "ledger mismatch"). `--vm-no-ledger-mirror` opts out, and
-`status.txt` says which happened. No real boot was
+`status.txt` then warns that the next hand-run boot will stop with "ledger mismatch". No real boot was
 made (Kitty's grant is 8 of 8 used; a boot needs the owner's go-ahead).

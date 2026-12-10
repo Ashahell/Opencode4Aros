@@ -95,4 +95,5 @@ That is the behaviour the broker must reproduce from inside a Harness² run.
 - The ledger: the broker keeps its own copy (from the clone's `build/m2/boots.txt`, so dispatch with
   `--copy build/m2/boots.txt --copy build/m2/baseline.done`), counts the larger of it and the real
   repo's ledger against the grant, and appends each boot's line to the real ledger by default
-  (owner's decision 2026-12-10, as recommended above); `--vm-no-ledger-mirror` opts out.
+  (owner's decision 2026-12-10, as recommended above); `--vm-no-ledger-mirror` opts out, with a
+  WARNING in `status.txt` that the next hand-run boot will stop with "ledger mismatch".

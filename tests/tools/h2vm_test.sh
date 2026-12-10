@@ -105,7 +105,8 @@ grep -q 'make rc=0' "$S/a/vm/res/r1/out/make.log" && [ ! -e "$L/escape-from-make
   && ok "the runner's make runs in the sandbox" || no "make escaped or failed: $(cat "$S/a/vm/res/r1/out/make.log" 2>/dev/null)"
 grep -q 'vm/req/ID.json' "$S/a/task.txt" && ok "the task says how to ask" || no "task preamble"
 grep -q '7 request(s), 1 boot(s)' "$S/a/status.txt" && grep -q 'NOT appended to the real ledger' "$S/a/status.txt" \
-  && ok "status.txt reports the boots and the ledger" || no "status.txt: $(cat "$S/a/status.txt")"
+  && grep -q 'WARNING --vm-no-ledger-mirror.*1 boot(s).*ledger mismatch' "$S/a/status.txt" && [ ! -e "$R/build/m2/boots.txt" ] \
+  && ok "with the opt-out: no real ledger line, and status.txt warns of the ledger mismatch" || no "status.txt: $(cat "$S/a/status.txt")"
 [ "$before" = "$(snap)" ] && ok "with --vm-no-ledger-mirror the repo is untouched (real ledger only read)" || no "the repo changed"
 [ -s "$S/a/vm-broker.log" ] && ok "the broker log is kept" || no "broker log"
 
@@ -119,7 +120,7 @@ SCEN=one "$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/b" --vm
 fresh 2; mkdir -p "$R/build/m2"; echo "earlier boot" > "$R/build/m2/boots.txt"
 SCEN=one "$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/c" --vm l0025 >/dev/null 2>&1
 [ "$(st c o1)" = booted ] && [ "$(n "$R/build/m2/boots.txt")" = 2 ] && grep -q 'fake boot' "$R/build/m2/boots.txt" \
-  && grep -q 'appended to the real ledger' "$S/c/status.txt" && ok "the real ledger gains one line per boot (default)" \
+  && grep -q 'appended to the real ledger' "$S/c/status.txt" && ! grep -q 'WARNING' "$S/c/status.txt" && ok "the real ledger gains one line per boot (default)" \
   || no "mirror: $(st c o1), $(n "$R/build/m2/boots.txt") lines"
 
 # a changed runner (it runs unsandboxed) and a symlink out of the clone are refused

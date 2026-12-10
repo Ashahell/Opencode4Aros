@@ -75,7 +75,8 @@ unsandboxed beside the run and boots only when asked (design: `docs/h2-vm-boot-b
   it in `ledger-new.txt` and `status.txt`, and appends it to the real repo's ledger, also for a
   boot cut short by a signal (owner's decision 2026-12-10: the grant is a real budget, and a real
   ledger that falls behind the lane's boot records makes the next hand-run `lane_run.sh` stop with
-  "ledger mismatch"). `--vm-no-ledger-mirror` leaves the real ledger only read.
+  "ledger mismatch"). `--vm-no-ledger-mirror` leaves the real ledger only read,
+  and `status.txt` then carries a WARNING that the next hand-run boot will stop with "ledger mismatch".
 
 ```sh
 tools/h2/h2dispatch.sh --repo ~/Work/Kitty --tree TREE --task task.md --out OUT \
