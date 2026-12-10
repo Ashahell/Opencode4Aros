@@ -32,6 +32,21 @@ while [ $# -gt 0 ]; do case $1 in
 exec "$@"
 NB
 chmod +x "$S/nobwrap"
+# a real sandbox with the bus holes left open: files are fenced, systemd-run --user is not
+cat > "$S/busbwrap" <<'BB'
+#!/bin/sh
+n=$#; i=0
+while [ $i -lt $n ]; do
+  a=$1; shift; i=$((i+1))
+  case $a in
+    --tmpfs) b=$1; shift; i=$((i+1)); case $b in /run/user/*) ;; *) set -- "$@" --tmpfs "$b";; esac ;;
+    --ro-bind) b=$1; c=$2; shift 2; i=$((i+2)); [ "$c" = /run/dbus/system_bus_socket ] || set -- "$@" --ro-bind "$b" "$c" ;;
+    *) set -- "$@" "$a" ;;
+  esac
+done
+exec bwrap "$@"
+BB
+chmod +x "$S/busbwrap"
 export H2_OPENCODE=$S/opencode
 snap() { (cd "$R" && git rev-parse HEAD && git status --porcelain && find . -path ./.git -prune -o -type f -print | sort | xargs sha256sum); }
 before=$(snap)
@@ -51,5 +66,11 @@ H2RUN=$S/h2run "$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/o
 H2RUN=$S/h2run H2_BWRAP=$S/nobwrap "$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/out3" >/dev/null 2>"$S/err3"; rc=$?
 [ $rc = 10 ] && grep -q "sandbox does not hold" "$S/err3" && ! ls "$HOME"/.h2dispatch-probe-* >/dev/null 2>&1 && [ "$before" = "$(snap)" ] \
   && ok "a sandbox that does not hold stops the run" || no "no-sandbox run (rc=$rc)"
+if command -v systemd-run >/dev/null && systemd-run --user --quiet --wait true 2>/dev/null; then
+  H2RUN=$S/h2run H2_BWRAP=$S/busbwrap "$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/out4" >/dev/null 2>"$S/err4"; rc=$?
+  [ $rc = 10 ] && grep -q "sandbox does not hold" "$S/err4" && ok "an open user bus stops the run" || no "open user bus (rc=$rc)"
+else
+  echo "SKIP an open user bus stops the run (no systemd user manager here)"
+fi
 rm -rf "$S"
 echo "h2dispatch: $fails failure(s)"; [ $fails = 0 ]

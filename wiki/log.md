@@ -482,3 +482,7 @@
 ## [2026-12-10] ingest | Harness² safe dispatch
 - Disposition: New
 - Raw: raw/harness2/2026-12-10-h2-safe-dispatch.md
+
+## [2026-12-10] ingest | Harness² safe dispatch (user-bus escape)
+- Disposition: Update
+- Raw: raw/harness2/2026-12-10-h2-sandbox-bus-escape.md

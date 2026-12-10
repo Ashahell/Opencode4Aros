@@ -1,7 +1,7 @@
 # Harness² safe dispatch
 
 > Sources: project work log, 2026-12-10; google-research/harness2 (jb_opencode_runner.py)
-> Raw: [Harness² safe dispatch](../../raw/harness2/2026-12-10-h2-safe-dispatch.md)
+> Raw: [Harness² safe dispatch](../../raw/harness2/2026-12-10-h2-safe-dispatch.md); [The user-bus escape](../../raw/harness2/2026-12-10-h2-sandbox-bus-escape.md)
 > Updated: 2026-12-10
 
 ## Summary
@@ -12,7 +12,7 @@ runs a private OpenCode server in a bubblewrap sandbox where only that workspace
 hands back a patch to review and apply. `h2run` itself now refuses to overwrite anything and
 cleans up what it installed.
 
-## Three holes, three fixes
+## Four holes, four fixes
 
 - **Overwrite.** `h2run` replaced whatever was in WORKSPACE, a repository's own `AGENTS.md`
   included. It now reads every target first and refuses (exit 10, nothing written) when a file
@@ -24,6 +24,12 @@ cleans up what it installed.
   `printf … > /home/miller/Work/h2-escape.txt` succeeded. The sandbox closes this: the shell got
   `Read-only file system`. The credential stores are hidden too, so a session cannot read the
   password of the user's unsandboxed OpenCode servers and drive them instead.
+
+- **The user bus.** The first sandbox left `/run/user/<uid>/bus` reachable, and
+  `systemd-run --user` started a command outside it (a test file appeared in the home
+  directory). `/run/user/<uid>` is now a tmpfs and the system bus socket is covered; the
+  self-check requires `systemd-run --user --quiet --wait true` to fail. Live, the agent got
+  `Failed to connect to user scope bus via local transport`.
 
 The reference avoids the first hole by construction (a fresh `/tmp/hevo_ws` workspace per run,
 deleted afterwards) and has the third one as well: its fence is the same permission.
@@ -45,7 +51,8 @@ provider needs its key passed with `--env`. The patch is against the staged stat
 
 `tests/unit/test_h2_guard.c` (23 checks), `tests/live/h2run_guard.sh` (in `make test-live`; the
 old `h2run` fails 5 of its cases), `tests/tools/h2dispatch_test.sh` (in `make test`; a fake
-bubblewrap that does not sandbox makes the run stop). Not verified: the AROS build of `h2run`.
+bubblewrap that does not sandbox makes the run stop, and so does a real one with the bus holes
+left open, which the previous script ran: `FAIL open user bus (rc=0)`). Not verified: the AROS build of `h2run`.
 
 ## See Also
 

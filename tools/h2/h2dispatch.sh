@@ -13,11 +13,12 @@
 #   2. The task text gets a preamble naming R/ws/repo, and every "<repo path>" and "~/<repo path
 #      below home>" in it is rewritten to R/ws/repo.
 #   3. A private `opencode serve` runs in a bubblewrap sandbox: the whole filesystem read-only
-#      except R, a private /tmp, and the credential stores hidden (OpenCode's own, gh, ssh, gpg,
-#      git-credentials), so neither a file tool nor a shell command can write outside R, and the
-#      session cannot reach the user's unsandboxed OpenCode servers with their passwords. The
-#      sandbox is checked before every run (a write outside R must fail) and the run stops if it
-#      is not. Its environment is cleared (PATH, HOME, LANG kept) and its state is fresh: free
+#      except R, a private /tmp, the credential stores hidden (OpenCode's own, gh, ssh, gpg,
+#      git-credentials) and the D-Bus sockets and /run/user hidden (systemd-run --user would
+#      start a process outside), so neither a file tool nor a shell command can write outside R,
+#      and the session cannot reach the user's unsandboxed OpenCode servers with their
+#      passwords. The sandbox is checked before every run (a write outside R, a user-bus call and
+#      a read of OpenCode's credentials must all fail) and the run stops if it is not. Its environment is cleared (PATH, HOME, LANG kept) and its state is fresh: free
 #      opencode/* models work as they are; for another provider pass its key variable with --env
 #      (e.g. --env NVIDIA_API_KEY).
 #   4. h2run installs the harness (guarded, fenced, removed afterwards) and runs the task.
@@ -116,6 +117,10 @@ sandbox() {
         [ -d "$d" ] && m="$m --tmpfs $d"
     done
     for f in "$HOME/.git-credentials" "$HOME/.netrc"; do [ -f "$f" ] && m="$m --ro-bind /dev/null $f"; done
+    # the session and system buses: through them systemd-run (or any D-Bus service) starts a
+    # process outside the sandbox, so they go too, with the rest of the user's runtime sockets
+    [ -d "/run/user/$(id -u)" ] && m="$m --tmpfs /run/user/$(id -u)"
+    [ -S /run/dbus/system_bus_socket ] && m="$m --ro-bind /dev/null /run/dbus/system_bus_socket"
     case $OPENCODE in /tmp/*) m="$m --ro-bind $(dirname "$OPENCODE") $(dirname "$OPENCODE")";; esac   # visible past the private /tmp
     # shellcheck disable=SC2086 # $m is a list of options built above from fixed paths
     "$BWRAP" --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --bind "$R" "$R" $m \
@@ -126,12 +131,13 @@ sandbox() {
 }
 # the check: inside, R is writable and nothing else is; stop if the sandbox does not hold
 probe=$HOME/.h2dispatch-probe-$$
-sandbox sh -c 'touch "$1/ok" && ! touch "$2" 2>/dev/null && ! touch "$3/.h2probe" 2>/dev/null && ! ls "$4" >/dev/null 2>&1' \
-    sh "$WS" "$probe" "$repo" "$HOME/.config/opencode/service.json" 2>/dev/null
+sandbox sh -c 'touch "$1/ok" && ! touch "$2" 2>/dev/null && ! touch "$3/.h2probe" 2>/dev/null && ! ls "$4" >/dev/null 2>&1 &&
+    ! ls "/run/user/$5/bus" >/dev/null 2>&1 && { ! command -v systemd-run >/dev/null || ! systemd-run --user --quiet --wait true 2>/dev/null; }' \
+    sh "$WS" "$probe" "$repo" "$HOME/.config/opencode/service.json" "$(id -u)" 2>/dev/null
 okc=$?
 if [ -e "$probe" ] || [ -e "$repo/.h2probe" ] || [ $okc != 0 ] || [ ! -e "$WS/ok" ]; then
     rm -f "$probe" "$repo/.h2probe"
-    die "the sandbox does not hold (a write outside the workspace succeeded, or the workspace is not writable); not running"
+    die "the sandbox does not hold (a write outside the workspace, a user-bus call or a credential read succeeded, or the workspace is not writable); not running"
 fi
 rm -f "$WS/ok"
 
