@@ -1,7 +1,7 @@
 # Harness² safe dispatch
 
 > Sources: project work log, 2026-12-10; google-research/harness2 (jb_opencode_runner.py)
-> Raw: [Harness² safe dispatch](../../raw/harness2/2026-12-10-h2-safe-dispatch.md); [The user-bus escape](../../raw/harness2/2026-12-10-h2-sandbox-bus-escape.md)
+> Raw: [Harness² safe dispatch](../../raw/harness2/2026-12-10-h2-safe-dispatch.md); [The user-bus escape](../../raw/harness2/2026-12-10-h2-sandbox-bus-escape.md); [Merged into phase-2](../../raw/harness2/2026-12-10-h2-safe-dispatch-merge.md)
 > Updated: 2026-12-10
 
 ## Summary
@@ -47,12 +47,21 @@ The sandboxed server starts with fresh state: free `opencode/*` models work as t
 provider needs its key passed with `--env`. The patch is against the staged state, so with
 `--wip` it applies on top of the working tree as it was.
 
+## Where it lives
+
+On `phase-2` since merge commit `7985c80` (pushed; the `h2-safe-install` branch is deleted). The
+merge kept both sides of each conflict: the `TESTS` list holds `test_h2_guard` beside
+`test_h2_lib` and `test_h2_report`. On the merged tree all eight `test_h2_*` suites pass under
+`ASAN_OPTIONS=detect_leaks=1`, `h2dispatch: 0 failure(s)`, and `h2run guard: 0 failure(s)`.
+
 ## Checks
 
 `tests/unit/test_h2_guard.c` (23 checks), `tests/live/h2run_guard.sh` (in `make test-live`; the
 old `h2run` fails 5 of its cases), `tests/tools/h2dispatch_test.sh` (in `make test`; a fake
 bubblewrap that does not sandbox makes the run stop, and so does a real one with the bus holes
-left open, which the previous script ran: `FAIL open user bus (rc=0)`). Not verified: the AROS build of `h2run`.
+left open, which the previous script ran: `FAIL open user bus (rc=0)`). Run the live guard test
+through `tests/live/with-server.sh` (as `make test-live` does); without a server it reports
+`h2run guard: 4 failure(s)`. Not verified: the AROS build of `h2run`.
 
 ## See Also
 
