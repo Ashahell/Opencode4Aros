@@ -89,7 +89,8 @@ static int stage(const h2_seq_in *in, h2_mode *m, const char *label, const char 
 {
     json_t *dec = decisions(m);
     h2_ctx_in ci = { .task = in->task, .source = in->source, .decisions = dec, .rollouts = in->base,
-                     .harness = current, .leak_globs = in->leak_globs, .pool = pool };
+                     .harness = current, .leak_globs = in->leak_globs, .pool = pool,
+                     .library = in->library };
     printf("h2seq: stage %s (%s)\n", label, dim);
     fflush(stdout);
     h2_stage st;
@@ -176,7 +177,20 @@ out:
     return json_array_size(m->errors) ? -1 : 0;
 }
 
-json_t *h2_mode_dict(const h2_mode *m, const char *task_id, int k)
+/* {label: notes or error} over the stages so far (a fresh object) */
+json_t *h2_mode_decisions(const h2_mode *m)
+{
+    json_t *d = json_object(), *s;
+    size_t i;
+    json_array_foreach(m->stages, i, s) {
+        const char *notes = json_string_value(json_object_get(s, "notes"));
+        json_object_set_new(d, json_string_value(json_object_get(s, "label")),
+                            json_string(notes && *notes ? notes : json_string_value(json_object_get(s, "_error_full"))));
+    }
+    return d;
+}
+
+json_t *h2_mode_dict(const h2_mode *m, const char *mode, const char *task_id, int k)
 {
     json_t *fell = json_array(), *kept = json_array(), *stages = json_array(), *s;
     size_t i;
@@ -189,9 +203,10 @@ json_t *h2_mode_dict(const h2_mode *m, const char *task_id, int k)
         json_array_append_new(stages, c);
     }
     int ok = json_array_size(m->finals) && !json_array_size(m->errors);
-    return json_pack("{s:s,s:s,s:i,s:O,s:b,s:o,s:o,s:o,s:n,s:o,s:O}", "mode", "seq", "task_id", task_id, "k", k,
+    return json_pack("{s:s,s:s,s:i,s:O,s:b,s:o,s:o,s:o,s:o,s:o,s:O}", "mode", mode, "task_id", task_id, "k", k,
                      "finals", m->finals, "ok", ok, "fell_back", fell, "kept_base", kept, "stages", stages,
-                     "similarity", "ledger", h2_ledger_dict(m->ledger), "errors", m->errors);
+                     "similarity", m->similarity ? m->similarity : json_null(), "ledger",
+                     h2_ledger_dict(m->ledger), "errors", m->errors);
 }
 
 void h2_mode_free(h2_mode *m)

@@ -30,7 +30,7 @@ OCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c
 GEN_SRC  := ocore/gen/oc_types.c ocore/gen/oc_api.c
 GOLDEN   := tests/ocgen/golden
 
-TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_net $(B)/test_ws $(B)/test_view $(B)/test_diff $(B)/test_h2_tree $(B)/test_h2_oc $(B)/test_h2_prompts $(B)/test_h2_core $(B)/test_h2_select $(B)/test_mfs $(B)/test_mproc $(B)/test_update $(B)/test_big
+TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_net $(B)/test_ws $(B)/test_view $(B)/test_diff $(B)/test_h2_tree $(B)/test_h2_oc $(B)/test_h2_prompts $(B)/test_h2_core $(B)/test_h2_lib $(B)/test_h2_report $(B)/test_h2_select $(B)/test_mfs $(B)/test_mproc $(B)/test_update $(B)/test_big
 FUZZ_T   := event link decode sse store update lha diff view mfs
 FOLDS    := $(UPSTREAM)/packages/cli-rs/parity/fixtures/F.7/folds.json
 NET_SRC  := ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_sse.c ocore/src/oc_ws.c
@@ -121,24 +121,35 @@ $(B)/test_h2_prompts: tests/unit/test_h2_prompts.c h2/h2_prompts.c h2/h2_prompts
 	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -o $@
 
 # the Harness² modules the session programs share
-H2LIB    := h2/h2_seq.c h2/h2_select.c h2/h2_lbench.c h2/h2_stage.c h2/h2_proposer.c h2/h2_srv.c h2/h2_context.c \
-            h2/h2_diff.c h2/h2_ledger.c h2/h2_prompts.c h2/h2_prompts_text.c h2/h2_util.c h2/h2_oc.c h2/h2_tree.c
-H2CORE   := h2/h2_ledger.c h2/h2_context.c h2/h2_diff.c h2/h2_oc.c h2/h2_tree.c h2/h2_prompts_text.c h2/h2_util.c
+H2LIB    := h2/h2_seq.c h2/h2_par.c h2/h2_select.c h2/h2_lbench.c h2/h2_stage.c h2/h2_proposer.c h2/h2_srv.c h2/h2_context.c \
+            h2/h2_diff.c h2/h2_ledger.c h2/h2_prompts.c h2/h2_prompts_text.c h2/h2_util.c h2/h2_oc.c h2/h2_tree.c \
+            h2/h2_lib.c h2/h2_report.c
+H2CORE   := h2/h2_ledger.c h2/h2_context.c h2/h2_diff.c h2/h2_oc.c h2/h2_tree.c h2/h2_prompts_text.c h2/h2_util.c \
+            h2/h2_lib.c h2/h2_report.c
 
 $(B)/test_h2_core: tests/unit/test_h2_core.c $(H2CORE) | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -o $@
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -lm -o $@
 
 $(B)/h2run: h2/h2run.c h2/h2_srv.c h2/h2_oc.c h2/h2_tree.c $(NET_SRC) ocore/src/oc_rt.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lcurl -lpthread -o $@
 
 $(B)/test_h2_select: tests/unit/test_h2_select.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include -Itests/unit $^ $(HOSTLIBS) -lcurl -lpthread -o $@
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include -Itests/unit $^ $(HOSTLIBS) -lm -lcurl -lpthread -o $@
 
 $(B)/h2prop: h2/h2prop.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lcurl -lpthread -o $@
 
 $(B)/h2seq: h2/h2seq.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lcurl -lpthread -o $@
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lm -lcurl -lpthread -o $@
+
+$(B)/test_h2_lib: tests/unit/test_h2_lib.c $(H2CORE) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -lm -o $@
+
+$(B)/test_h2_report: tests/unit/test_h2_report.c $(H2CORE) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -lm -o $@
+
+$(B)/h2par: h2/h2par.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lm -lcurl -lpthread -o $@
 
 $(B)/test_ws: tests/net/test_ws.c $(WS_SRC) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -lcurl -lpthread -o $@
@@ -173,6 +184,8 @@ test: $(TESTS) $(B)/test_net_tsan $(B)/test_ws_tsan $(addprefix $(B)/replay_,$(F
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_h2_oc
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_h2_prompts
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_h2_core
+	ASAN_OPTIONS=detect_leaks=1 $(B)/test_h2_lib
+	ASAN_OPTIONS=detect_leaks=1 $(B)/test_h2_report
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_h2_select
 	$(MAKE) --no-print-directory fuzz-replay
 	$(PY) -m unittest discover -s tests/tools -q
@@ -303,7 +316,10 @@ aros:
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_core.c $(H2CORE) $(ALIBS) -o $(A)/tests/test_h2_core; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -I$$AROS_DEPS/include h2/h2prop.c $(H2LIB) -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/h2prop; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -I$$AROS_DEPS/include h2/h2seq.c $(H2LIB) -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/h2seq; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_lib.c $(H2CORE) $(ALIBS) -o $(A)/tests/test_h2_lib; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_report.c $(H2CORE) $(ALIBS) -o $(A)/tests/test_h2_report; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -Itests/unit -I$$AROS_DEPS/include tests/unit/test_h2_select.c $(H2LIB) -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/test_h2_select; \
+	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -Ih2 -I$$AROS_DEPS/include h2/h2par.c $(H2LIB) -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/tests/h2par; \
 	$$AROS_CC $$AROS_CFLAGS $(ACFLAGS) -I$$AROS_DEPS/include worker/ocworker.c -L$(A) -locore -lcurl -lssl $(ALIBS) -o $(A)/app/ocworker; \
 	$$AROS_CC $$AROS_CFLAGS -Wno-pointer-sign tests/aros/ocrexx.c -lrexxsyslib -o $(A)/tests/ocrexx; \
 	$$AROS_CC $$AROS_CFLAGS -Wno-pointer-sign $(ACFLAGS) -Iapp -Iapp/aros -I$$AROS_DEPS/include tests/aros/trbig.c app/aros/transcript.c app/aros/cs.c \

@@ -1,0 +1,198 @@
+{
+ "rows": [
+  {
+   "task_id": "t1",
+   "mode": "agg",
+   "k": 2,
+   "label": "agg2",
+   "run_id": "r/agg2",
+   "chosen_is_base": false,
+   "n_passed": 4,
+   "n_criteria": 4,
+   "all_pass": true,
+   "graded": true,
+   "frac": 1.0,
+   "raw": {
+    "metric": "points"
+   }
+  },
+  {
+   "task_id": "t2",
+   "mode": "agg",
+   "k": 2,
+   "label": "agg1",
+   "run_id": "r/agg1",
+   "chosen_is_base": false,
+   "n_passed": 0,
+   "n_criteria": 4,
+   "all_pass": false,
+   "graded": true,
+   "frac": 0.0,
+   "raw": {
+    "metric": "criteria"
+   }
+  },
+  {
+   "task_id": "t3",
+   "mode": "agg",
+   "k": 2,
+   "label": "agg2",
+   "run_id": "r/agg2",
+   "chosen_is_base": false,
+   "n_passed": null,
+   "n_criteria": null,
+   "all_pass": false,
+   "graded": false,
+   "frac": null,
+   "raw": {}
+  },
+  {
+   "task_id": "t1",
+   "mode": "seq",
+   "k": 2,
+   "label": "c2",
+   "run_id": "r/c2",
+   "chosen_is_base": false,
+   "n_passed": 3,
+   "n_criteria": 4,
+   "all_pass": false,
+   "graded": true,
+   "frac": 0.75,
+   "raw": {
+    "metric": "points"
+   }
+  },
+  {
+   "task_id": "t2",
+   "mode": "seq",
+   "k": 2,
+   "label": "c1",
+   "run_id": "r/c1",
+   "chosen_is_base": false,
+   "n_passed": 2,
+   "n_criteria": 2,
+   "all_pass": true,
+   "graded": true,
+   "frac": 1.0,
+   "raw": {
+    "metric": "criteria"
+   }
+  },
+  {
+   "task_id": "t3",
+   "mode": "seq",
+   "k": 2,
+   "label": "c2",
+   "run_id": "r/c2",
+   "chosen_is_base": false,
+   "n_passed": null,
+   "n_criteria": null,
+   "all_pass": false,
+   "graded": false,
+   "frac": null,
+   "raw": {}
+  },
+  {
+   "task_id": "t1",
+   "mode": "agg",
+   "k": 1,
+   "label": "agg1",
+   "run_id": "r/agg1",
+   "chosen_is_base": false,
+   "n_passed": 1,
+   "n_criteria": 1,
+   "all_pass": true,
+   "graded": true,
+   "frac": 1.0,
+   "raw": {}
+  },
+  {
+   "task_id": "t1",
+   "mode": "seq",
+   "k": 1,
+   "label": "c1",
+   "run_id": "r/c1",
+   "chosen_is_base": false,
+   "n_passed": 1,
+   "n_criteria": 1,
+   "all_pass": true,
+   "graded": true,
+   "frac": 1.0,
+   "raw": {}
+  }
+ ],
+ "fell_back": {
+  "seq|2": 1
+ },
+ "usd": {
+  "seq|2": 3.25,
+  "agg|2": 1.5
+ },
+ "bench": "local",
+ "title": "Harness² sweep on local",
+ "summaries": [
+  {
+   "mode": "agg",
+   "k": 1,
+   "n": 1,
+   "n_ungraded": 0,
+   "score": 100.0,
+   "all_pass": 100.0,
+   "kept_base": 0,
+   "chose_final": 1,
+   "chose_candidate": 0,
+   "fell_back": 0,
+   "usd": 0.0,
+   "metrics": []
+  },
+  {
+   "mode": "agg",
+   "k": 2,
+   "n": 2,
+   "n_ungraded": 1,
+   "score": 50.0,
+   "all_pass": 50.0,
+   "kept_base": 0,
+   "chose_final": 2,
+   "chose_candidate": 0,
+   "fell_back": 0,
+   "usd": 1.5,
+   "metrics": [
+    "criteria",
+    "points"
+   ]
+  },
+  {
+   "mode": "seq",
+   "k": 1,
+   "n": 1,
+   "n_ungraded": 0,
+   "score": 100.0,
+   "all_pass": 100.0,
+   "kept_base": 0,
+   "chose_final": 1,
+   "chose_candidate": 0,
+   "fell_back": 0,
+   "usd": 0.0,
+   "metrics": []
+  },
+  {
+   "mode": "seq",
+   "k": 2,
+   "n": 2,
+   "n_ungraded": 1,
+   "score": 87.5,
+   "all_pass": 50.0,
+   "kept_base": 0,
+   "chose_final": 2,
+   "chose_candidate": 0,
+   "fell_back": 1,
+   "usd": 3.25,
+   "metrics": [
+    "criteria",
+    "points"
+   ]
+  }
+ ],
+ "render": "Harness² sweep on local\n========================================\n  parallel k=1: n=  1 | score 100.00% | picked output: final 1 / candidate 0 / base 0\n  sequential k=1: n=  1 | score 100.00% | picked output: final 1 / candidate 0 / base 0\n  parallel k=2: n=  2 | score  50.00% | picked output: final 2 / candidate 0 / base 0 | ungraded 1\n  sequential k=2: n=  2 | score  87.50% | picked output: final 2 / candidate 0 / base 0 | fell back 1 | ungraded 1\n\n  NOTE  at k=1 the parallel and sequential modes are the same procedure (one INVARIANT draw, one DOMAIN draw, one composition).\n        The 0.00 pt between them is therefore a NOISE FLOOR, not a result -- an effect at k>=2 has to clear it.\n\n  WARNING  sequential k=2: 1 stage(s) fell back to the inherited harness. Inspect the stage errors when interpreting these results.\n\n  WARNING  parallel k=2: graded rows carry MIXED scoring units (criteria, points). The score averages weighted points with unweighted criteria counts (about 20 pt apart on JobBench); re-judge the fallback rows before comparing this line with any published number.\n\n  WARNING  sequential k=2: graded rows carry MIXED scoring units (criteria, points). The score averages weighted points with unweighted criteria counts (about 20 pt apart on JobBench); re-judge the fallback rows before comparing this line with any published number."
+}

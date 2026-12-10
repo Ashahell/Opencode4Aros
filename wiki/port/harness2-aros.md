@@ -1,8 +1,8 @@
 # Harness² on AROS
 
-> Sources: google-research/harness2 checkout 1cfe254, 2026-12-03; project work log, 2026-12-03
-> Raw: [Harness² source survey](../../raw/harness2/2026-12-03-harness2-source-survey.md); [Phase 4 log](../../raw/port/2026-12-03-phase4-log.md); [H2 substrate log](../../raw/harness2/2026-12-03-h2-substrate-log.md); [H3 proposer log](../../raw/harness2/2026-12-03-h3-proposer-log.md); [H4 recursion log](../../raw/harness2/2026-12-03-h4-recursion-log.md)
-> Updated: 2026-12-03
+> Sources: google-research/harness2 checkout 1cfe254, 2026-12-03; project work log, 2026-12-03 and 2026-12-10
+> Raw: [Harness² source survey](../../raw/harness2/2026-12-03-harness2-source-survey.md); [Phase 4 log](../../raw/port/2026-12-03-phase4-log.md); [H2 substrate log](../../raw/harness2/2026-12-03-h2-substrate-log.md); [H3 proposer log](../../raw/harness2/2026-12-03-h3-proposer-log.md); [H4 recursion log](../../raw/harness2/2026-12-03-h4-recursion-log.md); [H5 completion log](../../raw/harness2/2026-12-10-h5-completion-log.md)
+> Updated: 2026-12-10
 
 ## Summary
 
@@ -16,7 +16,7 @@ Harness² (google-research/harness2) improves an agent's harness, not its model:
 | `substrate/opencode.py` and the JobBench OpenCode render (materialise, execute, read trajectory) | `h2/h2_oc.c` and `h2/h2run.c` — done: the tree is rendered (AGENTS.md, `.opencode/skills`, `.opencode/agent`, `scripts`, `.opencode/plugin`), written into a server workspace with `/api/experimental/fs/write`, run as an OpenCode session, and the session's messages are rendered in the shared trajectory grammar |
 | `core/proposer.py` (improver sessions) | `h2/h2_proposer.c` — done: context, MISSION.md and opencode.json written into a fresh server workspace, a session located there, `output/answer.md` or the final text, the edited harness harvested; local audit and cache |
 | `core/prompts.py`, `context.py`, `ledger.py`, recursion's `_run_stage` | `h2/h2_prompts.c` (text generated verbatim into `h2_prompts_text.c`), `h2/h2_context.c`, `h2/h2_ledger.c`, `h2/h2_stage.c` — done (adapt pack), with candidate pools and `harness.diff` (`h2/h2_diff.c`, a port of difflib's unified_diff) |
-| `core/recursion.py` sequential mode, `selection.py`, `judge.py`, the per-task part of `schedule.py` | `h2/h2_seq.c`, `h2/h2_select.c`, `h2/h2seq.c` — done (H4); the parallel mode, the library and reports come with H5 |
+| `core/recursion.py` sequential and parallel modes, `selection.py`, `judge.py`, the per-task part of `schedule.py` | `h2/h2_seq.c` (sequential) and `h2/h2_par.c` (parallel), `h2/h2_select.c`, `h2/h2seq.c` and `h2/h2par.c` — done (H4/H5); `h2/h2_lib.c` (improvement-harness library) and `h2/h2_report.c` (reports) complete H5 |
 | `benchmarks/` (JobBench, LAB, WorkBuddy-Bench) | stay on a host: their tasks run in containers. AROS has a small local benchmark of its own, `h2/h2_lbench.c` with `tools/h2/lbench/` (tasks with check commands) |
 | Codex substrate | not ported |
 
@@ -30,14 +30,16 @@ Harness² (google-research/harness2) improves an agent's harness, not its model:
 - Proposer workspaces live on the server's machine and must sit outside any git repository: OpenCode treats every file inside the location's project as internal, so a session could read a sibling workspace. The proposer checks GET /api/location and refuses such a workspace.
 - The step limit and the external_directory permission go into the workspace's opencode.json; the "tts" prompt pack and the Claude CLI channel are not ported.
 - Stages and rollouts of a round run one after another, not on two threads; the ledger records them in the order the Python does.
-- Selection has no rendered assets and no trajectory fallback for tasks without a file deliverable; adoption reflection belongs to the library (H5).
+- Selection has no rendered assets and no trajectory fallback for tasks without a file deliverable; adoption reflection (`reflect_adoption` / `_distil`, cue/lesson/evidence/confidence) is part of the H5 library and report modules (`h2/h2_lib.c`, `h2/h2_report.c`, `h2/h2_select.c`).
 - The local benchmark judges by running each check command in a shell located in the run's workspace, through `POST /api/session/{id}/shell`; the shell message carries the exit status. Rollouts get the same permission fence as the reference substrate (only their own workspace). A rollout is cached by run id only when it delivered, so a run refused by the provider is retried.
 
 ## Status
 
-Golden checks pass on the host, QEMU and the Dell: tree 56, substrate 42, prompts 70, ledger and context 106, selection, diff and pools 197. `h2run` ran a task with a staged tree from all three. `h2prop` ran a proposer stage from all three: on evidence of two runs that skipped the helper script, the sessions edited the harness and the edits passed validation.
+Golden checks pass on the host, QEMU and the Dell: tree 56, substrate 42, prompts 70, ledger and context 106, selection, diff and pools 197, library 27, reports 4. `h2run` ran a task with a staged tree from all three. `h2prop` ran a proposer stage from all three: on evidence of two runs that skipped the helper script, the sessions edited the harness and the edits passed validation.
 
-`h2seq` ran the sequential mode at k=2 end to end from QEMU on the ledger task: six stages edited the harness, eight rollouts delivered, the selector chose c2, and the judge gave it 3/3 (ledger R=8 P=6). The host and Dell runs ran through as well, but the server's free model reached its usage limit partway, so their later stages fell back. The Dell's run ended with no final to choose. The fallback paths behaved as in the Python. The bases already pass every check on these two tasks, so these runs show the loop works, not that it improves anything. Next: H5 (parallel mode, library, reports).
+`h2seq` ran the sequential mode at k=2 end to end from QEMU on the ledger task: six stages edited the harness, eight rollouts delivered, the selector chose c2, and the judge gave it 3/3 (ledger R=8 P=6). `h2par` builds and runs the parallel mode the same way (2k INV/DOM proposals over the shared base evidence, their rollouts, then k AGG compositions over the candidate pool); H5 golden checks cover the library (add/forget/retain, INDEX.md, stored trees) and the reports (summaries, render, k=1 noise floor, mixed-units and fell-back warnings). The host and Dell sequential runs ran through as well, but the server's free model reached its usage limit partway, so their later stages fell back. The Dell's run ended with no final to choose. The fallback paths behaved as in the Python. The bases already pass every check on these two tasks, so these runs show the loop works, not that it improves anything. H5 complete (parallel mode, improvement-harness library, reports).
+
+Live host test (2026-12-10): h2seq ran end to end against a real opencode serve on the wordfreq task, k=1. The base1 rollout delivered (3/3). The free model was slow and every model call timed out (300s), so INV/DOM/c1 stages fell back, rollouts delivered nothing, selection failed gracefully ("no candidate produced an artifact"), the judge reported "not graded, base1 3/3", and the ledger recorded R=4 P=3 — exactly the fallback behaviour seen in Python. The run wrote mode.json, selection.json, judge.json and harnesses/c1/. During the first run (300s timeouts) h2seq segfaulted in h2_mode_dict inside json_pack: the format string used "s:n" (JSON null, consumes no argument) while passing m->similarity (a json_t*) as its value, shifting every subsequent pack argument so json_pack interpreted json_t* objects as string keys. Fixed by changing "s:n" to "s:o". Re-ran with shorter timeouts (psecs=60/secs=60): completed cleanly with no crash.
 
 ## See Also
 

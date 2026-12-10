@@ -4,6 +4,7 @@
 #include "h2_select.h"
 #include "h2_context.h"
 #include "h2_oc.h"
+#include "h2_stage.h"
 #include "h2_tree.h"
 #include "h2_util.h"
 #include <openssl/evp.h>
@@ -433,6 +434,151 @@ int h2_trivial_selection(const char *task_id, int k, const char *mode, const jso
     set(&sel->why, "trivial pool: single final at k=1; delivered without a selector session");
     json_decref(pool);
     return 0;
+}
+
+/* {prefix/<rel>: text} for every file of a tree */
+static json_t *prefix_tree(const char *prefix, const json_t *tree)
+{
+    json_t *o = json_object();
+    const char *rel;
+    json_t *v;
+    json_object_foreach((json_t *)tree, rel, v) {
+        h2_sb p = { 0 };
+        h2_sb_put(&p, prefix);
+        h2_sb_put(&p, rel);
+        json_object_set_new(o, h2_sb_take(&p), json_incref(v));
+    }
+    return o;
+}
+
+/* <tag>(.*?)</tag> (DOTALL), malloc'd or NULL */
+static char *xp_between(const char *s, const char *open, const char *close)
+{
+    const char *a = strstr(s, open), *b = a ? strstr(a + strlen(open), close) : NULL;
+    return b ? strndup(a + strlen(open), (size_t)(b - a - strlen(open))) : NULL;
+}
+
+json_t *h2_reflect_adoption(oc_net *n, const h2_channel *ch, const h2_bench *bp,
+                            const char *task_id, const char *task_text,
+                            const char *mode, int k,
+                            const char *chosen_label, const char *why,
+                            const json_t *candidates, const json_t *trees,
+                            const json_t *base_tree, const json_t *decisions,
+                            char **err)
+{
+    *err = NULL;
+    json_t *empty = json_object();
+    /* the evidence the experience session reads */
+    json_t *ctx = json_object();
+    json_object_set_new(ctx, "task.md", json_string(task_text ? task_text : ""));
+    {
+        json_t *labels = json_array();
+        const char *key;
+        json_t *v;
+        json_object_foreach((json_t *)candidates, key, v) json_array_append_new(labels, json_string(key));
+        json_t *id_map = h2_assign_ids(labels, task_id, k, mode);
+        json_decref(labels);
+        json_object_set_new(ctx, "adoption.json",
+                            json_pack("{s:s,s:O,s:s}", "chosen_label", chosen_label ? chosen_label : "",
+                                      "id_map", id_map, "reason", why ? why : ""));
+        json_decref(id_map);
+    }
+    if (chosen_label) {
+        const json_t *ct = json_object_get(trees, chosen_label);
+        json_object_set_new(ctx, "harness", prefix_tree("harness/", ct ? ct : empty));
+    }
+    json_object_set_new(ctx, "base_harness", prefix_tree("base_harness/", base_tree ? base_tree : empty));
+    {
+        json_t *pool = json_object();
+        const char *key;
+        json_t *v;
+        json_object_foreach((json_t *)candidates, key, v) {
+            if (!strcmp(key, "base")) continue;
+            const json_t *ct = json_object_get(trees, key);
+            h2_sb p = { 0 };
+            h2_sb_put(&p, "pool/");
+            h2_sb_put(&p, key);
+            h2_sb_put(&p, "/harness/");
+            char *pre = h2_sb_take(&p);
+            json_t *pf = prefix_tree(pre, ct ? ct : empty);
+            free(pre);
+            json_object_set_new(pool, key, pf);
+            json_decref(pf);
+        }
+        json_object_set_new(ctx, "pool", pool);
+    }
+    {
+        const char *key;
+        json_t *v;
+        json_object_foreach((json_t *)decisions, key, v) {
+            h2_sb p = { 0 };
+            h2_sb_put(&p, "decisions/");
+            h2_sb_put(&p, key);
+            h2_sb_put(&p, ".md");
+            char *rel = h2_sb_take(&p);
+            json_object_set_new(ctx, rel, json_string(json_is_string(v) ? json_string_value(v) : ""));
+            free(rel);
+        }
+    }
+
+    char *exp_prompt = h2_prompt_experience(bp, err);
+    if (!exp_prompt) { json_decref(ctx); return NULL; }
+    h2_sb m = { 0 };
+    h2_sb_put(&m, exp_prompt);
+    free(exp_prompt);
+    h2_sb_printf(&m,
+                 "\n\n# WHAT HAPPENED\n\n"
+                 "Harness `%s` was adopted. The selection reasoning was:\n\n%s\n\n"
+                 "context/adoption.json maps any anonymous IDs in that reasoning to rollout labels. "
+                 "Compare context/harness/ with context/base_harness/ and the candidates in "
+                 "context/pool/. Read the decisions and execution contrasts before writing.\n\n"
+                 "context/task.md                  the instructions\n"
+                 "context/harness/                 the adopted harness\n"
+                 "context/base_harness/            the harness it was adopted from\n"
+                 "context/pool/<id>/harness/       the other candidates' harnesses\n"
+                 "context/decisions/<label>.md     the stage decisions\n",
+                 chosen_label ? chosen_label : "", why ? why : "");
+
+    h2_sb lab = { 0 };
+    h2_sb_printf(&lab, "experience.%s%d", mode, k);
+    h2_reply r;
+    int rc = h2_propose(n, ch, h2_sb_take(&m), "", ctx, h2_sb_take(&lab), NULL,
+                        ch->attempts ? ch->attempts : H2_TRANSPORT_ATTEMPTS, &r);
+    json_decref(empty);
+    json_decref(ctx);
+    if (rc) { *err = strdup(r.error ? r.error : "experience session failed"); h2_reply_free(&r); return NULL; }
+
+    json_t *exp = json_object();
+    char *edits = xp_between(r.text, "<edits>", "</edits>");
+    if (edits) {
+        char *s = h2_strip(edits);
+        if (*s) json_object_set_new(exp, "edits", json_string(s));
+        free(s);
+        free(edits);
+    }
+    char *block = xp_between(r.text, "<experience>", "</experience>");
+    if (block) {
+        char *text = h2_strip(block);
+        free(block);
+        char *line = strtok(text, "\n");
+        while (line) {
+            char *colon = strchr(line, ':');
+            if (colon) {
+                *colon = '\0';
+                char *key = h2_strip(line);
+                char *val = h2_strip(colon + 1);
+                if ((!strcmp(key, "cue") || !strcmp(key, "lesson") || !strcmp(key, "evidence") ||
+                     !strcmp(key, "confidence")) && *val)
+                    json_object_set_new(exp, key, json_string(val));
+                free(key);
+                free(val);
+            }
+            line = strtok(NULL, "\n");
+        }
+        free(text);
+    }
+    h2_reply_free(&r);
+    return exp;
 }
 
 json_t *h2_selection_dict(const h2_selection *s)

@@ -1,0 +1,134 @@
+{
+ "domain": "testing",
+ "ops": [
+  {
+   "op": "add",
+   "task_id": "alpha/1",
+   "tree": {
+    "systemprompt.md": "You are careful.\nCheck your work.\n",
+    "skills/greet/SKILL.md": "---\nname: greet\ndescription: say hi\n---\nSay hi.\n",
+    "scripts/count.py": "print(1)\n"
+   },
+   "why": "it greets, and it counts",
+   "label": "c1",
+   "run_id": "local-oc-agg2/alpha__1/c1",
+   "experience": {
+    "cue": "a task that greets",
+    "lesson": "load the greet skill in systemprompt.md",
+    "evidence": "base1 vs c1: the greeting appeared in c1's rollout",
+    "confidence": "high",
+    "edits": "skills/greet/SKILL.md: added the greet skill\n"
+   }
+  },
+  {
+   "op": "add",
+   "task_id": "alpha/2",
+   "tree": {
+    "systemprompt.md": "You are careful.\nCheck your work.\n",
+    "skills/greet/SKILL.md": "---\nname: greet\ndescription: say hi\n---\nSay hi.\n",
+    "scripts/count.py": "print(1)\n"
+   },
+   "why": "a stricter guardrail",
+   "label": "agg2",
+   "run_id": "local-oc-agg2/alpha__2/agg2",
+   "experience": {
+    "cue": "tasks that sum numbers",
+    "lesson": "tighten guardrails.md",
+    "evidence": "base1 vs agg2: no over-long answers",
+    "confidence": "medium"
+   }
+  },
+  {
+   "op": "add",
+   "task_id": "beta/1",
+   "tree": {
+    "systemprompt.md": "You are careful.\nCheck your work.\n",
+    "skills/greet/SKILL.md": "---\nname: greet\ndescription: say hi\n---\nSay hi.\n",
+    "scripts/count.py": "print(1)\n"
+   },
+   "why": "no lesson supported by the record",
+   "label": "c1",
+   "run_id": "local-oc-agg2/beta__1/c1",
+   "experience": {
+    "cue": "a task that sums"
+   }
+  },
+  {
+   "op": "forget",
+   "task_ids": [
+    "alpha/1"
+   ]
+  },
+  {
+   "op": "retain",
+   "task_ids": [
+    "alpha/2"
+   ]
+  }
+ ],
+ "expect": [
+  {
+   "entries": [
+    "alpha__1"
+   ],
+   "index": "# Library — testing\n\nEach entry is an earlier task in THIS domain whose harness was chosen, stored with its FULL component tree and why it was picked. Browse this index, then open the entries that look relevant to the matter in front of you.\n\n## `harnesses/alpha__1/`\n- harness: `harnesses/alpha__1/harness/` — 1 skills, 1 scripts; 40 always-on chars\n- why:     `harnesses/alpha__1/EXPERIENCE.md`\n- cue:     a task that greets\n",
+   "experience": {
+    "task_id": "alpha/1",
+    "md": "# alpha/1\n\n- adopted: `c1`  (run `local-oc-agg2/alpha__1/c1`)\n- components: 1 skills, 1 scripts; 40 always-on chars\n\n## Why this was chosen\nit greets, and it counts\n\n## What each edit did\nskills/greet/SKILL.md: added the greet skill\n\n## Transferable lesson\n- **cue**: a task that greets\n- **lesson**: load the greet skill in systemprompt.md\n- **evidence**: base1 vs c1: the greeting appeared in c1's rollout\n- **confidence**: high\n",
+    "files": {
+     "LongTermMEMORY.md": "",
+     "guardrails.md": "",
+     "scripts/count.py": "print(1)\n",
+     "skills/greet/SKILL.md": "---\nname: greet\ndescription: say hi\n---\nSay hi.\n",
+     "systemprompt.md": "You are careful.\nCheck your work.\n",
+     "tool_descriptions/tool_guidance.md": ""
+    }
+   }
+  },
+  {
+   "entries": [
+    "alpha__1",
+    "alpha__2"
+   ],
+   "index": "# Library — testing\n\nEach entry is an earlier task in THIS domain whose harness was chosen, stored with its FULL component tree and why it was picked. Browse this index, then open the entries that look relevant to the matter in front of you.\n\n## `harnesses/alpha__1/`\n- harness: `harnesses/alpha__1/harness/` — 1 skills, 1 scripts; 40 always-on chars\n- why:     `harnesses/alpha__1/EXPERIENCE.md`\n- cue:     a task that greets\n\n## `harnesses/alpha__2/`\n- harness: `harnesses/alpha__2/harness/` — 1 skills, 1 scripts; 40 always-on chars\n- why:     `harnesses/alpha__2/EXPERIENCE.md`\n- cue:     tasks that sum numbers\n",
+   "experience": {
+    "task_id": "alpha/2",
+    "md": "# alpha/2\n\n- adopted: `agg2`  (run `local-oc-agg2/alpha__2/agg2`)\n- components: 1 skills, 1 scripts; 40 always-on chars\n\n## Why this was chosen\na stricter guardrail\n\n## Transferable lesson\n- **cue**: tasks that sum numbers\n- **lesson**: tighten guardrails.md\n- **evidence**: base1 vs agg2: no over-long answers\n- **confidence**: medium\n",
+    "files": {
+     "LongTermMEMORY.md": "",
+     "guardrails.md": "",
+     "scripts/count.py": "print(1)\n",
+     "skills/greet/SKILL.md": "---\nname: greet\ndescription: say hi\n---\nSay hi.\n",
+     "systemprompt.md": "You are careful.\nCheck your work.\n",
+     "tool_descriptions/tool_guidance.md": ""
+    }
+   }
+  },
+  {
+   "entries": [
+    "alpha__1",
+    "alpha__2"
+   ],
+   "index": "# Library — testing\n\nEach entry is an earlier task in THIS domain whose harness was chosen, stored with its FULL component tree and why it was picked. Browse this index, then open the entries that look relevant to the matter in front of you.\n\n## `harnesses/alpha__1/`\n- harness: `harnesses/alpha__1/harness/` — 1 skills, 1 scripts; 40 always-on chars\n- why:     `harnesses/alpha__1/EXPERIENCE.md`\n- cue:     a task that greets\n\n## `harnesses/alpha__2/`\n- harness: `harnesses/alpha__2/harness/` — 1 skills, 1 scripts; 40 always-on chars\n- why:     `harnesses/alpha__2/EXPERIENCE.md`\n- cue:     tasks that sum numbers\n",
+   "experience": {
+    "task_id": "beta/1",
+    "md": null,
+    "files": {}
+   }
+  },
+  {
+   "entries": [
+    "alpha__2"
+   ],
+   "index": "# Library — testing\n\nEach entry is an earlier task in THIS domain whose harness was chosen, stored with its FULL component tree and why it was picked. Browse this index, then open the entries that look relevant to the matter in front of you.\n\n## `harnesses/alpha__2/`\n- harness: `harnesses/alpha__2/harness/` — 1 skills, 1 scripts; 40 always-on chars\n- why:     `harnesses/alpha__2/EXPERIENCE.md`\n- cue:     tasks that sum numbers\n",
+   "experience": null
+  },
+  {
+   "entries": [
+    "alpha__2"
+   ],
+   "index": "# Library — testing\n\nEach entry is an earlier task in THIS domain whose harness was chosen, stored with its FULL component tree and why it was picked. Browse this index, then open the entries that look relevant to the matter in front of you.\n\n## `harnesses/alpha__2/`\n- harness: `harnesses/alpha__2/harness/` — 1 skills, 1 scripts; 40 always-on chars\n- why:     `harnesses/alpha__2/EXPERIENCE.md`\n- cue:     tasks that sum numbers\n",
+   "experience": null
+  }
+ ]
+}

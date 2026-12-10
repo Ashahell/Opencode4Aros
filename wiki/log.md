@@ -478,3 +478,11 @@
 - Raw: raw/port/2026-12-09-dell-deployment.md
 - Updated: wiki/port/phase7-hardening.md (Dell deployment section with spike server info)
 - Notes: OpenCode 1.0.0 installed at SYS:Utilities/OpenCode (machine "dell5", agent "e6320"). OpenCode GUI launched and connected to host `opencode serve` at http://192.168.1.81:4096 via `Run SYS:Utilities/OpenCode/OpenCode "http://192.168.1.81:4096" PASSWORD <password>`. OCUpdate CHECK: up to date on stable channel. ocworker running as Process 12, AROSTCP as Process 7, OpenCode GUI full-screen on desktop. Spike server running on host port 9292/9192 with spool at build/dellvm/spool for Dell worker connections. Desktop icon SYS:OpenCode.info placed for one-click launch. OPENCODE_PASSWORD set in ENV: on Dell. Permanent operation needs: Dell owner reboot for new ocworker in memory.
+
+## [2026-12-10] ingest | Harness² on AROS (H5 completion: parallel mode, library, reports)
+- Disposition: Update
+- Raw: raw/harness2/2026-12-10-h5-completion-log.md
+- Updated: Harness² on AROS
+- Notes: H5 complete — h2_par.c (parallel AGG mode), h2_lib.c (improvement-harness library), h2_report.c (reports), h2_reflect_adoption in h2_select.c, library plumbing in h2_seq.c/h2seq.c, h2par binary. Golden suites pass (library 27, reports 4) alongside tree 56 / substrate 42 / prompts 70 / core 106 / select 197. Live host test against opencode serve: full pipeline ran, fallback paths behave as in Python; found and fixed a json_pack "s:n"/"s:o" format-string bug that shifted pack arguments and segfaulted h2_mode_dict; h2_lib.c leak fixes verified under ASan detect_leaks=1.
+
+## [2026-12-10] lint | 58 issues found, 0 auto-fixed

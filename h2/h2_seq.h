@@ -26,6 +26,7 @@ typedef struct h2_seq_in {
     const json_t *base;             /* the k shared base rollout records */
     const json_t *base_tree;
     const char *ns;                 /* run id = ns/task_id/label */
+    const json_t *library;          /* rel->text of the library domain, or NULL */
     h2_exec_fn exec;
     void *self;
 } h2_seq_in;
@@ -34,15 +35,19 @@ typedef struct h2_mode {
     json_t *stages;                 /* Stage dicts, in order */
     json_t *trees;                  /* label -> tree */
     json_t *rollouts;               /* label -> record (bases included) */
-    json_t *finals;                 /* ["c1", .. "ck"] */
+    json_t *finals;                 /* ["c1", .. "ck"] or ["agg1", .. "aggk"] */
     json_t *errors;
     h2_ledger *ledger;
+    json_t *similarity;             /* h2_tree.diversity over the finals (parallel only) */
 } h2_mode;
 
 /* 0 when the ledger identity holds, -1 otherwise (the BudgetError in errors). */
 int     h2_run_sequential(const h2_seq_in *in, h2_mode *m);
-/* ModeResult.to_dict() */
-json_t *h2_mode_dict(const h2_mode *m, const char *task_id, int k);
+/* ModeResult.to_dict(); mode is "seq" or "agg" */
+json_t *h2_mode_dict(const h2_mode *m, const char *mode, const char *task_id, int k);
 void    h2_mode_free(h2_mode *m);
+
+/* {label: notes or error} over the stages so far (a fresh object) */
+json_t *h2_mode_decisions(const h2_mode *m);
 
 #endif

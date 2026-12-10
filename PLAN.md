@@ -136,7 +136,7 @@ Build rules for every C object (revised after Phase 0): clang 20 via `ci/x86_64-
 - H2 OpenCode substrate: stage a tree into a server workspace (`/api/experimental/fs/write`), run a task as a session, render its messages as the trajectory — done (`h2/h2_oc.c`, `h2run`), 42 golden checks; live runs from host, QEMU and Dell.
 - H3 proposer, context tree and prompts (verbatim), ledger — done (`h2_prompts`, `h2_context`, `h2_ledger`, `h2_proposer`, `h2_stage`, `h2prop`); 70 + 106 golden checks; a propose stage run live from host, QEMU and Dell. Proposer workroots must be outside any git repository.
 - H4 one recursion mode (sequential), selection and judge, end to end on AROS with a small local benchmark (tasks with a check command) — done (`h2_seq`, `h2_select`, `h2_diff`, `h2_lbench`, `h2seq`); 197 golden checks; k=2 end to end from QEMU (judge 3/3). Host and Dell runs hit the free model's usage limit and exercised the fallbacks.
-- H5 parallel mode, improvement-harness library, reports. JobBench, LAB and WorkBuddy-Bench stay on a host (containers); the Codex substrate is not ported.
+- H5 parallel mode (`h2/h2_par.c`, `h2/h2par.c`), improvement-harness library (`h2/h2_lib.c`) and reports (`h2/h2_report.c`) done: golden-checked on the host and wired into `h2seq` (optional `--library`/`--domain` for the adopted-choice lesson store). JobBench, LAB and WorkBuddy-Bench stay on a host (containers); the Codex substrate is not ported.
 - See `wiki/port/harness2-aros.md`.
 
 ### Phase 5 — Machine worker (≈6 weeks, parallel with 3–4)

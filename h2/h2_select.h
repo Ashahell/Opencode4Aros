@@ -53,6 +53,20 @@ void    h2_sel_job_free(h2_sel_job *job);
 int     h2_run_selection(oc_net *n, const h2_channel *ch, const h2_bench *bp, const char *task_id,
                          const char *task_text, const json_t *source, const json_t *leak_globs, int k,
                          const char *mode, const json_t *candidates, const char *pool_kind, h2_selection *sel);
+
+/* reflect_adoption: one experience session for the adopted choice. Builds the adoption
+ * evidence (adopted harness, base harness, the other candidates, the decisions, adoption.json)
+ * on the server and asks the proposer to distil cue/lesson/evidence/confidence plus
+ * per-component edit rows (a port of reflect_adoption/_distil in selection.py).
+ * Returns the experience object {cue, lesson, evidence, confidence?, edits?} (possibly {})
+ * or NULL with *err when the session failed. */
+json_t *h2_reflect_adoption(oc_net *n, const h2_channel *ch, const h2_bench *bp,
+                            const char *task_id, const char *task_text,
+                            const char *mode, int k,
+                            const char *chosen_label, const char *why,
+                            const json_t *candidates, const json_t *trees,
+                            const json_t *base_tree, const json_t *decisions,
+                            char **err);
 /* trivial_selection: the single k=1 final, no session */
 int     h2_trivial_selection(const char *task_id, int k, const char *mode, const json_t *candidates,
                              h2_selection *sel);

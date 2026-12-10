@@ -13,6 +13,7 @@
  * Exit: 0 every task selected and judged, 5 some task did not, 10 bad arguments, 20 network.
  * Derived from Harness² (Copyright 2026 Google LLC), Apache License 2.0. */
 #include "h2_lbench.h"
+#include "h2_lib.h"
 #include "h2_seq.h"
 #include "h2_select.h"
 #include "h2_tree.h"
@@ -83,7 +84,8 @@ static json_t *judge(h2_lbench *b, const char *task_id, int k, const char *label
     return s;
 }
 
-static int run_task(h2_lbench *b, const h2_channel *ch, const char *task_id, int k, int subagents, const char *outdir)
+static int run_task(h2_lbench *b, const h2_channel *ch, h2_lib *lib, const char *domain,
+                    const char *task_id, int k, int subagents, const char *outdir)
 {
     const json_t *task = h2_lbench_task(b, task_id);
     json_object_set_new(b->doc, "_task", json_string(task_id));
@@ -120,10 +122,11 @@ static int run_task(h2_lbench *b, const h2_channel *ch, const char *task_id, int
     h2_seq_in in = { .n = b->n, .ch = ch, .bp = &b->bp, .task_id = task_id,
                      .task = json_string_value(json_object_get(task, "prompt")), .source = json_object_get(task, "source"),
                      .leak_globs = json_object_get(b->doc, "leak_globs"), .k = k, .allow_subagents = subagents,
-                     .base = base, .base_tree = b->base_tree, .ns = h2_sb_take(&ns), .exec = exec_cb, .self = b };
+                     .base = base, .base_tree = b->base_tree, .ns = h2_sb_take(&ns),
+                     .library = lib ? h2_lib_read_domain(lib) : NULL, .exec = exec_cb, .self = b };
     h2_mode m;
     int rc = h2_run_sequential(&in, &m);
-    json_t *md = h2_mode_dict(&m, task_id, k);
+    json_t *md = h2_mode_dict(&m, "seq", task_id, k);
     dump(td.p, "mode.json", md);
     json_decref(md);
     const char *label;
@@ -162,6 +165,27 @@ static int run_task(h2_lbench *b, const h2_channel *ch, const char *task_id, int
            sel.fallback ? " by fallback" : "", sel.error && *sel.error ? sel.error : sel.why ? sel.why : "");
     fflush(stdout);
 
+    /* the library: distill a lesson from the adopted choice and store it */
+    if (lib && sel.ok && sel.chosen_label) {
+        char *err = NULL;
+        json_t *decisions = h2_mode_decisions(&m);
+        json_t *exp = h2_reflect_adoption(b->n, ch, &b->bp, task_id, in.task, "seq", k,
+                                          sel.chosen_label, sel.why ? sel.why : "", cands, m.trees,
+                                          b->base_tree, decisions, &err);
+        json_decref(decisions);
+        if (exp) {
+            const json_t *chosen_run = json_object_get(m.rollouts, sel.chosen_label);
+            const char *run_id = json_string_value(json_object_get(chosen_run, "run_id"));
+            const json_t *chosen_tree = json_object_get(m.trees, sel.chosen_label);
+            char *lerr = h2_lib_add(lib, task_id, chosen_tree ? chosen_tree : json_object(),
+                                    sel.why ? sel.why : "", sel.chosen_label, run_id, exp);
+            if (lerr) fprintf(stderr, "h2seq: library: %s\n", lerr);
+            free(lerr);
+        }
+        if (err) { fprintf(stderr, "h2seq: reflection: %s\n", err); free(err); }
+        json_decref(exp);
+    }
+
     /* the judge: the chosen run; the bases as a reference */
     json_t *jd = json_object(), *refs = json_array();
     json_object_set_new(jd, "selection", srs ? json_pack("{s:s,s:s}", "task_id", task_id, "error", "selection did not complete successfully")
@@ -189,6 +213,7 @@ static int run_task(h2_lbench *b, const h2_channel *ch, const char *task_id, int
     json_decref(cands);
     h2_mode_free(&m);
     free(ns.p);
+    json_decref((json_t *)in.library);
     json_decref(base);
     free(td.p);
     return out;
@@ -202,6 +227,8 @@ int main(int argc, char **argv)
         return 10;
     }
     const char *base = argv[1], *pw = argv[2], *workroot = argv[5], *outdir = argv[6];
+    const char *library = opt(argc, argv, "library", NULL);
+    const char *domain = opt(argc, argv, "domain", "local");
     if (workroot[0] != '/') { fprintf(stderr, "h2seq: WORKROOT must be absolute on the server: %s\n", workroot); return 10; }
     int k = atoi(opt(argc, argv, "k", "2"));
     if (k < 1) { fprintf(stderr, "h2seq: k must be at least 1\n"); return 10; }
@@ -241,12 +268,13 @@ int main(int argc, char **argv)
     int bad = 0, ran = 0;
     size_t i;
     json_t *t;
+    h2_lib *lib = library ? h2_lib_new(library, domain, &h2_opencode_surface) : NULL;
     json_t *tasks = json_deep_copy(json_object_get(b.doc, "tasks"));
     json_array_foreach(tasks, i, t) {
         const char *id = json_string_value(json_object_get(t, "id"));
         if (!id || (only && strcmp(only, id))) continue;
         ran++;
-        bad |= run_task(&b, &ch, id, k, subagents, outdir) != 0;
+        bad |= run_task(&b, &ch, lib, domain, id, k, subagents, outdir) != 0;
     }
     json_decref(tasks);
     if (!ran) { fprintf(stderr, "h2seq: no task %s\n", only ? only : ""); bad = 1; }
@@ -257,6 +285,7 @@ int main(int argc, char **argv)
     json_decref(b.base_tree);
     json_decref(rejected);
     h2_lbench_free(&b);
+    h2_lib_free(lib);
     free(err);
     return ran ? (bad ? 5 : 0) : 10;
 }
