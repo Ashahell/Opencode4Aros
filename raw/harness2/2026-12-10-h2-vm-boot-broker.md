@@ -9,7 +9,7 @@ A Kitty guest round needs `systemctl --user`, `/dev/kvm` and writes under `~/Wor
 the `h2dispatch.sh` sandbox gives none of them, on purpose (the user-bus escape, `c1a1fd6`). The
 owner's decision: leave the sandbox as it is and boot from outside it, on request.
 
-Built: `h2dispatch.sh --vm LANE [--vm-ledger-mirror]` starts `tools/h2/h2vmbroker.py` after the
+Built: `h2dispatch.sh --vm LANE [--vm-no-ledger-mirror]` starts `tools/h2/h2vmbroker.py` after the
 sandbox self-check, unsandboxed, beside the run. The session writes `R/vm/req/<id>.json`; the
 broker answers in `R/vm/res/<id>/` (`status`, `reason.txt`, `runner.log`, `ledger-new.txt`,
 `out/`, `rc` last). Per request: id, lane and paths checked (out under `build/m2` of the clone,
@@ -29,13 +29,14 @@ Two departures from the design, both found while building it:
 - All writes into `R/vm` go through directory descriptors opened without following symlinks.
 
 Without `--vm` the output is identical to the `phase-2` script's (compared on one run: every file
-the same except for the random `h2ws.XXXXXX` name). Tests: `tests/tools/h2vm_test.sh` (27 checks,
+the same except for the random `h2ws.XXXXXX` name). Tests: `tests/tools/h2vm_test.sh` (29 checks,
 fake lane, stub runner/launcher/stop, no QEMU) and six new cases in `tests/tools/h2dispatch_test.sh`
 (a write, user-bus or credential hole stops the run with and without `--vm`, before the broker
 starts). Mutations checked: without the make shim the sandbox check on make fails; with a stop
 command that does nothing four lane-stop checks fail.
 
-Open: whether the broker appends to the real repo's ledger by default. Today it does so only with
-`--vm-ledger-mirror`, and `status.txt` says which; without it the real ledger falls behind the
-lane's boot records and Kitty's next hand-run boot stops with "ledger mismatch". No real boot was
+Ledger, the owner's decision (2026-12-10): the broker appends each boot's ledger line to the real
+repo's ledger by default (the grant is a real budget; a real ledger behind the lane's boot records
+makes Kitty's next hand-run boot stop with "ledger mismatch"). `--vm-no-ledger-mirror` opts out, and
+`status.txt` says which happened. No real boot was
 made (Kitty's grant is 8 of 8 used; a boot needs the owner's go-ahead).

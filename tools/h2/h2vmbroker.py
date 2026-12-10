@@ -24,7 +24,7 @@ Each request, one at a time:
   3. the project's runner (H2_VM_RUNNER) runs on the snapshot as `bash RUNNER LANE OUTDIR`, with
      `make` routed back into the h2dispatch sandbox (the shim directory comes first in PATH), the
      ledger restored from the broker's private copy, and a wall-clock limit.
-  4. the lane is stopped (H2_VM_STOP), the ledger's new lines are taken (and, with --mirror,
+  4. the lane is stopped (H2_VM_STOP), the ledger's new lines are taken (and, unless --no-mirror,
      appended to the real repo's ledger) and the outdir is copied back as res/<id>/out.
 On SIGTERM/SIGINT, or when h2dispatch goes away, a running boot is stopped the same way.
 """
@@ -78,7 +78,7 @@ class Broker:
     def __init__(self, a):
         self.lane, self.root, self.priv, self.repo, self.shim, self.mirror = (
             a.lane, os.path.realpath(a.root), os.path.realpath(a.priv), os.path.realpath(a.repo),
-            a.shim, a.mirror)
+            a.shim, not a.no_mirror)
         self.clone = os.path.join(self.root, 'ws', 'repo')
         e = os.environ
         self.runner = e.get('H2_VM_RUNNER', 'tests/aros/lane_run.sh')
@@ -454,7 +454,7 @@ class Broker:
                 self.stop_lane('broker exit')
             mode = (f'appended to the real ledger {os.path.join(self.repo, self.ledger)}' if self.mirror else
                     f'NOT appended to the real ledger {os.path.join(self.repo, self.ledger)} '
-                    f'(--vm-ledger-mirror not given): append the lines in vm/res/*/ledger-new.txt by hand, '
+                    f'(--vm-no-ledger-mirror): append the lines in vm/res/*/ledger-new.txt by hand, '
                     f'or the lane\'s next hand-run boot reports a ledger mismatch')
             with open(os.path.join(self.priv, 'summary.txt'), 'w') as f:
                 f.write(f'vm: lane {self.lane}: {self.n_req} request(s), {self.n_boot} boot(s) '
@@ -471,7 +471,7 @@ def main():
     ap.add_argument('--priv', required=True)
     ap.add_argument('--repo', required=True)
     ap.add_argument('--shim', required=True)
-    ap.add_argument('--mirror', action='store_true')
+    ap.add_argument('--no-mirror', action='store_true')
     b = Broker(ap.parse_args())
 
     def stop(*_):

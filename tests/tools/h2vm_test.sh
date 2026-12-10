@@ -5,7 +5,7 @@
 #   one request boots once; past the grant nothing boots; a path outside the clone, a symlink out
 #   of it and a changed runner are refused; the lane is stopped after a boot, on the session's
 #   exit, on SIGTERM and on the wall-clock limit; the ledger gains one line per boot; the runner's
-#   make runs in the sandbox; the real ledger is only read, unless --vm-ledger-mirror.
+#   make runs in the sandbox; the real ledger gains the boot's line, unless --vm-no-ledger-mirror.
 D=$(cd "$(dirname "$0")/../.." && pwd)/tools/h2/h2dispatch.sh
 mkdir -p "$(dirname "$0")/../../build"; S=$(mktemp -d "$(cd "$(dirname "$0")/../.." && pwd)/build/h2vt.XXXXXX"); fails=0
 ok() { echo "PASS $1"; }; no() { echo "FAIL $1"; fails=$((fails+1)); }
@@ -86,7 +86,7 @@ vm0=$(vmdirs)
 
 # basic: grant 1, nothing used
 fresh 1; before=$(snap)
-SCEN=basic "$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/a" --vm l0025 >/dev/null 2>"$S/err"; rc=$?
+SCEN=basic "$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/a" --vm l0025 --vm-no-ledger-mirror >/dev/null 2>"$S/err"; rc=$?
 [ $rc = 0 ] && ok "a --vm run (rc=0)" || no "a --vm run (rc=$rc): $(cat "$S/err")"
 [ "$(st a r1)" = booted ] && [ "$(cat "$S/a/vm/res/r1/rc")" = 0 ] && [ "$(cat "$S/a/vm/res/r1/out/result.txt" 2>/dev/null)" = booted ] \
   && ok "a request boots, and its outdir comes back" || no "boot r1: $(st a r1) $(cat "$S/a/vm/res/r1/reason.txt" 2>/dev/null)"
@@ -106,7 +106,7 @@ grep -q 'make rc=0' "$S/a/vm/res/r1/out/make.log" && [ ! -e "$L/escape-from-make
 grep -q 'vm/req/ID.json' "$S/a/task.txt" && ok "the task says how to ask" || no "task preamble"
 grep -q '7 request(s), 1 boot(s)' "$S/a/status.txt" && grep -q 'NOT appended to the real ledger' "$S/a/status.txt" \
   && ok "status.txt reports the boots and the ledger" || no "status.txt: $(cat "$S/a/status.txt")"
-[ "$before" = "$(snap)" ] && ok "the repo is untouched (real ledger only read)" || no "the repo changed"
+[ "$before" = "$(snap)" ] && ok "with --vm-no-ledger-mirror the repo is untouched (real ledger only read)" || no "the repo changed"
 [ -s "$S/a/vm-broker.log" ] && ok "the broker log is kept" || no "broker log"
 
 # the real ledger counts against the grant even when the clone has none
@@ -115,11 +115,11 @@ SCEN=one "$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/b" --vm
 [ "$(st b o1)" = refused ] && grep -q 'real ledger 1' "$S/b/vm/res/o1/reason.txt" && [ "$(n "$L/launches")" = 0 ] \
   && ok "the real ledger's boots count against the grant" || no "real ledger ignored: $(st b o1)"
 
-# --vm-ledger-mirror: the real ledger gains the boot's line, exactly one
+# by default the real ledger gains the boot's line, exactly one
 fresh 2; mkdir -p "$R/build/m2"; echo "earlier boot" > "$R/build/m2/boots.txt"
-SCEN=one "$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/c" --vm l0025 --vm-ledger-mirror >/dev/null 2>&1
+SCEN=one "$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/c" --vm l0025 >/dev/null 2>&1
 [ "$(st c o1)" = booted ] && [ "$(n "$R/build/m2/boots.txt")" = 2 ] && grep -q 'fake boot' "$R/build/m2/boots.txt" \
-  && grep -q 'appended to the real ledger' "$S/c/status.txt" && ok "--vm-ledger-mirror appends one line to the real ledger" \
+  && grep -q 'appended to the real ledger' "$S/c/status.txt" && ok "the real ledger gains one line per boot (default)" \
   || no "mirror: $(st c o1), $(n "$R/build/m2/boots.txt") lines"
 
 # a changed runner (it runs unsandboxed) and a symlink out of the clone are refused
@@ -144,6 +144,7 @@ dp=$!; i=0; until [ -e "$L/running" ]; do i=$((i+1)); [ $i -gt 300 ] && break; s
 kill -TERM $dp; wait $dp; rc=$?
 [ $rc = 130 ] && [ ! -e "$L/running" ] && gone "$L/runner.pid" && gone "$L/sleep.pid" && [ "$(n "$L/launches")" = 1 ] \
   && ! pgrep -f "h2vmbroker.py.*$R" >/dev/null && ok "the lane is stopped on SIGTERM" || no "SIGTERM: rc=$rc running=$([ -e "$L/running" ] && echo y)"
+[ "$(n "$R/build/m2/boots.txt")" = 1 ] && ok "a boot stopped by SIGTERM still reaches the real ledger" || no "SIGTERM ledger: $(n "$R/build/m2/boots.txt") lines"
 
 # the wall-clock limit
 fresh 1; touch "$L/hang"
@@ -155,6 +156,7 @@ fresh 1
 H2_VM_RUNNER=tests/aros/none.sh SCEN=one "$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/i" --vm l0025 >/dev/null 2>"$S/erri"; rc=$?
 [ $rc = 10 ] && grep -q 'broker did not start' "$S/erri" && ok "no runner in the clone stops the run" || no "no runner (rc=$rc)"
 "$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/j" --vm 'l0025;x' >/dev/null 2>&1; [ $? = 10 ] && ok "a bad lane name is refused" || no "lane name"
+"$D" --repo "$R" --tree "$S/tree" --task "$S/task.md" --out "$S/k" --vm-no-ledger-mirror >/dev/null 2>&1; [ $? = 10 ] && ok "--vm-no-ledger-mirror needs --vm" || no "opt-out without --vm"
 
 [ "$vm0" = "$(vmdirs)" ] && ok "the broker's private directories are removed" || no "h2vm dirs left: $(vmdirs)"
 rm -rf "$S"

@@ -82,7 +82,7 @@ That is the behaviour the broker must reproduce from inside a Harness² run.
 
 ## As built (2026-12-10)
 
-- `tools/h2/h2dispatch.sh --vm LANE [--vm-ledger-mirror]`; the broker is `tools/h2/h2vmbroker.py`
+- `tools/h2/h2dispatch.sh --vm LANE [--vm-no-ledger-mirror]`; the broker is `tools/h2/h2vmbroker.py`
   (configuration by `H2_VM_*` variables, defaults for Kitty l0025).
 - **The runner does not run on the clone.** The session can write the clone while the unsandboxed
   runner works in it (a `build/m2` swapped for a symlink turns `rm -rf "$PKG"` into a delete
@@ -94,5 +94,5 @@ That is the behaviour the broker must reproduce from inside a Harness² run.
   runner decides what a boot does. Unknown fields are refused.
 - The ledger: the broker keeps its own copy (from the clone's `build/m2/boots.txt`, so dispatch with
   `--copy build/m2/boots.txt --copy build/m2/baseline.done`), counts the larger of it and the real
-  repo's ledger against the grant, and appends to the real ledger only with `--vm-ledger-mirror`.
-  Whether that should be the default (the recommendation above) is still the owner's decision.
+  repo's ledger against the grant, and appends each boot's line to the real ledger by default
+  (owner's decision 2026-12-10, as recommended above); `--vm-no-ledger-mirror` opts out.

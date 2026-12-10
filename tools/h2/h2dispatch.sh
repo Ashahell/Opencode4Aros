@@ -3,7 +3,7 @@
 #
 #   h2dispatch.sh --repo DIR --tree DIR --task FILE --out DIR [--ref REV] [--wip]
 #                 [--copy PATH]... [--harvest PATH]... [--env NAME]... [--keep-ws]
-#                 [--vm LANE [--vm-ledger-mirror]]
+#                 [--vm LANE [--vm-no-ledger-mirror]]
 #                 [-- h2run options, e.g. model=PROVIDER/MODEL secs=N]
 #
 # As the reference does (jb_opencode_runner.py), the run gets a fresh workspace outside any git
@@ -34,7 +34,8 @@
 # project's own lane runner on a private snapshot of the clone (its `make` back in this sandbox),
 # stops the lane and answers in R/vm/res/<id>/. The lane is stopped on exit and on a signal;
 # --out gets vm/ (requests and answers) and vm-broker.log, and status.txt says what happened to
-# the ledger. --vm-ledger-mirror appends each boot's ledger line to the real repo's ledger too.
+# the ledger. Each boot's ledger line is also appended to the real repo's ledger (the grant is a
+# real budget); --vm-no-ledger-mirror leaves the real ledger alone (only read).
 # Configuration (H2_VM_RUNNER, H2_VM_GRANT, H2_VM_LEDGER, ...): see h2vmbroker.py and
 # docs/h2-vm-boot-broker.md.
 #
@@ -88,7 +89,7 @@ if [ "${1:-}" = --sandbox-exec ]; then
     exit $?
 fi
 
-repo= tree= task= out= ref= wip=0 keep=0 copies= harvests= envs= vm= mirror=0
+repo= tree= task= out= ref= wip=0 keep=0 copies= harvests= envs= vm= mirror=1
 while [ $# -gt 0 ]; do
     case $1 in
         --repo) repo=$2; shift 2 ;;
@@ -104,7 +105,7 @@ $2"; shift 2 ;;
         --env) case $2 in *[!A-Za-z0-9_]*|'') die "--env $2 is not a variable name";; esac; envs="$envs $2"; shift 2 ;;
         --keep-ws) keep=1; shift ;;
         --vm) case ${2:-} in *[!a-z0-9]*|'') die "--vm ${2:-} is not a lane name";; esac; vm=$2; shift 2 ;;
-        --vm-ledger-mirror) mirror=1; shift ;;
+        --vm-no-ledger-mirror) mirror=0; shift ;;
         --) shift; break ;;
         *) die "unknown argument $1" ;;
     esac
@@ -120,7 +121,7 @@ head=$(git -C "$repo" rev-parse HEAD) || die "cannot read HEAD of $repo"
 ref=${ref:-HEAD}
 rev=$(git -C "$repo" rev-parse --verify "$ref^{commit}") || die "no commit $ref in $repo"
 [ $wip = 1 ] && [ "$rev" != "$head" ] && die "--wip stages uncommitted changes against HEAD; --ref must be HEAD"
-[ $mirror = 1 ] && [ -z "$vm" ] && die "--vm-ledger-mirror needs --vm"
+[ $mirror = 0 ] && [ -z "$vm" ] && die "--vm-no-ledger-mirror needs --vm"
 [ -n "$vm" ] && { [ -f "$here/tools/h2/h2vmbroker.py" ] && command -v python3 >/dev/null || die "--vm needs python3 and tools/h2/h2vmbroker.py"; }
 case $out in /*) ;; *) out=$PWD/$out ;; esac
 
@@ -195,7 +196,7 @@ if [ -n "$vm" ]; then
       printf "exec '%s' --sandbox-exec \"\${H2_VM_SBX_ROOT:?}\" \"\$PWD\" make \"\$@\"\n" "$here/tools/h2/h2dispatch.sh"
     } > "$P/bin/make"
     chmod 755 "$P/bin/make"
-    mf=; [ $mirror = 1 ] && mf=--mirror
+    mf=; [ $mirror = 0 ] && mf=--no-mirror
     # shellcheck disable=SC2086 # $mf is empty or one flag
     python3 -I "$here/tools/h2/h2vmbroker.py" --lane "$vm" --root "$R" --priv "$P" --repo "$repo" \
         --shim "$P/bin" $mf 2>>"$P/broker.err" &

@@ -510,4 +510,4 @@
 ## [2026-12-10] ingest | Harness² safe dispatch (VM boot broker)
 - Disposition: Update
 - Raw: raw/harness2/2026-12-10-h2-vm-boot-broker.md
-- Notes: h2dispatch.sh --vm LANE and tools/h2/h2vmbroker.py on branch claude/h2-vm-broker; sandbox unchanged; fake-lane test h2vm_test.sh; no real boot (grant 8 of 8 used). Open: --vm-ledger-mirror as the default.
+- Notes: h2dispatch.sh --vm LANE and tools/h2/h2vmbroker.py on branch claude/h2-vm-broker; sandbox unchanged; fake-lane test h2vm_test.sh; no real boot (grant 8 of 8 used). Owner decision: boots are appended to the real ledger by default (--vm-no-ledger-mirror opts out).
