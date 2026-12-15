@@ -19,7 +19,10 @@
 #      Task setup commands and checks run in shells on that server, so inside the sandbox.
 #   3. h2seq runs outside the sandbox (it only talks to the server) and writes --out and
 #      --library. --env passes a provider key or OPENCODE_CONFIG through to the server.
-#   4. R is deleted (--keep-ws keeps it). --out gets server.log and h2seq.log.
+#   4. R is deleted (--keep-ws keeps it). --out gets h2seq-TAG.log and server-TAG.log, TAG
+#      being the task= option's value (or "all") plus a timestamp, so a run per task, or a
+#      rerun, never overwrites an earlier run's logs; h2seq.log and server.log are links to
+#      the newest pair.
 set -u
 here=$(cd "$(dirname "$0")/../.." && pwd)
 H2SEQ=${H2SEQ:-$here/build/host/h2seq}
@@ -56,10 +59,17 @@ mkdir -p "$out" "$lib" || die "cannot make $out or $lib"
 R=$(mktemp -d "${TMPDIR:-/tmp}/h2learn.XXXXXX") || die "no workspace"
 WS=$R/work; SRV=$R/srv
 mkdir -p "$WS" "$SRV/c" "$SRV/d" "$SRV/s" "$SRV/k" "$SRV/tmp"
+tag=all
+for a in "$@"; do case $a in task=*) tag=${a#task=} ;; esac; done
+tag=$(printf '%s' "$tag" | tr -c 'A-Za-z0-9_.-' '_')-$(date +%Y%m%d-%H%M%S)
+# a plain log from an older h2learn is kept, not replaced by the link
+for f in h2seq server; do
+    [ -f "$out/$f.log" ] && [ ! -L "$out/$f.log" ] && mv "$out/$f.log" "$out/$f-earlier-$(date +%Y%m%d-%H%M%S).log"
+done
 spid=
 fin() {
     [ -n "$spid" ] && kill "$spid" 2>/dev/null && wait "$spid" 2>/dev/null
-    [ -f "$SRV/log" ] && cp "$SRV/log" "$out/server.log"
+    [ -f "$SRV/log" ] && cp "$SRV/log" "$out/server-$tag.log" && ln -sfn "server-$tag.log" "$out/server.log"
     if [ $keep = 1 ]; then echo "h2learn: workspace kept: $R"; else rm -rf "$R"; fi
 }
 trap fin EXIT
@@ -94,7 +104,8 @@ until curl -s -o /dev/null -u "opencode:$pw" "$BASE/api/location"; do
     sleep 0.2
 done
 
-"$H2SEQ" "$BASE" "$pw" "$bench" "$tree" "$WS" "$out" library="$lib" domain="$domain" "$@" > "$out/h2seq.log" 2>&1
+ln -sfn "h2seq-$tag.log" "$out/h2seq.log"
+"$H2SEQ" "$BASE" "$pw" "$bench" "$tree" "$WS" "$out" library="$lib" domain="$domain" "$@" > "$out/h2seq-$tag.log" 2>&1
 rc=$?
 echo "h2learn: h2seq exit $rc; results in $out, library in $lib (domain $domain)"
 exit $rc
