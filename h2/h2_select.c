@@ -3,6 +3,7 @@
  * _randbelow by getrandbits). */
 #include "h2_select.h"
 #include "h2_context.h"
+#include "h2_lib.h"
 #include "h2_oc.h"
 #include "h2_stage.h"
 #include "h2_tree.h"
@@ -446,10 +447,14 @@ static json_t *prefix_tree(const char *prefix, const json_t *tree)
         h2_sb p = { 0 };
         h2_sb_put(&p, prefix);
         h2_sb_put(&p, rel);
-        json_object_set_new(o, h2_sb_take(&p), json_incref(v));
+        char *key = h2_sb_take(&p);
+        json_object_set_new(o, key, json_incref(v)); /* jansson copies the key */
+        free(key);
     }
     return o;
 }
+
+static json_t *parse_experience(const char *text_in);
 
 /* <tag>(.*?)</tag> (DOTALL), malloc'd or NULL */
 static char *xp_between(const char *s, const char *open, const char *close)
@@ -502,8 +507,7 @@ json_t *h2_reflect_adoption(oc_net *n, const h2_channel *ch, const h2_bench *bp,
             char *pre = h2_sb_take(&p);
             json_t *pf = prefix_tree(pre, ct ? ct : empty);
             free(pre);
-            json_object_set_new(pool, key, pf);
-            json_decref(pf);
+            json_object_set_new(pool, key, pf); /* set_new takes pf's only reference */
         }
         json_object_set_new(ctx, "pool", pool);
     }
@@ -541,22 +545,57 @@ json_t *h2_reflect_adoption(oc_net *n, const h2_channel *ch, const h2_bench *bp,
 
     h2_sb lab = { 0 };
     h2_sb_printf(&lab, "experience.%s%d", mode, k);
-    h2_reply r;
-    int rc = h2_propose(n, ch, h2_sb_take(&m), "", ctx, h2_sb_take(&lab), NULL,
-                        ch->attempts ? ch->attempts : H2_TRANSPORT_ATTEMPTS, &r);
+    char *msg = h2_sb_take(&m), *label = h2_sb_take(&lab);
+    json_t *exp = NULL;
+    char *tail = NULL;
+    /* a reply without a usable <experience> block stores nothing; ask once more before giving up */
+    for (int attempt = 0; attempt < 2; attempt++) {
+        h2_sb am = { 0 };
+        h2_sb_put(&am, msg);
+        if (attempt)
+            h2_sb_put(&am, "\n\nYOUR PREVIOUS REPLY HAD NO USABLE <experience> BLOCK. Reply again and end "
+                           "with the <experience> block, with non-empty cue:, lesson: and evidence: lines.\n");
+        char *amsg = h2_sb_take(&am);
+        h2_reply r;
+        int rc = h2_propose(n, ch, amsg, "", ctx, label, NULL,
+                            ch->attempts ? ch->attempts : H2_TRANSPORT_ATTEMPTS, &r);
+        free(amsg);
+        if (rc) { *err = strdup(r.error ? r.error : "experience session failed"); h2_reply_free(&r); break; }
+        json_decref(exp);
+        exp = parse_experience(r.text ? r.text : "");
+        free(tail);
+        size_t len = r.text ? strlen(r.text) : 0;
+        tail = strdup(r.text ? r.text + (len > 400 ? len - 400 : 0) : "");
+        h2_reply_free(&r);
+        if (h2_lib_has_experience(exp)) break;
+    }
+    free(msg);
+    free(label);
     json_decref(empty);
     json_decref(ctx);
-    if (rc) { *err = strdup(r.error ? r.error : "experience session failed"); h2_reply_free(&r); return NULL; }
+    if (exp && !h2_lib_has_experience(exp) && !*err) {
+        h2_sb e = { 0 };
+        h2_sb_printf(&e, "the experience reply had no usable <experience> block after 2 attempts; "
+                         "nothing stored. Reply ended: ...%s", tail ? tail : "");
+        *err = h2_sb_take(&e);
+    }
+    free(tail);
+    return exp;
+}
 
+/* edits and the <experience> fields of an experience reply */
+static json_t *parse_experience(const char *text_in)
+{
     json_t *exp = json_object();
-    char *edits = xp_between(r.text, "<edits>", "</edits>");
+    const char *r_text = text_in;
+    char *edits = xp_between(r_text, "<edits>", "</edits>");
     if (edits) {
         char *s = h2_strip(edits);
         if (*s) json_object_set_new(exp, "edits", json_string(s));
         free(s);
         free(edits);
     }
-    char *block = xp_between(r.text, "<experience>", "</experience>");
+    char *block = xp_between(r_text, "<experience>", "</experience>");
     if (block) {
         char *text = h2_strip(block);
         free(block);
@@ -577,7 +616,6 @@ json_t *h2_reflect_adoption(oc_net *n, const h2_channel *ch, const h2_bench *bp,
         }
         free(text);
     }
-    h2_reply_free(&r);
     return exp;
 }
 

@@ -181,9 +181,12 @@ static int run_task(h2_lbench *b, const h2_channel *ch, h2_lib *lib, const char 
             const json_t *chosen_run = json_object_get(m.rollouts, sel.chosen_label);
             const char *run_id = json_string_value(json_object_get(chosen_run, "run_id"));
             const json_t *chosen_tree = json_object_get(m.trees, sel.chosen_label);
-            char *lerr = h2_lib_add(lib, task_id, chosen_tree ? chosen_tree : json_object(),
+            json_t *none = json_object();
+            char *lerr = h2_lib_add(lib, task_id, chosen_tree ? chosen_tree : none,
                                     sel.why ? sel.why : "", sel.chosen_label, run_id, exp);
+            json_decref(none);
             if (lerr) fprintf(stderr, "h2par: library: %s\n", lerr);
+            else if (h2_lib_has_experience(exp)) printf("h2par: library: stored the lesson for %s\n", task_id);
             free(lerr);
         }
         if (err) { fprintf(stderr, "h2par: reflection: %s\n", err); free(err); }
