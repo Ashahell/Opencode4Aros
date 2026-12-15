@@ -49,25 +49,8 @@ BWRAP=${H2_BWRAP:-bwrap}
 die() { echo "h2dispatch: $*" >&2; exit 10; }
 
 # the sandbox: read-only everything, writable R, private /tmp, hidden credential stores
-sandbox() {
-    m=
-    for d in "$HOME/.config/opencode" "$HOME/.local/share/opencode" "$HOME/.local/state/opencode" \
-             "$HOME/.config/ai.opencode.desktop" "$HOME/.config/gh" "$HOME/.ssh" "$HOME/.gnupg"; do
-        [ -d "$d" ] && m="$m --tmpfs $d"
-    done
-    for f in "$HOME/.git-credentials" "$HOME/.netrc"; do [ -f "$f" ] && m="$m --ro-bind /dev/null $f"; done
-    # the session and system buses: through them systemd-run (or any D-Bus service) starts a
-    # process outside the sandbox, so they go too, with the rest of the user's runtime sockets
-    [ -d "/run/user/$(id -u)" ] && m="$m --tmpfs /run/user/$(id -u)"
-    [ -S /run/dbus/system_bus_socket ] && m="$m --ro-bind /dev/null /run/dbus/system_bus_socket"
-    case $OPENCODE in /tmp/*) m="$m --ro-bind $(dirname "$OPENCODE") $(dirname "$OPENCODE")";; esac   # visible past the private /tmp
-    # shellcheck disable=SC2086 # $m is a list of options built above from fixed paths
-    "$BWRAP" --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --bind "$R" "$R" $m \
-        --unshare-pid --unshare-ipc --die-with-parent --chdir "$WS" \
-        --clearenv --setenv PATH "$PATH" --setenv HOME "$HOME" --setenv LANG "${LANG:-C.UTF-8}" \
-        --setenv TMPDIR "$SRV/tmp" --setenv XDG_CONFIG_HOME "$SRV/c" --setenv XDG_DATA_HOME "$SRV/d" \
-        --setenv XDG_STATE_HOME "$SRV/s" --setenv XDG_CACHE_HOME "$SRV/k" "$@"
-}
+H2_HIDE=
+. "$here/tools/h2/h2sandbox.sh"
 
 # internal, for --vm: the lane runner's `make` (and only that) runs here, in the same sandbox with
 # the broker's private snapshot ROOT as the one writable tree; H2_VM_PASSENV names the variables

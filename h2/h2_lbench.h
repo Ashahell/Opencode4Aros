@@ -5,8 +5,12 @@
  * judge runs each check command in a shell located in that workspace (exit 0 = pass).
  *
  *   {"name": "local", "prompts": {BenchPrompts fields}, "leak_globs": [...],
- *    "tasks": [{"id", "prompt", "source": {rel: text}, "deliverable": "answer.md",
+ *    "tasks": [{"id", "prompt", "source": {rel: text}, "setup": "cmd", "deliverable": "answer.md",
  *               "checks": [{"name", "cmd"}]}]}
+ *
+ * setup (optional) runs once in a shell in the fresh workspace after the source files are
+ * written and before the session starts, e.g. to unpack a repository snapshot; a non-zero exit
+ * makes the rollout fail. It and the checks are limited to check_secs (setup: 600 when unset).
  *
  * A rollout record (json) is {label, run_id, workspace, ok, delivered, error, trajectory |
  * trajectory_error, deliverable, cost_usd, wall_s}; delivered records are cached in runs_dir by

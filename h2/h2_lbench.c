@@ -139,6 +139,19 @@ json_t *h2_lbench_execute(h2_lbench *b, const char *task_id, const char *label, 
             break;
         }
     json_decref(files);
+    /* the task's setup command (e.g. unpack a repository snapshot), in a shell in the workspace */
+    const char *setup = json_string_value(json_object_get(task, "setup"));
+    if (!r && setup && *setup) {
+        char *out = NULL;
+        int ex = h2_srv_shell(b->n, ws, setup, b->check_secs > 0 ? b->check_secs : 600, &out);
+        if (ex != 0) {
+            h2_sb e = { 0 };
+            h2_sb_printf(&e, "setup exited %d: %.300s", ex, out ? out : "");
+            r = dead(label, run_id, ws, h2_sb_take(&e));
+            free(e.p);
+        }
+        free(out);
+    }
     char *proj = r ? NULL : h2_srv_project_dir(b->n, ws);
     if (!r && (!proj || strcmp(proj, ws))) {
         h2_sb e = { 0 };
