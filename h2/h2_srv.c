@@ -193,6 +193,67 @@ json_t *h2_srv_messages(oc_net *n, const char *sid)
     return out;
 }
 
+/* One page of GET /api/session/{id}/message, in the server's order: limit, then order (first
+ * page) or cursor (later pages). The page (owned; NULL when the call failed), and cursor.next
+ * (malloc'd, NULL at the end) in *next when given. */
+static json_t *message_page(oc_net *n, const char *sid, const char *limit, const char *order,
+                            const char *cursor, char **next)
+{
+    if (next) *next = NULL;
+    oc_buf q = { 0 };
+    int first = 1;
+    oc_buf_put(&q, "/api/session/");
+    oc_buf_put_escaped(&q, sid);
+    oc_buf_put(&q, "/message");
+    oc_buf_query(&q, &first, "limit", limit);
+    if (cursor) oc_buf_query(&q, &first, "cursor", cursor);
+    else oc_buf_query(&q, &first, "order", order);
+    json_t *j = h2_srv_call(n, "GET", q.p, NULL, NULL, 0, NULL);
+    oc_buf_free(&q);
+    if (!j) return NULL;
+    json_t *d = json_is_array(j) ? j : json_object_get(j, "data");
+    if (next) {
+        const char *c = json_string_value(json_object_get(json_object_get(j, "cursor"), "next"));
+        *next = c ? strdup(c) : NULL;
+    }
+    json_t *page = json_is_array(d) ? json_incref(d) : json_array();
+    json_decref(j);
+    return page;
+}
+
+json_t *h2_srv_messages_all(oc_net *n, const char *sid)
+{
+    json_t *out = json_array();
+    char *cursor = NULL;
+    for (int pages = 0; pages < 10000; pages++) {
+        char *next = NULL;
+        json_t *page = message_page(n, sid, "200", "asc", cursor, &next);
+        free(cursor);
+        cursor = next;
+        size_t len = json_array_size(page);
+        if (page) json_array_extend(out, page);
+        json_decref(page);
+        if (!page || !len || !cursor) break;
+    }
+    free(cursor);
+    return out;
+}
+
+int h2_srv_jobs(oc_net *n, const char *sid)
+{
+    oc_buf q = { 0 };
+    int first = 1;
+    oc_buf_put(&q, "/api/experimental/job");
+    oc_buf_query(&q, &first, "sessionID", sid);
+    oc_buf_query(&q, &first, "descendants", "true");
+    json_t *j = h2_srv_call(n, "GET", q.p, NULL, NULL, 0, NULL);
+    oc_buf_free(&q);
+    json_t *d = json_is_array(j) ? j : json_object_get(j, "data");
+    int count = json_is_array(d) ? (int)json_array_size(d) : -1;
+    json_decref(j);
+    return count;
+}
+
 int h2_srv_finished(const json_t *ms)
 {
     size_t i, user = 0;
@@ -211,18 +272,43 @@ int h2_srv_finished(const json_t *ms)
 
 int h2_srv_wait(oc_net *n, const char *sid, long secs, json_t **out)
 {
+    /* Poll the newest message only; when it is idle, the session is finished unless a
+     * background job it started is still running or has not been delivered yet (the
+     * server resumes the session with its result, so the run is not over). Only then read
+     * the whole history: past 200 messages the first page no longer holds the user
+     * message h2_srv_finished needs. */
     int64_t until = oc_now_ms() + secs * 1000;
-    json_t *ms = NULL;
-    int ok = 0;
+    int ok = 0, waiting = 0, warned = 0;
     for (;;) {
-        json_decref(ms);
-        ms = h2_srv_messages(n, sid);
-        if (h2_srv_finished(ms)) { ok = 1; break; }
+        json_t *top = message_page(n, sid, "1", "desc", NULL, NULL);
+        const char *t = json_string_value(json_object_get(json_array_get(top, 0), "type"));
+        int idle = t && !strcmp(t, "idle");
+        json_decref(top);
+        if (idle) {
+            int jobs = h2_srv_jobs(n, sid);
+            if (jobs < 0 && !warned) {
+                fprintf(stderr, "h2: cannot list background jobs; treating the session as finished at idle\n");
+                warned = 1;
+            }
+            if (jobs > 0) {
+                if (!waiting) fprintf(stderr, "h2: idle with %d background job(s) still open; waiting for them\n", jobs);
+                waiting = 1;
+            } else {
+                if (waiting) fprintf(stderr, "h2: background jobs done\n");
+                waiting = 0;
+                json_t *all = h2_srv_messages_all(n, sid);
+                ok = h2_srv_finished(all);
+                json_decref(all);
+                if (ok) break;
+            }
+        } else if (waiting) {
+            fprintf(stderr, "h2: the session resumed\n");
+            waiting = 0;
+        }
         if (oc_now_ms() >= until) break;
         h2_nap(1000);
     }
-    if (out) *out = ms;
-    else json_decref(ms);
+    if (out) *out = h2_srv_messages_all(n, sid);
     return ok;
 }
 

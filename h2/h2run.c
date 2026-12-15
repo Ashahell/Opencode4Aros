@@ -12,8 +12,9 @@
  *      content already there; either way nothing is written. To run against a repository, use
  *      tools/h2/h2dispatch.sh: a clone in a fresh workspace, a sandboxed server, a patch back;
  *   3. opens a session located in WORKSPACE and sends TASK as its prompt;
- *   4. waits (secs, default 600) until the session goes idle after the reply;
- *   5. writes the trajectory in the shared grammar to out (default: standard output);
+ *   4. waits (secs, default 600) until the session goes idle after the reply with no background
+ *      job still open (a background shell or subagent resumes the session when it finishes);
+ *   5. writes the whole trajectory in the shared grammar to out (default: standard output);
  *   6. removes the files step 2 created (not keep=1), also after a timeout or a server error.
  *
  * Exit: 0 done, 5 timed out, 10 bad tree or arguments or refused install, 20 server error.
