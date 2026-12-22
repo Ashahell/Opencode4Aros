@@ -12,6 +12,10 @@ every agent working here (Claude, OpenCode, Basalt dispatches).
   does it, with file:line on current upstream master.
 - Check new or changed AROS code with
   `python3 ~/.agents/skills/aros-architecture/archguard.py --src <dir>`.
+- Lint every AROS binary you build (library, device, HIDD, program) with
+  `python3 -I ~/.agents/skills/aros-architecture/aros_lint.py <binary>` (add
+  `--src <dir>` for the source checks). It must report 0 ERR before the binary
+  goes on an ISO, to a guest, or into a commit.
 - Before any upstream AROS patch, PR, issue or comment: `archguard.py <diff>
   --description <body>` must exit 0, and the owner approves the send. A new
   loading, registration or selection mechanism is discussed with the AROS core
