@@ -107,6 +107,20 @@ rev=$(git -C "$repo" rev-parse --verify "$ref^{commit}") || die "no commit $ref 
 [ $mirror = 0 ] && [ -z "$vm" ] && die "--vm-no-ledger-mirror needs --vm"
 [ -n "$vm" ] && { [ -f "$here/tools/h2/h2vmbroker.py" ] && command -v python3 >/dev/null || die "--vm needs python3 and tools/h2/h2vmbroker.py"; }
 case $out in /*) ;; *) out=$PWD/$out ;; esac
+# AROS projects (.aros-project at the repo root): the guardrails are not optional (2026-12-22,
+# after AROS PR #2868; Vulkan4AROS tools/archguard). The deployed aros-architecture skill must
+# match its source, the repo must be wired to its gate, and the tree must carry a current copy
+# of the skill. The run's changes.patch is committed in the real repo, through its git hooks.
+if [ -f "$repo/.aros-project" ]; then
+    SK=$HOME/.agents/skills/aros-architecture
+    AG_INSTALL=${H2_ARCHGUARD_INSTALL:-$HOME/Work/projects/Vulkan4Aros/tools/archguard/install.sh}
+    [ -x "$SK/aros_gate.sh" ] || die "AROS project: $SK/aros_gate.sh is not deployed (run $AG_INSTALL)"
+    [ -f "$AG_INSTALL" ] || die "AROS project: no $AG_INSTALL to check the deployed skill against (set H2_ARCHGUARD_INSTALL)"
+    sh "$AG_INSTALL" --check >&2 || die "AROS project: the deployed aros-architecture skill is stale (run $AG_INSTALL)"
+    (cd "$repo" && "$SK/aros_gate.sh" check) >&2 || die "AROS project: $repo is not wired to its gate"
+    diff -rq "$SK" "$tree/skills/aros-architecture" >/dev/null 2>&1 \
+        || die "AROS project: the tree's skills/aros-architecture is missing or differs from $SK (the launcher must copy it fresh)"
+fi
 
 R=$(mktemp -d "${TMPDIR:-/tmp}/h2ws.XXXXXX") || die "no workspace"
 WS=$R/ws; SRV=$R/srv

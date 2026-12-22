@@ -1,0 +1,24 @@
+// AROS project gate, OpenCode 2.x project config. Canonical copy: Vulkan4AROS
+// tools/archguard/opencode/opencode.jsonc; each AROS repo carries it as
+// .opencode/opencode.jsonc (checked by aros_gate.sh check).
+// - instructions: the aros-architecture skill and the project gate note load
+//   into every OpenCode session in this repo.
+// - permissions: the shell commands that would skip or rewire the git hooks
+//   are denied. Rules are last-match-wins, so these stay last.
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "~/.agents/skills/aros-architecture/SKILL.md",
+    "~/.agents/skills/aros-architecture/aros-project-gate.md"
+  ],
+  "permissions": [
+    { "action": "shell", "resource": "git *--no-verify*", "effect": "deny" },
+    { "action": "shell", "resource": "git commit -n*", "effect": "deny" },
+    { "action": "shell", "resource": "git *core.hooksPath=*", "effect": "deny" },
+    { "action": "shell", "resource": "git *core.hookspath=*", "effect": "deny" },
+    { "action": "shell", "resource": "git config *core.hooksPath *", "effect": "deny" },
+    { "action": "shell", "resource": "git config *core.hookspath *", "effect": "deny" },
+    { "action": "shell", "resource": "git config --unset*core.hooksPath*", "effect": "deny" },
+    { "action": "shell", "resource": "git config --unset*core.hookspath*", "effect": "deny" }
+  ]
+}

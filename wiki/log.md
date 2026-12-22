@@ -511,3 +511,6 @@
 - Disposition: Update
 - Raw: raw/harness2/2026-12-10-h2-vm-boot-broker.md
 - Notes: h2dispatch.sh --vm LANE and tools/h2/h2vmbroker.py on branch claude/h2-vm-broker; sandbox unchanged; fake-lane test h2vm_test.sh; no real boot (grant 8 of 8 used). Owner decision: boots are appended to the real ledger by default (--vm-no-ledger-mirror opts out; status.txt then warns of the coming ledger mismatch).
+
+## [2026-12-22] update | AROS project gate, part 2: Claude Code and OpenCode refuse hook bypasses here; `.opencode/opencode.jsonc` loads the aros-architecture skill and the gate note; Harness² dispatches refuse to start against this repo when it is unwired or the skill is stale
+- Source: Vulkan4AROS commit ae85909a; record Vulkan4AROS llm-wiki/raw/articles/2026-12-22-aros-project-gate.md there
