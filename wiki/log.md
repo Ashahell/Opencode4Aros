@@ -514,3 +514,7 @@
 
 ## [2026-12-22] update | AROS project gate, part 2: Claude Code and OpenCode refuse hook bypasses here; `.opencode/opencode.jsonc` loads the aros-architecture skill and the gate note; Harness² dispatches refuse to start against this repo when it is unwired or the skill is stale
 - Source: Vulkan4AROS commit ae85909a; record Vulkan4AROS llm-wiki/raw/articles/2026-12-22-aros-project-gate.md there
+
+## [2026-12-22] update | h2dispatch.sh gives AROS runs the record-search plugin: it copies the deployed `aros-memory.js` into the sandbox's private OpenCode config before the server starts. A plugin in the harness tree is written after h2run has opened the project, and in Kitty it missed the first prompt in every run but caught the first command
+- Test: tests/tools/h2dispatch_test.sh (two cases)
+- Record: Vulkan4AROS llm-wiki/raw/articles/2026-12-22-record-search-and-hooks.md there

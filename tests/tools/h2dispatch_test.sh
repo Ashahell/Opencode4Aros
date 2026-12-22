@@ -20,11 +20,13 @@ printf 'harness\n' > "$ws/AGENTS.md"
 two" ] && [ -f "$ws/repo/untracked.txt" ] && [ -f "$ws/repo/Docs/p.md" ] && echo staged-ok > "$ws/staged"
 printf 'three\n' >> "$ws/repo/a.txt"; printf 'made\n' > "$ws/repo/made.txt"
 mkdir -p "$ws/repo/build/m2"; printf 'evidence\n' > "$ws/repo/build/m2/report.md"
+cp "$ws/../srv/tmp/plugins" "$ws/repo/build/m2/plugins" 2>/dev/null
 cp "$ws/seen-task" "$ws/repo/build/m2/seen-task"; cp "$ws/staged" "$ws/repo/build/m2/staged" 2>/dev/null
 exit 0
 STUB
 chmod +x "$S/h2run"
-printf '#!/bin/sh\nexec python3 -I -m http.server --bind 127.0.0.1 "$5" >/dev/null 2>&1\n' > "$S/opencode"; chmod +x "$S/opencode"
+# the stub server notes which plugins its config holds when it starts
+printf '#!/bin/sh\nls "$XDG_CONFIG_HOME/opencode/plugins" > "$TMPDIR/plugins" 2>/dev/null\nexec python3 -I -m http.server --bind 127.0.0.1 "$5" >/dev/null 2>&1\n' > "$S/opencode"; chmod +x "$S/opencode"
 cat > "$S/nobwrap" <<'NB'
 #!/bin/sh
 while [ $# -gt 0 ]; do case $1 in
@@ -104,6 +106,16 @@ for hole in write bus cred; do
       && ok "a $hole hole stops the run${vmopt:+ (with $vmopt)}" || no "$hole hole${vmopt:+ with $vmopt} (rc=$rc): $(cat "$S/errh")"
   done
 done
+# an AROS project (.aros-project): the record-search plugin is there before the server starts
+[ ! -s "$S/out/harvest/build/m2/plugins" ] && ok "no plugin outside an AROS project" || no "a plugin outside an AROS project"
+A=$S/home/.agents/skills/aros-architecture; mkdir -p "$A/opencode" "$S/atree/skills"
+printf '#!/bin/sh\nexit 0\n' > "$A/aros_gate.sh"; chmod +x "$A/aros_gate.sh"; printf '// plugin\n' > "$A/opencode/aros-memory.js"
+cp -r "$A" "$S/atree/skills/"; cp "$S/tree/systemprompt.md" "$S/atree/"
+cp -r "$R" "$S/arepo"; printf 'name = t\n' > "$S/arepo/.aros-project"
+HOME=$S/home H2_ARCHGUARD_INSTALL=$A/aros_gate.sh H2RUN=$S/h2run "$D" --repo "$S/arepo" --tree "$S/atree" --task "$S/task.md" \
+  --out "$S/out5" --wip --copy Docs --harvest build/m2 >/dev/null 2>"$S/err5"; rc=$?
+[ $rc = 0 ] && [ "$(cat "$S/out5/harvest/build/m2/plugins" 2>/dev/null)" = aros-memory.js ] \
+  && ok "an AROS run has the record-search plugin when the server starts" || no "AROS plugin (rc=$rc): $(cat "$S/err5")"
 # without --vm nothing of it appears
 [ ! -e "$S/out/vm" ] && [ ! -e "$S/out/vm-broker.log" ] && ! grep -q 'vm' "$S/out/status.txt" && ! grep -q 'VM boots' "$S/out/task.txt" \
   && ok "without --vm there is no broker" || no "a --vm trace without --vm"
