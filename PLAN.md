@@ -205,5 +205,5 @@ After Phase 0: R1, R2, R5 retired by passing spikes (generator covers all 575 sc
 ## 9. Decisions needed from you
 
 1. Host deployment default (local Linux VM / LAN server / cloud via pairing).
-2. Target AROS distributions (ABIv11 x86_64 only? AROS One, Icaros?).
+2. Target AROS distributions: **decided 2026-12-22 — 64-bit ABIv1 only** (ABIv11 is no longer a target; see AGENTS.md). Which ABIv1 distributions (for example AROS.games 2.0) is still open.
 3. ~~Release hosting and signing key custody.~~ Decided 2026-12-04: GitHub Releases; Ed25519 key in a local file (mode 600, outside the repository).

@@ -1,5 +1,15 @@
 # Agent instructions — Opencode4Aros (OpenCode client and worker for AROS)
 
+## Target: 64-bit AROS ABIv1 only
+
+ABIv11 is no longer a target for this or any other AROS project (owner decision,
+2026-12-22). Deadwood announced that ABIv11 stops as a full system release; v11
+programs now run on ABIv1 through the "Eleven" add-on, which does not cover
+drivers. Build, test and ship for ABIv1. Don't design for v11, provision for
+it, gate on it, or count a v11-only result as evidence. The Dell E6320 lane has run ABIv1
+since early December 2026; its older v11 results are history. Record:
+`~/Work/projects/Vulkan4Aros/decisions/2026-12-22-abiv11-no-longer-a-target.md`.
+
 ## AROS architecture guardrails
 
 This is an AROS project, so the shared AROS architecture guardrails apply to
