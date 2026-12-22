@@ -1,0 +1,8 @@
+#!/bin/sh
+# AROS project gate (pre-push). Canonical copy: Vulkan4AROS
+# tools/archguard/githooks/. Runs archguard, aros_lint, the wiki rule and the
+# project's audit on what is being pushed. Fails closed: a missing gate blocks
+# the push. git passes the refs on stdin; exec keeps them there.
+G="$HOME/.agents/skills/aros-architecture/aros_gate.sh"
+[ -x "$G" ] || { echo "aros-gate: $G missing — run Vulkan4AROS tools/archguard/install.sh" >&2; exit 1; }
+exec "$G" pre-push "$@"

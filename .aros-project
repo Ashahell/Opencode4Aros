@@ -1,0 +1,7 @@
+# AROS project gate config, read by aros_gate.sh (Vulkan4AROS
+# tools/archguard/aros_gate.sh, deployed to ~/.agents/skills/aros-architecture/).
+# key = value, never sourced.
+name = Opencode4Aros
+audit = make test
+wiki = wiki
+src_exclude = upstream/ raw/

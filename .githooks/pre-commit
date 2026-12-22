@@ -1,0 +1,7 @@
+#!/bin/sh
+# AROS project gate (pre-commit). Canonical copy: Vulkan4AROS
+# tools/archguard/githooks/. Runs archguard and aros_lint on what is staged.
+# Fails closed: a missing gate blocks the commit.
+G="$HOME/.agents/skills/aros-architecture/aros_gate.sh"
+[ -x "$G" ] || { echo "aros-gate: $G missing — run Vulkan4AROS tools/archguard/install.sh" >&2; exit 1; }
+exec "$G" pre-commit
