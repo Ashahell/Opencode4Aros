@@ -23,7 +23,8 @@ The worker's hello names `AmigaShell`, so the home sends `["AmigaShell", "-c", l
 
 ## Stack
 
-- Until 2026-12-23 `oc_link_seal` and `oc_link_open` put a 65535-byte buffer on the stack, while a worker started from a Shell has 40960 bytes. Both now allocate it. `ci/aros-stack.sh` (in `make test` and `make aros`) checks every program and task against its stack. Not yet run on AROS. Raw: [Worker stack overflow](../../raw/port/2026-12-23-worker-stack-overflow.md)
+- Until 2026-12-23 `oc_link_seal` and `oc_link_open` put a 65535-byte buffer on the stack, while a worker started from a Shell has 40960 bytes. Both now allocate it. `ci/aros-stack.sh` (in `make test` and `make aros`) checks every program and task against its stack. Raw: [Worker stack overflow](../../raw/port/2026-12-23-worker-stack-overflow.md)
+- Proven on AROS with a 40960-byte stack: the 1.0.0 worker crashes the guest in 2 of 2 file copies, the new one copies intact in QEMU and on the Dell, where it is installed. Raw: [Fix on AROS](../../raw/port/2026-12-23-worker-stack-fix-on-aros.md)
 
 ## Autostart
 
@@ -66,6 +67,8 @@ Not yet proven live: a message from the home in more than one piece (a write ove
 
 ## Open points
 
+- OpenCode 2.6.7 refuses commands on this worker: it wants the `output-file` feature. File calls work.
+- The Dell's pairing "dell5" is orphaned (its scratch server's data is gone); it must be paired again.
 - abc-shell faults after a few dozen commands, so AmigaShell is the worker's shell.
   - AmigaShell lacks pipes and POSIX quoting.
   - The fixes belong in AROS: processes made per command, and fd.library numbering.

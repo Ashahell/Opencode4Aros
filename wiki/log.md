@@ -523,3 +523,8 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-23-worker-stack-overflow.md
 - Updated: Phase 5 Machine Worker
+
+## [2026-12-23] ingest | The worker's stack fix proven on AROS and installed on the Dell
+- Disposition: Update
+- Raw: raw/port/2026-12-23-worker-stack-fix-on-aros.md
+- Updated: Phase 5 Machine Worker
