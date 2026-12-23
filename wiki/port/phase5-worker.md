@@ -2,7 +2,7 @@
 
 > Sources: project work log, 2026-12-04
 > Raw: [Phase 5 worker log](../../raw/port/2026-12-04-phase5-worker-log.md); [Phase 5 processes log](../../raw/port/2026-12-04-phase5-processes-log.md); [Native gcc log](../../raw/port/2026-12-04-native-gcc-log.md); [Phase 5 exit run](../../raw/port/2026-12-04-phase5-exit-run.md); [Phase 5 rest: identity, GNU tools and autostart](../../raw/port/2026-12-04-phase5-gnu-tools-autostart.md); [Dell autostart](../../raw/port/2026-12-04-phase5-dell-autostart.md); [Dell reboot](../../raw/port/2026-12-04-phase5-dell-reboot.md)
-> Updated: 2026-12-04
+> Updated: 2026-12-23
 
 ## Summary
 
@@ -20,6 +20,10 @@ Phase 5 turns an AROS machine into an OpenCode "machine": the engine runs on a h
 ## Processes
 
 The worker's hello names `AmigaShell`, so the home sends `["AmigaShell", "-c", line]`; the shell tool's `workdir` names the machine (`qemu:/RAM/mw/home`). On AROS a runner process calls `SystemTags()` with the output going to a file in T:, which the worker reads as it grows; stdout and stderr arrive as one stream. A kill sends Ctrl-C and Ctrl-D to the shell process whose output is that file. Output is kept until the home releases the process, so it can be replayed after a reconnect. The host build uses fork and pipes, which the host tests use. The runner has its own CLI and puts `Developer:bin` first in its path, so `find`, `sort` and `date` are the GNU tools; see [GNU Tools on AROS](../aros/gnu-tools-on-aros.md). The shell stays AmigaShell, because abc-shell faults after a few dozen commands.
+
+## Stack
+
+- Until 2026-12-23 `oc_link_seal` and `oc_link_open` put a 65535-byte buffer on the stack, while a worker started from a Shell has 40960 bytes. Both now allocate it. `ci/aros-stack.sh` (in `make test` and `make aros`) checks every program and task against its stack. Not yet run on AROS. Raw: [Worker stack overflow](../../raw/port/2026-12-23-worker-stack-overflow.md)
 
 ## Autostart
 

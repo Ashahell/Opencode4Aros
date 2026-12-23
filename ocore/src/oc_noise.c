@@ -1,5 +1,6 @@
 /* oc_noise.c - Noise_XX_25519_AESGCM_SHA256 + opencode-link-v1, see oc_noise.h. */
 #include "oc_noise.h"
+#include <stdlib.h>
 #include <string.h>
 #include <openssl/evp.h>
 #include <openssl/crypto.h>
@@ -395,26 +396,29 @@ int oc_link_welcome(oc_link *l, const uint8_t *msg, size_t len)
 
 long oc_link_seal(oc_link *l, int more, const uint8_t *piece, size_t n, uint8_t *out, size_t cap)
 {
-    uint8_t fr[OC_NOISE_MAX];
-    if (n + 1 + 16 > OC_NOISE_MAX) return -1;
+    uint8_t *fr;                            /* a full frame is larger than an AROS task's stack */
+    if (n > OC_NOISE_MAX - 1 - 16 || !(fr = malloc(n + 1))) return -1;
     fr[0] = (uint8_t)(more ? 1 : 0);
     memcpy(fr + 1, piece, n);
     long r = oc_cipher_encrypt(&l->send, NULL, 0, fr, n + 1, out, cap);
+    free(fr);
     if (r < 0 || counted(&l->send, &l->sent)) return -1;
     return r;
 }
 
 long oc_link_open(oc_link *l, const uint8_t *ct, size_t n, int *more, uint8_t *out, size_t cap)
 {
-    uint8_t fr[OC_NOISE_MAX];
-    if (n < 17 || n > OC_NOISE_MAX) return -1;
-    long r = oc_cipher_decrypt(&l->recv, NULL, 0, ct, n, fr, sizeof fr);
-    if (r < 1 || counted(&l->recv, &l->received)) return -1;
-    if (fr[0] > 1 || (size_t)(r - 1) > cap) return -1;
-    if (fr[0] == 1 && r - 1 != 65518) return -1;
-    *more = fr[0];
-    memcpy(out, fr + 1, (size_t)(r - 1));
-    return r - 1;
+    uint8_t *fr;
+    if (n < 17 || n > OC_NOISE_MAX || !(fr = malloc(n))) return -1;
+    long r = oc_cipher_decrypt(&l->recv, NULL, 0, ct, n, fr, n), len = -1;
+    if (r >= 1 && !counted(&l->recv, &l->received) && fr[0] <= 1 && (size_t)(r - 1) <= cap
+        && (fr[0] == 0 || r - 1 == 65518)) {
+        len = r - 1;
+        *more = fr[0];
+        memcpy(out, fr + 1, (size_t)len);
+    }
+    free(fr);
+    return len;
 }
 
 /* ---- home side (tests only) ---- */

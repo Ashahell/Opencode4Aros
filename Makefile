@@ -195,6 +195,7 @@ test: $(TESTS) $(B)/test_net_tsan $(B)/test_ws_tsan $(addprefix $(B)/replay_,$(F
 	$(PY) -m unittest discover -s tests/tools -q
 	tests/tools/h2dispatch_test.sh
 	tests/tools/h2vm_test.sh
+	ci/aros-stack.sh
 
 $(B)/oclive: tests/live/oclive.c $(CORE_SRC) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
@@ -350,6 +351,7 @@ aros:
 	install -m 644 dist/aros/OpenCode.install $(A)/app/OpenCode.install; \
 	install -m 755 dist/aros/Install-OpenCode dist/aros/ocworker-autostart $(A)/app/; \
 	ci/aros-gates.sh $(A)/libocore.a $(A)/tests/* $(A)/app/OpenCode $(A)/app/ocworker $(A)/app/OCUpdate
+	ci/aros-stack.sh
 	@ls -l $(A)/libocore.a $(A)/tests
 
 lha: aros
