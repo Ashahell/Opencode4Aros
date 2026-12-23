@@ -538,3 +538,8 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-23-dell-permanent-pairing.md
 - Updated: Phase 5 Machine Worker
+
+## [2026-12-23] ingest | The aros-x86_64 SDK lost, and the full AROS build fixed
+- Disposition: Update
+- Raw: raw/port/2026-12-23-aros-sdk-lost-and-build-fix.md
+- Updated: Phase 6 Updater and Release Pipeline

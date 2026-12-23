@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -57,8 +58,14 @@ int main(int argc, char **argv)
     CHECK(json_is_array(ops) && json_is_array(expect) && json_array_size(ops) == json_array_size(expect),
           "ops and expect arrays must match");
 
-    snprintf(scratch, sizeof scratch, "/tmp/h2_lib_test.XXXXXX");
-    if (!mkdtemp(scratch)) { fprintf(stderr, "mkdtemp: %s\n", strerror(errno)); return t_done("h2_lib"); }
+    /* AROS has no mkdtemp */
+#ifdef __AROS__
+    snprintf(scratch, sizeof scratch, "T:h2_lib_test.%ld", (long)time(NULL));
+#else
+    snprintf(scratch, sizeof scratch, "/tmp/h2_lib_test.%ld", (long)getpid());
+#endif
+    CHECK(!mkdir(scratch, 0700), "scratch folder %s: %s", scratch, strerror(errno));
+    if (t_fails) { json_decref(g); return t_done("h2_lib"); }
 
     h2_lib *l = h2_lib_new(scratch, domain, &h2_opencode_surface);
     CHECK(l != NULL, "library allocated");
