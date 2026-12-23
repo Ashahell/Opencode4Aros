@@ -202,6 +202,15 @@ R1 generator coverage of 575 schemas / 105 events · R2 curl SSE/WS on AROS · R
 
 After Phase 0: R1, R2, R5 retired by passing spikes (generator covers all 575 schemas and 105 events; SSE 10 min and WebSocket pass; UTF-8 renders). R3 not seen (no tcp_output panic, IPv6 disabled). R4 handled by the frozen SDK and r12 gate. New: R12 Dell `Run` startup crash (cause found in Phase 1: no CLI for Run processes on the Dell; AROS-side fix pending).
 
+## Todo: release 1.0.1 (parked by the owner, 2026-12-23)
+
+Why: the released 1.0.0 worker crashes AROS when started with the default stack, and cannot run commands with OpenCode 2.6.7. Both are fixed on `phase-2`.
+
+- [ ] Get an SDK for the `aros-x86_64` target (deleted by mistake on 2026-12-23): build AROS commit 9c39558be3 in a separate folder and freeze it with `ci/sdk-freeze.sh`, or decide to drop that target. Not tried yet. See [the record](raw/port/2026-12-23-aros-sdk-lost-and-build-fix.md).
+- [ ] Test the app against OpenCode 2.6.7, then raise `OC_HOST_MAX` (now 2.5.0) in `app/oc_version.h`.
+- [ ] Version, date and `dist/notes/1.0.1.md`; `ci/release.sh 1.0.1`; run the packages on AROS (the new `make aros-dell` build, including `test_h2_lib`, has not run there).
+- [ ] Publish only with the owner's OK.
+
 ## 9. Decisions needed from you
 
 1. Host deployment default (local Linux VM / LAN server / cloud via pairing).
