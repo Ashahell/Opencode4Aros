@@ -432,7 +432,9 @@ int oc_mproc_poll(oc_mproc *p)
 {
     struct job *j = p->job;
     int changed = 0, done = j ? j->done : 1;
-    if (!p->rfh) p->rfh = (void *)(IPTR)Open((CONST_STRPTR)p->outpath, MODE_OLDFILE);
+    /* the home's output file is counted once the shell has closed it: on a FAT disk a handle opened while the
+     * file is empty never sees what is written later */
+    if (!p->rfh && (done || !p->tofile)) p->rfh = (void *)(IPTR)Open((CONST_STRPTR)p->outpath, MODE_OLDFILE);
     if (p->rfh) {
         unsigned char b[16384];
         LONG r;

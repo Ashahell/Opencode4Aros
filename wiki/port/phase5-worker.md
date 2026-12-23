@@ -1,7 +1,7 @@
 # Phase 5 Machine Worker
 
 > Sources: project work log, 2026-12-04
-> Raw: [Phase 5 worker log](../../raw/port/2026-12-04-phase5-worker-log.md); [Phase 5 processes log](../../raw/port/2026-12-04-phase5-processes-log.md); [Worker stack overflow](../../raw/port/2026-12-23-worker-stack-overflow.md); [Stack fix on AROS](../../raw/port/2026-12-23-worker-stack-fix-on-aros.md); [Output file](../../raw/port/2026-12-23-worker-output-file.md); [Native gcc log](../../raw/port/2026-12-04-native-gcc-log.md); [Phase 5 exit run](../../raw/port/2026-12-04-phase5-exit-run.md); [Phase 5 rest: identity, GNU tools and autostart](../../raw/port/2026-12-04-phase5-gnu-tools-autostart.md); [Dell autostart](../../raw/port/2026-12-04-phase5-dell-autostart.md); [Dell reboot](../../raw/port/2026-12-04-phase5-dell-reboot.md)
+> Raw: [Phase 5 worker log](../../raw/port/2026-12-04-phase5-worker-log.md); [Phase 5 processes log](../../raw/port/2026-12-04-phase5-processes-log.md); [Worker stack overflow](../../raw/port/2026-12-23-worker-stack-overflow.md); [Stack fix on AROS](../../raw/port/2026-12-23-worker-stack-fix-on-aros.md); [Output file](../../raw/port/2026-12-23-worker-output-file.md); [Permanent pairing](../../raw/port/2026-12-23-dell-permanent-pairing.md); [Native gcc log](../../raw/port/2026-12-04-native-gcc-log.md); [Phase 5 exit run](../../raw/port/2026-12-04-phase5-exit-run.md); [Phase 5 rest: identity, GNU tools and autostart](../../raw/port/2026-12-04-phase5-gnu-tools-autostart.md); [Dell autostart](../../raw/port/2026-12-04-phase5-dell-autostart.md); [Dell reboot](../../raw/port/2026-12-04-phase5-dell-reboot.md)
 > Updated: 2026-12-23
 
 ## Summary
@@ -28,6 +28,10 @@ With OpenCode 2.6.7 the output of a command goes to a file the home names instea
 - Until 2026-12-23 `oc_link_seal` and `oc_link_open` put a 65535-byte buffer on the stack, while a worker started from a Shell has 40960 bytes. Both now allocate it. `ci/aros-stack.sh` (in `make test` and `make aros`) checks every program and task against its stack. Raw: [Worker stack overflow](../../raw/port/2026-12-23-worker-stack-overflow.md)
 - Proven on AROS with a 40960-byte stack: the 1.0.0 worker crashes the guest in 2 of 2 file copies, the new one copies intact in QEMU and on the Dell, where it is installed. Raw: [Fix on AROS](../../raw/port/2026-12-23-worker-stack-fix-on-aros.md)
 
+## The Dell's permanent server
+
+The Dell is machine "dell" of `opencode-dell.service`, a user unit on the build host (port 4197, own password in `~/.config/opencode-dell/env`, own data in `~/.local/share/opencode-dell`). The worker serves SYS:OpenCodeHome. Raw: [Permanent pairing](../../raw/port/2026-12-23-dell-permanent-pairing.md)
+
 ## Autostart
 
 `dist/aros/ocworker-autostart HOME=<folder>` (`REMOVE` turns it off) does three things:
@@ -39,6 +43,7 @@ A worker started straight from S:User-Startup ran but never came online. With th
 
 ## Lessons
 
+- On the Dell's FAT disk a handle opened on an empty file never sees what another handle writes later; on RAM: it does. Open a file that someone else fills only once it is closed, and run file tests on the FAT disk too.
 - A join decode wrote 33 bytes into 32-byte key buffers; on AROS the extra byte corrupted the worker's identity and the home refused every handshake without saying why. The Phase 0 spike has the same pattern, hidden by its stack layout.
 - The home pings every 30 seconds and drops a link it has not heard from for a whole interval. On AROS links dropped that way until the worker answered pings itself; it now also pings after 15 seconds in which it sent nothing.
 - On QEMU the link works over the e1000 NIC (10.0.3.2); over rtl8139 the join never got its welcome.
@@ -71,7 +76,6 @@ Not yet proven live: a message from the home in more than one piece (a write ove
 ## Open points
 
 - A command that fills the disk on AROS is not reported as `outputError`: the shell writes the file itself.
-- The Dell's pairing "dell5" is orphaned (its scratch server's data is gone); it must be paired again.
 - abc-shell faults after a few dozen commands, so AmigaShell is the worker's shell.
   - AmigaShell lacks pipes and POSIX quoting.
   - The fixes belong in AROS: processes made per command, and fd.library numbering.

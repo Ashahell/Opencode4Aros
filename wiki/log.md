@@ -533,3 +533,8 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-23-worker-output-file.md
 - Updated: Phase 5 Machine Worker; Machine Link Protocol
+
+## [2026-12-23] ingest | The Dell paired with a permanent server, and output lost on its FAT disk
+- Disposition: Update
+- Raw: raw/port/2026-12-23-dell-permanent-pairing.md
+- Updated: Phase 5 Machine Worker

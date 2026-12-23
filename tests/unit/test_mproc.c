@@ -72,7 +72,7 @@ int main(int argc, char **argv)
     const char *dir = argc > 1 ? argv[1] : "/tmp";
     verbose = argc > 2 && !strcmp(argv[2], "-v");
     setvbuf(stdout, NULL, _IONBF, 0);
-    char buf[4096], line[512];
+    char buf[4096], line[1024];
 #ifdef __AROS__
     C.aros = 1;
     ((struct Process *)FindTask(NULL))->pr_WindowPtr = (APTR)-1;   /* no "insert volume" requesters */
@@ -188,6 +188,7 @@ int main(int argc, char **argv)
     STEP("output file");
     /* output to a file the home names: new parents, both streams, counted and not kept */
     char out[600], nat[600];
+    FILE *f;
     snprintf(out, sizeof out, "%s/ocmproc dir %ld/a b.out", dir, (long)time(NULL));
     oc_mfs_native(&C, out, nat, sizeof nat);
     outfile = out;
@@ -203,7 +204,7 @@ int main(int argc, char **argv)
         const char *st;
         const unsigned char *d;
         wait_done(p, 20);
-        FILE *f = fopen(nat, "rb");
+        f = fopen(nat, "rb");
         size_t k = f ? fread(buf, 1, sizeof buf - 1, f) : 0;
         buf[k] = 0;
         if (f) fclose(f);
@@ -219,6 +220,28 @@ int main(int argc, char **argv)
         CHECK(f != NULL, "the file outlives the process");
         if (f) fclose(f);
     }
+    /* polled while the file is still empty: on a FAT disk a handle opened then never sees the output */
+    char script[700], out2[620];
+    snprintf(out2, sizeof out2, "%s2", out);
+    snprintf(script, sizeof script, "%s.script", nat);
+    f = fopen(script, "wb");
+#ifdef __AROS__
+    if (f) fputs("Wait 1\nEcho late\n", f);
+    snprintf(line, sizeof line, "Execute \"%s\"", script);
+#else
+    if (f) fputs("sleep 1; echo late\n", f);
+    snprintf(line, sizeof line, "sh '%s'", script);
+#endif
+    if (f) fclose(f);
+    outfile = out2;
+    p = run(line, dir, NULL, 0);
+    if (p) wait_done(p, 20);
+    CHECK(p && oc_mproc_bytes(p) == 5 && oc_mproc_lines(p) == 1, "late output counted (%zu bytes)", p ? oc_mproc_bytes(p) : 0);
+    oc_mproc_free(p);
+    remove(script);
+    oc_mfs_native(&C, out2, script, sizeof script);
+    remove(script);
+    outfile = out;
     p = run("echo again", dir, NULL, 0);
     CHECK(!p && strstr(start_err, "File exists"), "an existing file is refused (%s)", start_err);
     oc_mproc_free(p);
