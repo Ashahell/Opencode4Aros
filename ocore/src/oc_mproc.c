@@ -17,15 +17,25 @@ struct oc_mproc {
     int            drained;  /* and its output is all read */
     int            code;
     char           signal[16];
+    int            tofile;   /* output goes to a file the home named: only counted here */
+    long           lines;
+    char           outerr[80];
 #ifdef __AROS__
     struct job    *job;
     void          *rfh;      /* BPTR: our read handle on the output file */
     void          *wpipe;    /* BPTR: our end of the stdin pipe */
-    char           outpath[64];
+    char           outpath[1024];
 #else
-    int            fd_out, fd_err, fd_in;
+    int            fd_out, fd_err, fd_in, fd_file;
 #endif
 };
+
+/* output that is already in (AROS) or goes to (host) the output file */
+static void count(oc_mproc *p, const unsigned char *b, size_t n)
+{
+    for (size_t i = 0; i < n; i++) if (b[i] == '\n') p->lines++;
+    p->len += n;
+}
 
 static int keep(oc_mproc *p, int err, const unsigned char *b, size_t n)
 {
@@ -56,6 +66,8 @@ static int keep(oc_mproc *p, int err, const unsigned char *b, size_t n)
 long   oc_mproc_pid(const oc_mproc *p) { return p->pid; }
 int    oc_mproc_running(const oc_mproc *p) { return !(p->exited && p->drained); }
 size_t oc_mproc_bytes(const oc_mproc *p) { return p->len; }
+long   oc_mproc_lines(const oc_mproc *p) { return p->tofile ? p->lines : -1; }
+const char *oc_mproc_outerror(const oc_mproc *p) { return p->outerr[0] ? p->outerr : NULL; }
 
 int oc_mproc_code(const oc_mproc *p, const char **signal)
 {
@@ -65,7 +77,7 @@ int oc_mproc_code(const oc_mproc *p, const char **signal)
 
 size_t oc_mproc_output(const oc_mproc *p, size_t from, size_t max, const char **stream, const unsigned char **data)
 {
-    if (from >= p->len) return 0;
+    if (p->tofile || from >= p->len) return 0;
     size_t start = 0;
     for (int i = 0; i < p->nruns; i++) {
         if (from < p->runs[i].end) {
@@ -124,7 +136,7 @@ int oc_mproc_cmdline(const char *shell, const json_t *argv, char *out, size_t n)
 #include <unistd.h>
 
 oc_mproc *oc_mproc_start(const oc_mfs_cfg *c, const char *shell, const json_t *argv, const char *cwd,
-                         const json_t *env, int want_stdin, char *err, size_t errn)
+                         const json_t *env, int want_stdin, const char *outfile, char *err, size_t errn)
 {
     (void)shell;
     char dir[1024];
@@ -137,6 +149,17 @@ oc_mproc *oc_mproc_start(const oc_mfs_cfg *c, const char *shell, const json_t *a
     if (pipe(po)) { snprintf(err, errn, "pipe: %s", strerror(errno)); return NULL; }
     if (pipe(pe)) { close(po[0]); close(po[1]); snprintf(err, errn, "pipe: %s", strerror(errno)); return NULL; }
     if (want_stdin && pipe(pi)) { close(po[0]); close(po[1]); close(pe[0]); close(pe[1]); snprintf(err, errn, "pipe"); return NULL; }
+    int ff = -1;
+    if (outfile) {
+        char path[1024];
+        if (!oc_mfs_create(c, outfile, path, sizeof path, err, errn) && (ff = open(path, O_WRONLY | O_APPEND | O_CLOEXEC)) < 0)
+            snprintf(err, errn, "%s: %s", outfile, strerror(errno));
+        if (ff < 0) {
+            close(po[0]); close(po[1]); close(pe[0]); close(pe[1]);
+            if (want_stdin) { close(pi[0]); close(pi[1]); }
+            return NULL;
+        }
+    }
     char **av = calloc(na + 1, sizeof *av);
     for (size_t i = 0; i < na; i++) av[i] = (char *)json_string_value(json_array_get(argv, i));
     pid_t pid = fork();
@@ -145,7 +168,7 @@ oc_mproc *oc_mproc_start(const oc_mfs_cfg *c, const char *shell, const json_t *a
         int in = want_stdin ? pi[0] : open("/dev/null", O_RDONLY);
         dup2(in, 0);
         dup2(po[1], 1);
-        dup2(pe[1], 2);
+        dup2(outfile ? po[1] : pe[1], 2);   /* one pipe keeps the order in a file */
         for (int fd = 3; fd < 256; fd++) close(fd);
         const char *k;
         json_t *v;
@@ -160,7 +183,7 @@ oc_mproc *oc_mproc_start(const oc_mfs_cfg *c, const char *shell, const json_t *a
     close(pe[1]);
     if (want_stdin) close(pi[0]);
     if (pid < 0) {
-        close(po[0]); close(pe[0]); if (want_stdin) close(pi[1]);
+        close(po[0]); close(pe[0]); if (want_stdin) close(pi[1]); if (ff >= 0) close(ff);
         snprintf(err, errn, "fork: %s", strerror(errno));
         return NULL;
     }
@@ -169,6 +192,8 @@ oc_mproc *oc_mproc_start(const oc_mfs_cfg *c, const char *shell, const json_t *a
     p->fd_out = po[0];
     p->fd_err = pe[0];
     p->fd_in = want_stdin ? pi[1] : -1;
+    p->fd_file = ff;
+    p->tofile = outfile != NULL;
     fcntl(p->fd_out, F_SETFL, O_NONBLOCK);
     fcntl(p->fd_err, F_SETFL, O_NONBLOCK);
     if (p->fd_in >= 0) fcntl(p->fd_in, F_SETFD, FD_CLOEXEC);
@@ -177,13 +202,25 @@ oc_mproc *oc_mproc_start(const oc_mfs_cfg *c, const char *shell, const json_t *a
     return p;
 }
 
+static void to_file(oc_mproc *p, const unsigned char *b, size_t n)
+{
+    while (n && !p->outerr[0]) {   /* after a failure the process runs on and its output is dropped */
+        ssize_t w = write(p->fd_file, b, n);
+        if (w < 0 && errno == EINTR) continue;
+        if (w <= 0) { snprintf(p->outerr, sizeof p->outerr, "%s", strerror(errno)); return; }
+        count(p, b, (size_t)w);
+        b += w;
+        n -= (size_t)w;
+    }
+}
+
 static int drain(oc_mproc *p, int *fd, int errs)
 {
     unsigned char b[16384];
     int changed = 0;
     while (*fd >= 0) {
         ssize_t r = read(*fd, b, sizeof b);
-        if (r > 0) { keep(p, errs, b, (size_t)r); changed = 1; continue; }
+        if (r > 0) { if (p->tofile) to_file(p, b, (size_t)r); else keep(p, errs, b, (size_t)r); changed = 1; continue; }
         if (r < 0 && (errno == EAGAIN || errno == EINTR)) break;
         close(*fd);
         *fd = -1;
@@ -260,6 +297,7 @@ void oc_mproc_free(oc_mproc *p)
     if (p->fd_out >= 0) close(p->fd_out);
     if (p->fd_err >= 0) close(p->fd_err);
     if (p->fd_in >= 0) close(p->fd_in);
+    if (p->fd_file >= 0) close(p->fd_file);
     free(p->out);
     free(p->runs);
     free(p);
@@ -278,7 +316,7 @@ void oc_mproc_free(oc_mproc *p)
 struct job {
     char          *cmd;
     BPTR           dir;          /* a lock the runner hands to the shell */
-    char           outpath[64], pipepath[64];
+    char           outpath[1024], pipepath[64];
     int            want_stdin;
     char         **env;          /* name, value, name, value, ..., NULL: the runner calls dos.library only */
     BPTR           outfh;        /* the shell's output: how a kill finds the shell process */
@@ -340,7 +378,7 @@ static void runner(void)
 }
 
 oc_mproc *oc_mproc_start(const oc_mfs_cfg *c, const char *shell, const json_t *argv, const char *cwd,
-                         const json_t *env, int want_stdin, char *err, size_t errn)
+                         const json_t *env, int want_stdin, const char *outfile, char *err, size_t errn)
 {
     char dir[1024], line[8192];
     if (oc_mfs_native(c, cwd, dir, sizeof dir)) { snprintf(err, errn, "%s: path has no native form", cwd ? cwd : "?"); return NULL; }
@@ -351,8 +389,13 @@ oc_mproc *oc_mproc_start(const oc_mfs_cfg *c, const char *shell, const json_t *a
     struct job *j = calloc(1, sizeof *j);
     if (!p || !j) { UnLock(lk); free(p); free(j); snprintf(err, errn, "out of memory"); return NULL; }
     p->pid = next_pid++;
-    snprintf(p->outpath, sizeof p->outpath, "T:ocworker-%lx-%ld.out", (unsigned long)(IPTR)FindTask(NULL), p->pid);
-    DeleteFile((CONST_STRPTR)p->outpath);
+    if (outfile) {
+        if (oc_mfs_create(c, outfile, p->outpath, sizeof p->outpath, err, errn)) { UnLock(lk); free(p); free(j); return NULL; }
+        p->tofile = 1;
+    } else {
+        snprintf(p->outpath, sizeof p->outpath, "T:ocworker-%lx-%ld.out", (unsigned long)(IPTR)FindTask(NULL), p->pid);
+        DeleteFile((CONST_STRPTR)p->outpath);
+    }
     snprintf(j->outpath, sizeof j->outpath, "%s", p->outpath);
     snprintf(j->pipepath, sizeof j->pipepath, "PIPE:ocworker-%lx-%ld", (unsigned long)(IPTR)FindTask(NULL), p->pid);
     j->cmd = strdup(line);
@@ -374,6 +417,7 @@ oc_mproc *oc_mproc_start(const oc_mfs_cfg *c, const char *shell, const json_t *a
     if (!pr) {
         UnLock(lk);
         if (p->wpipe) Close((BPTR)(IPTR)p->wpipe);
+        DeleteFile((CONST_STRPTR)p->outpath);
         free_job(j);
         free(p);
         snprintf(err, errn, "could not start a process");
@@ -393,7 +437,7 @@ int oc_mproc_poll(oc_mproc *p)
         unsigned char b[16384];
         LONG r;
         Seek((BPTR)(IPTR)p->rfh, (LONG)p->len, OFFSET_BEGINNING);
-        while ((r = Read((BPTR)(IPTR)p->rfh, b, sizeof b)) > 0) { keep(p, 0, b, (size_t)r); changed = 1; }
+        while ((r = Read((BPTR)(IPTR)p->rfh, b, sizeof b)) > 0) { if (p->tofile) count(p, b, (size_t)r); else keep(p, 0, b, (size_t)r); changed = 1; }
     }
     if (done && !p->exited) {
         p->exited = 1;
@@ -405,7 +449,8 @@ int oc_mproc_poll(oc_mproc *p)
         p->drained = 1;
         changed = 1;
         if (p->rfh) { Close((BPTR)(IPTR)p->rfh); p->rfh = NULL; }
-        DeleteFile((CONST_STRPTR)p->outpath);
+        else if (p->tofile) snprintf(p->outerr, sizeof p->outerr, "the output file could not be read back");
+        if (!p->tofile) DeleteFile((CONST_STRPTR)p->outpath);
         if (j) { free_job(j); p->job = NULL; }
     }
     return changed;
@@ -453,7 +498,7 @@ void oc_mproc_free(oc_mproc *p)
     }
     if (p->job && p->job->done) oc_mproc_poll(p);
     if (p->rfh) Close((BPTR)(IPTR)p->rfh);
-    if (!p->job) DeleteFile((CONST_STRPTR)p->outpath);
+    if (!p->job && !p->tofile) DeleteFile((CONST_STRPTR)p->outpath);
     free(p->out);
     free(p->runs);
     free(p);   /* a job still running after 25 s is left to its runner (leaked, never freed under it) */

@@ -1,7 +1,7 @@
 # Phase 5 Machine Worker
 
 > Sources: project work log, 2026-12-04
-> Raw: [Phase 5 worker log](../../raw/port/2026-12-04-phase5-worker-log.md); [Phase 5 processes log](../../raw/port/2026-12-04-phase5-processes-log.md); [Native gcc log](../../raw/port/2026-12-04-native-gcc-log.md); [Phase 5 exit run](../../raw/port/2026-12-04-phase5-exit-run.md); [Phase 5 rest: identity, GNU tools and autostart](../../raw/port/2026-12-04-phase5-gnu-tools-autostart.md); [Dell autostart](../../raw/port/2026-12-04-phase5-dell-autostart.md); [Dell reboot](../../raw/port/2026-12-04-phase5-dell-reboot.md)
+> Raw: [Phase 5 worker log](../../raw/port/2026-12-04-phase5-worker-log.md); [Phase 5 processes log](../../raw/port/2026-12-04-phase5-processes-log.md); [Worker stack overflow](../../raw/port/2026-12-23-worker-stack-overflow.md); [Stack fix on AROS](../../raw/port/2026-12-23-worker-stack-fix-on-aros.md); [Output file](../../raw/port/2026-12-23-worker-output-file.md); [Native gcc log](../../raw/port/2026-12-04-native-gcc-log.md); [Phase 5 exit run](../../raw/port/2026-12-04-phase5-exit-run.md); [Phase 5 rest: identity, GNU tools and autostart](../../raw/port/2026-12-04-phase5-gnu-tools-autostart.md); [Dell autostart](../../raw/port/2026-12-04-phase5-dell-autostart.md); [Dell reboot](../../raw/port/2026-12-04-phase5-dell-reboot.md)
 > Updated: 2026-12-23
 
 ## Summary
@@ -20,6 +20,8 @@ Phase 5 turns an AROS machine into an OpenCode "machine": the engine runs on a h
 ## Processes
 
 The worker's hello names `AmigaShell`, so the home sends `["AmigaShell", "-c", line]`; the shell tool's `workdir` names the machine (`qemu:/RAM/mw/home`). On AROS a runner process calls `SystemTags()` with the output going to a file in T:, which the worker reads as it grows; stdout and stderr arrive as one stream. A kill sends Ctrl-C and Ctrl-D to the shell process whose output is that file. Output is kept until the home releases the process, so it can be replayed after a reconnect. The host build uses fork and pipes, which the host tests use. The runner has its own CLI and puts `Developer:bin` first in its path, so `find`, `sort` and `date` are the GNU tools; see [GNU Tools on AROS](../aros/gnu-tools-on-aros.md). The shell stays AmigaShell, because abc-shell faults after a few dozen commands.
+
+With OpenCode 2.6.7 the output of a command goes to a file the home names instead (`output-file`): the shell writes `HOME/.cache/opencode/shell/sh_*.out` itself, the worker only counts it, and the home reads it with file calls, also while the command runs. Proven on the host, QEMU and the Dell's FAT disk. Raw: [Output file](../../raw/port/2026-12-23-worker-output-file.md)
 
 ## Stack
 
@@ -44,6 +46,7 @@ A worker started straight from S:User-Startup ran but never came online. With th
 - The keepalive must count what the worker sends, not what it receives: after a process the home sends attach and release, and a worker that counted those stayed silent past the home's 30-second interval.
 - A process made with a bare `CreateNewProc` has no C library context; the runner calls dos.library only.
 - SFS on the QEMU guest lost files written just before a `system_reset`: the worker read back as 65536 bytes. Wait about 20 s after writing before a reset.
+- The Dell's FAT disk does the same with `C:Reboot`: a delete and rename made just before it were undone, and the old worker started again. With `Wait 25` before the reboot they held. Check the installed file after the reboot, not only before.
 
 ## Results
 
@@ -67,7 +70,7 @@ Not yet proven live: a message from the home in more than one piece (a write ove
 
 ## Open points
 
-- OpenCode 2.6.7 refuses commands on this worker: it wants the `output-file` feature. File calls work.
+- A command that fills the disk on AROS is not reported as `outputError`: the shell writes the file itself.
 - The Dell's pairing "dell5" is orphaned (its scratch server's data is gone); it must be paired again.
 - abc-shell faults after a few dozen commands, so AmigaShell is the worker's shell.
   - AmigaShell lacks pipes and POSIX quoting.

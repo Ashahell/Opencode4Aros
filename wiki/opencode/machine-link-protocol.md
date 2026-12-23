@@ -1,8 +1,8 @@
 # Machine Link Protocol (remote tool execution)
 
 > Sources: anomalyco/opencode packages/core/src/machine and protocol/groups/machine @ 2.4.3, 2026-12-02; project work log, 2026-12-04
-> Raw: [machine link sources](../../raw/opencode/machine-link-protocol-sources.md); [Phase 5 worker log](../../raw/port/2026-12-04-phase5-worker-log.md); [Phase 5 processes log](../../raw/port/2026-12-04-phase5-processes-log.md)
-> Updated: 2026-12-04
+> Raw: [machine link sources](../../raw/opencode/machine-link-protocol-sources.md); [Phase 5 worker log](../../raw/port/2026-12-04-phase5-worker-log.md); [Phase 5 processes log](../../raw/port/2026-12-04-phase5-processes-log.md); [Output file](../../raw/port/2026-12-23-worker-output-file.md)
+> Updated: 2026-12-23
 
 ## Overview
 
@@ -25,6 +25,7 @@ OpenCode 2.x lets the home server drive other "machines": a worker dials the ser
 
 - `hello` / `hello-refused`, `update`.
 - File system (`type: "fs"`, `req` id): `stat`, `list`, `remove`, `mkdir`, `read`, `write`, `append`, `move`. Errors: `not_found`, `failed`, `wrong_kind`.
+- `hello.capabilities` lists optional features. With `output-file` the home sends `start.outputFile`: the worker creates that new file, writes stdout and stderr to it merged, sends no `output`, and the `exit` carries `bytes`, `lines` and maybe `outputError`. OpenCode 2.6.7 runs commands only on workers that have it.
 - Processes: `start` {argv, cwd, env, stdin}, `stdin`, `attach`, `kill`, `release`; replies `started`, `failed`, `output`, `exit`.
 - Peer tunnels: `peer-accept`, `peer-connect`, `peer-send`, `peer-receive`, `peer-allow`, `peer-forward`, `peer-revoke`, `peer-close` (optional for AROS v1).
 

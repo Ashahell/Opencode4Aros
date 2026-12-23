@@ -23,6 +23,10 @@ int oc_mfs_native(const oc_mfs_cfg *c, const char *posix, char *out, size_t n);
 /* Native AROS path ("RAM:oc", "Work:x/y") -> POSIX ("/RAM/oc"); a POSIX path is copied. */
 int oc_mfs_posix(const char *native, char *out, size_t n);
 
+/* Creates the empty file a process's output goes to (start's outputFile), parent folders included, and gives
+ * its native path. An existing file is refused. 0 on success, -1 with `err` set. */
+int oc_mfs_create(const oc_mfs_cfg *c, const char *posix, char *native, size_t n, char *err, size_t errn);
+
 /* One file call (a decoded ToWorker message with type "fs") -> its reply, a new object. */
 json_t *oc_mfs_call(const oc_mfs_cfg *c, const json_t *call);
 

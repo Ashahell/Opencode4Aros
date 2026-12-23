@@ -5,6 +5,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
+#ifndef __AROS__
+#include <signal.h>
+#include <sys/resource.h>
+#endif
 #ifdef __AROS__
 #include <dos/dosextens.h>
 #include <proto/exec.h>
@@ -48,12 +53,16 @@ static void text_of(oc_mproc *p, const char *want_stream, char *buf, size_t n)
     buf[w] = 0;
 }
 
+static const char *outfile;   /* the next run's output file */
+static char start_err[300];
+
 static oc_mproc *run(const char *line, const char *dir, json_t *env, int want_stdin)
 {
     char err[300] = "";
     json_t *argv = json_pack("[s,s,s]", SHELL, "-c", line);
-    oc_mproc *p = oc_mproc_start(&C, SHELL, argv, dir, env, want_stdin, err, sizeof err);
-    if (!p) printf("  start failed: %s\n", err);
+    oc_mproc *p = oc_mproc_start(&C, SHELL, argv, dir, env, want_stdin, outfile, err, sizeof err);
+    snprintf(start_err, sizeof start_err, "%s", err);
+    if (!p && !outfile) printf("  start failed: %s\n", err);
     json_decref(argv);
     return p;
 }
@@ -176,11 +185,75 @@ int main(int argc, char **argv)
         oc_mproc_free(p);
     }
 #endif
+    STEP("output file");
+    /* output to a file the home names: new parents, both streams, counted and not kept */
+    char out[600], nat[600];
+    snprintf(out, sizeof out, "%s/ocmproc dir %ld/a b.out", dir, (long)time(NULL));
+    oc_mfs_native(&C, out, nat, sizeof nat);
+    outfile = out;
+#ifdef __AROS__
+    p = run("echo \"one*ntwo\"", dir, NULL, 0);
+    const char *want = "one\ntwo\n";
+#else
+    p = run("echo one; echo two >&2; exit 3", dir, NULL, 0);
+    const char *want = "one\ntwo\n";
+#endif
+    CHECK(p != NULL, "started with an output file (%s)", start_err);
+    if (p) {
+        const char *st;
+        const unsigned char *d;
+        wait_done(p, 20);
+        FILE *f = fopen(nat, "rb");
+        size_t k = f ? fread(buf, 1, sizeof buf - 1, f) : 0;
+        buf[k] = 0;
+        if (f) fclose(f);
+        CHECK(!strcmp(buf, want), "the file has the merged output (%s)", buf);
+        CHECK(oc_mproc_bytes(p) == k && oc_mproc_lines(p) == 2, "%zu bytes, %ld lines", oc_mproc_bytes(p), oc_mproc_lines(p));
+        CHECK(oc_mproc_output(p, 0, 100, &st, &d) == 0, "nothing for the link");
+        CHECK(!oc_mproc_outerror(p), "no output error");
+#ifndef __AROS__
+        CHECK(oc_mproc_code(p, NULL) == 3, "code 3 (%d)", oc_mproc_code(p, NULL));
+#endif
+        oc_mproc_free(p);
+        f = fopen(nat, "rb");
+        CHECK(f != NULL, "the file outlives the process");
+        if (f) fclose(f);
+    }
+    p = run("echo again", dir, NULL, 0);
+    CHECK(!p && strstr(start_err, "File exists"), "an existing file is refused (%s)", start_err);
+    oc_mproc_free(p);
+    outfile = "relative.out";
+    p = run("echo x", dir, NULL, 0);
+    CHECK(!p && strstr(start_err, "absolute"), "a relative path is refused (%s)", start_err);
+    oc_mproc_free(p);
+    outfile = NULL;
+    remove(nat);
+    *strrchr(nat, '/') = 0;
+    rmdir(nat);
+#ifndef __AROS__
+    /* a write that fails mid-run (a size limit): the error is told, the process still ends normally */
+    struct rlimit was, lim;
+    getrlimit(RLIMIT_FSIZE, &was);
+    lim = was;
+    lim.rlim_cur = 1000;
+    signal(SIGXFSZ, SIG_IGN);
+    setrlimit(RLIMIT_FSIZE, &lim);
+    snprintf(out, sizeof out, "%s/ocmproc-full-%ld", dir, (long)getpid());
+    outfile = out;
+    p = run("head -c 5000 /dev/zero; exit 4", dir, NULL, 0);
+    outfile = NULL;
+    if (p) wait_done(p, 10);
+    setrlimit(RLIMIT_FSIZE, &was);
+    CHECK(p && oc_mproc_outerror(p) && oc_mproc_bytes(p) == 1000 && oc_mproc_code(p, NULL) == 4,
+          "a failed write is reported (%s)", p && oc_mproc_outerror(p) ? oc_mproc_outerror(p) : "-");
+    oc_mproc_free(p);
+    remove(out);
+#endif
     STEP("missing folder");
     /* a missing folder */
     char err[300] = "";
     a = json_pack("[s,s,s]", SHELL, "-c", "echo x");
-    p = oc_mproc_start(&C, SHELL, a, "/nonexistent_oc_dir/x", NULL, 0, err, sizeof err);
+    p = oc_mproc_start(&C, SHELL, a, "/nonexistent_oc_dir/x", NULL, 0, NULL, err, sizeof err);
     CHECK(!p && strstr(err, "no such directory"), "missing folder refused (%s)", err);
     oc_mproc_free(p);
     json_decref(a);

@@ -528,3 +528,8 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-23-worker-stack-fix-on-aros.md
 - Updated: Phase 5 Machine Worker
+
+## [2026-12-23] ingest | The worker's output-file capability
+- Disposition: Update
+- Raw: raw/port/2026-12-23-worker-output-file.md
+- Updated: Phase 5 Machine Worker; Machine Link Protocol

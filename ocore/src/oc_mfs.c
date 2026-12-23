@@ -2,6 +2,7 @@
 #include "oc_mfs.h"
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <openssl/evp.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -244,21 +245,34 @@ static json_t *do_read(json_int_t req, const oc_mfs_cfg *c, const char *path, co
     return ok(req, r);
 }
 
+/* the parent folder of `p`; "VOL:x" has the volume as parent, which exists or not */
+static int mkparent(const char *p)
+{
+    char dir[PATHMAX];
+    snprintf(dir, sizeof dir, "%s", p);
+    char *s = strrchr(dir, '/');
+    if (!s || s == dir) return 0;
+    *s = 0;
+    return mkdirs(dir);
+}
+
+int oc_mfs_create(const oc_mfs_cfg *c, const char *posix, char *native, size_t n, char *err, size_t errn)
+{
+    struct stat st;
+    if (oc_mfs_native(c, posix, native, n)) { snprintf(err, errn, "outputFile must be absolute"); return -1; }
+    if (!lstat_any(native, &st)) { snprintf(err, errn, "%s: File exists", posix); return -1; }
+    int fd = mkparent(native) ? -1 : open(native, O_WRONLY | O_CREAT | O_EXCL, 0600);
+    if (fd < 0) { snprintf(err, errn, "%s: %s", posix, strerror(errno)); return -1; }
+    close(fd);
+    return 0;
+}
+
 static json_t *do_write(json_int_t req, const char *path, const char *p, const char *bytes, int append)
 {
     unsigned char *data;
     long n = oc_b64_decode(bytes ? bytes : "", &data);
     if (n < 0) return fail(req, "failed", path, "bad base64", NULL);
-    if (!append) {
-        /* the parent folder; "VOL:x" has the volume as parent, which exists or not */
-        char dir[PATHMAX];
-        snprintf(dir, sizeof dir, "%s", p);
-        char *s = strrchr(dir, '/');
-        if (s && s > dir) {
-            *s = 0;
-            if (mkdirs(dir)) { int e = errno; free(data); return fail_errno(req, path, e, 0); }
-        }
-    }
+    if (!append && mkparent(p)) { int e = errno; free(data); return fail_errno(req, path, e, 0); }
     FILE *f = fopen(p, append ? "ab" : "wb");
     if (!f) { int e = errno; free(data); return fail_errno(req, path, e, 0); }
     size_t w = n ? fwrite(data, 1, (size_t)n, f) : 0;

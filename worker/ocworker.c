@@ -249,7 +249,8 @@ static void process_call(const json_t *m, const char *type)
         if (!id || pr) { proc_failed(id, "start", "a process with that id exists"); return; }
         if (nprocs == MAXPROC) { proc_failed(id, "start", "too many processes; release some"); return; }
         oc_mproc *p = oc_mproc_start(&cfg, SHELL_NAME, json_object_get(m, "argv"), json_string_value(json_object_get(m, "cwd")),
-                                     json_object_get(m, "env"), json_is_true(json_object_get(m, "stdin")), err, sizeof err);
+                                     json_object_get(m, "env"), json_is_true(json_object_get(m, "stdin")),
+                                     json_string_value(json_object_get(m, "outputFile")), err, sizeof err);
         if (!p) { proc_failed(id, "start", err); return; }
         pr = &procs[nprocs++];
         memset(pr, 0, sizeof *pr);
@@ -306,6 +307,8 @@ static int pump_procs(void)
         const char *stream;
         const unsigned char *d;
         size_t k;
+        long lines = oc_mproc_lines(pr->p);
+        if (lines >= 0) pr->sent = oc_mproc_bytes(pr->p);   /* it is in the output file, not on the link */
         while ((k = oc_mproc_output(pr->p, pr->sent, OUT_PIECE, &stream, &d)) > 0) {
             char *b64;
             if (oc_b64_encode(d, k, &b64) < 0) break;
@@ -323,6 +326,8 @@ static int pump_procs(void)
             int code = oc_mproc_code(pr->p, &sig);
             json_t *r = sig ? json_pack("{s:s,s:s,s:I,s:n,s:s}", "type", "exit", "id", pr->id, "bytes", (json_int_t)pr->sent, "code", "signal", sig)
                             : json_pack("{s:s,s:s,s:I,s:i}", "type", "exit", "id", pr->id, "bytes", (json_int_t)pr->sent, "code", code);
+            if (lines >= 0) json_object_set_new(r, "lines", json_integer(lines));
+            if (oc_mproc_outerror(pr->p)) json_object_set_new(r, "outputError", json_string(oc_mproc_outerror(pr->p)));
             if (!send_json(r)) pr->exit_sent = 1;
             json_decref(r);
             if (getenv("OCWORKER_LOG")) printf("exit %s code %d%s%s, %zu bytes\n", pr->id, code, sig ? " " : "", sig ? sig : "", pr->sent);
@@ -398,8 +403,9 @@ static int session(const char *base, const oc_ident *id, const uint8_t home[32],
     if (k < 0 || oc_link_welcome(&L, buf, (size_t)k)) { printf("link: not welcomed (%ld)\n", k); goto drop; }
     printf("link: welcomed as \"%s\" (%s)\n", L.machine, secret ? "join" : "reconnect");
 
-    json_t *hello = json_pack("{s:s,s:i,s:s,s:s,s:s,s:s,s:o}", "type", "hello", "protocol", 3, "os", OS_NAME,
-                              "arch", "x86_64", "home", home_posix, "instance", instance, "processes", held_processes());
+    json_t *hello = json_pack("{s:s,s:i,s:s,s:s,s:s,s:s,s:o,s:[s]}", "type", "hello", "protocol", 3, "os", OS_NAME,
+                              "arch", "x86_64", "home", home_posix, "instance", instance, "processes", held_processes(),
+                              "capabilities", "output-file");
     if (SHELL_NAME) json_object_set_new(hello, "shell", json_string(SHELL_NAME));
     int bad = send_json(hello);
     json_decref(hello);
