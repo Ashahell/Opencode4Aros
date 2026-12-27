@@ -109,13 +109,18 @@ done
 # an AROS project (.aros-project): the record-search plugin is there before the server starts
 [ ! -s "$S/out/harvest/build/m2/plugins" ] && ok "no plugin outside an AROS project" || no "a plugin outside an AROS project"
 A=$S/home/.agents/skills/aros-architecture; mkdir -p "$A/opencode" "$S/atree/skills"
-printf '#!/bin/sh\nexit 0\n' > "$A/aros_gate.sh"; chmod +x "$A/aros_gate.sh"; printf '// plugin\n' > "$A/opencode/aros-memory.js"
+printf '#!/bin/sh\nexit 0\n' > "$A/aros_gate.sh"; chmod +x "$A/aros_gate.sh"; printf '// plugin\n' | tee "$A/opencode/aros-guard.js" > "$A/opencode/aros-memory.js"
 cp -r "$A" "$S/atree/skills/"; cp "$S/tree/systemprompt.md" "$S/atree/"
 cp -r "$R" "$S/arepo"; printf 'name = t\n' > "$S/arepo/.aros-project"
 HOME=$S/home H2_ARCHGUARD_INSTALL=$A/aros_gate.sh H2RUN=$S/h2run "$D" --repo "$S/arepo" --tree "$S/atree" --task "$S/task.md" \
   --out "$S/out5" --wip --copy Docs --harvest build/m2 >/dev/null 2>"$S/err5"; rc=$?
-[ $rc = 0 ] && [ "$(cat "$S/out5/harvest/build/m2/plugins" 2>/dev/null)" = aros-memory.js ] \
-  && ok "an AROS run has the record-search plugin when the server starts" || no "AROS plugin (rc=$rc): $(cat "$S/err5")"
+[ $rc = 0 ] && [ "$(sort "$S/out5/harvest/build/m2/plugins" 2>/dev/null | tr '\n' ' ')" = "aros-guard.js aros-memory.js " ] \
+  && ok "an AROS run has the record search and the command guard when the server starts" || no "AROS plugin (rc=$rc): $(cat "$S/err5")"
+rm "$A/opencode/aros-guard.js"; rm -rf "$S/atree/skills/aros-architecture"; cp -r "$A" "$S/atree/skills/"
+HOME=$S/home H2_ARCHGUARD_INSTALL=$A/aros_gate.sh H2RUN=$S/h2run "$D" --repo "$S/arepo" --tree "$S/atree" --task "$S/task.md" \
+  --out "$S/out6" >/dev/null 2>"$S/err6"; rc=$?
+[ $rc != 0 ] && grep -q "cannot install the AROS plugins" "$S/err6" \
+  && ok "an AROS run without the command guard does not start" || no "missing guard (rc=$rc): $(cat "$S/err6")"
 # without --vm nothing of it appears
 [ ! -e "$S/out/vm" ] && [ ! -e "$S/out/vm-broker.log" ] && ! grep -q 'vm' "$S/out/status.txt" && ! grep -q 'VM boots' "$S/out/task.txt" \
   && ok "without --vm there is no broker" || no "a --vm trace without --vm"

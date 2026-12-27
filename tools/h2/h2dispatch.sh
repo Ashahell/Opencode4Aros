@@ -139,12 +139,11 @@ fin() {
     [ -f "$SRV/log" ] && [ -d "$out" ] && cp "$SRV/log" "$out/server.log"
     if [ $keep = 1 ]; then echo "h2dispatch: workspace kept: $R"; else rm -rf "$R"; fi
 }
-# the record-search plugin (Vulkan4AROS tools/archguard/opencode/aros-memory.js) goes into the
-# sandbox's own OpenCode config, before the server starts: a plugin in the harness tree is
-# installed after the project is opened, too late for the first prompt
-if [ -f "$repo/.aros-project" ] && [ -f "$SK/opencode/aros-memory.js" ]; then
-    mkdir -p "$SRV/c/opencode/plugins" && cp "$SK/opencode/aros-memory.js" "$SRV/c/opencode/plugins/" \
-        || { rm -rf "$R"; die "cannot install the record-search plugin"; }
+# an AROS run gets the record search and the command guard (it refuses hook bypasses, upstream
+# sends and shell edits, whatever the model); a run without them does not start
+if [ -f "$repo/.aros-project" ]; then
+    aros_plugins "$SK" aros-memory.js aros-guard.js \
+        || { rm -rf "$R"; die "cannot install the AROS plugins (run $AG_INSTALL)"; }
 fi
 trap fin EXIT
 trap 'exit 130' INT TERM

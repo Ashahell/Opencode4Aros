@@ -72,6 +72,11 @@ fin() {
     [ -f "$SRV/log" ] && cp "$SRV/log" "$out/server-$tag.log" && ln -sfn "server-$tag.log" "$out/server.log"
     if [ $keep = 1 ]; then echo "h2learn: workspace kept: $R"; else rm -rf "$R"; fi
 }
+# a harness with the AROS rules also gets the command guard, as in h2dispatch.sh
+SK=$HOME/.agents/skills/aros-architecture
+if [ -d "$tree/skills/aros-architecture" ]; then
+    aros_plugins "$SK" aros-guard.js || { rm -rf "$R"; die "cannot install the AROS command guard from $SK"; }
+fi
 trap fin EXIT
 trap 'exit 130' INT TERM
 

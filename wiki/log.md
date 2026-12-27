@@ -543,3 +543,7 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-23-aros-sdk-lost-and-build-fix.md
 - Updated: Phase 6 Updater and Release Pipeline
+
+## [2026-12-27] update | h2dispatch.sh and h2learn.sh give AROS runs the command guard (`aros-guard.js`), whatever the model; an AROS dispatch without it does not start
+- Test: tests/tools/h2dispatch_test.sh (one case extended, one added)
+- Record: Vulkan4AROS llm-wiki/raw/articles/2026-12-27-lock-comment-and-shell-edit-guards.md there

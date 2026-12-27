@@ -29,3 +29,14 @@ sandbox() {
         --setenv TMPDIR "$SRV/tmp" --setenv XDG_CONFIG_HOME "$SRV/c" --setenv XDG_DATA_HOME "$SRV/d" \
         --setenv XDG_STATE_HOME "$SRV/s" --setenv XDG_CACHE_HOME "$SRV/k" "$@"
 }
+
+#   aros_plugins SKILL_DIR NAME...
+#
+# Puts plugins of the deployed aros-architecture skill (Vulkan4AROS tools/archguard/opencode/)
+# into the sandbox's own OpenCode config. Call it before the server starts: a plugin in the
+# harness tree is installed after the project is opened, too late for the first prompt.
+aros_plugins() {
+    from=$1/opencode; shift
+    mkdir -p "$SRV/c/opencode/plugins" || return 1
+    for p in "$@"; do cp "$from/$p" "$SRV/c/opencode/plugins/" || return 1; done
+}
