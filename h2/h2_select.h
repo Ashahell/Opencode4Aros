@@ -54,9 +54,15 @@ int     h2_run_selection(oc_net *n, const h2_channel *ch, const h2_bench *bp, co
                          const char *task_text, const json_t *source, const json_t *leak_globs, int k,
                          const char *mode, const json_t *candidates, const char *pool_kind, h2_selection *sel);
 
-/* reflect_adoption: one experience session for the adopted choice. Builds the adoption
- * evidence (adopted harness, base harness, the other candidates, the decisions, adoption.json)
- * on the server and asks the proposer to distil cue/lesson/evidence/confidence plus
+/* the evidence of an experience session, rel -> text: task.md, adoption.json, harness/ (the
+ * adopted one), base_harness/, pool/<label>/harness/ (every other stage), deliverables/<label>.md
+ * (every run), decisions/<label>.md. runs: label -> record, trees: label -> tree. */
+json_t *h2_reflect_context(const char *task_id, const char *task_text, const char *mode, int k,
+                           const char *chosen_label, const char *why, const json_t *candidates,
+                           const json_t *runs, const json_t *trees, const json_t *base_tree,
+                           const json_t *decisions);
+/* reflect_adoption: one experience session for the adopted choice. Puts h2_reflect_context's
+ * evidence on the server and asks the proposer to distil cue/lesson/evidence/confidence plus
  * per-component edit rows (a port of reflect_adoption/_distil in selection.py).
  * Returns the experience object {cue, lesson, evidence, confidence?, edits?} (possibly {})
  * or NULL with *err when the session failed. */
@@ -64,7 +70,7 @@ json_t *h2_reflect_adoption(oc_net *n, const h2_channel *ch, const h2_bench *bp,
                             const char *task_id, const char *task_text,
                             const char *mode, int k,
                             const char *chosen_label, const char *why,
-                            const json_t *candidates, const json_t *trees,
+                            const json_t *candidates, const json_t *runs, const json_t *trees,
                             const json_t *base_tree, const json_t *decisions,
                             char **err);
 /* trivial_selection: the single k=1 final, no session */

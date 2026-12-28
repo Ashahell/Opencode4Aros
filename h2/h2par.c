@@ -174,7 +174,7 @@ static int run_task(h2_lbench *b, const h2_channel *ch, h2_lib *lib, const char 
         char *err = NULL;
         json_t *decisions = h2_mode_decisions(&m);
         json_t *exp = h2_reflect_adoption(b->n, ch, &b->bp, task_id, in.task, "agg", k,
-                                          sel.chosen_label, sel.why ? sel.why : "", cands, m.trees,
+                                          sel.chosen_label, sel.why ? sel.why : "", cands, m.rollouts, m.trees,
                                           b->base_tree, decisions, &err);
         json_decref(decisions);
         if (exp) {

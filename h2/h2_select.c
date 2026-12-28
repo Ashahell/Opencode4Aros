@@ -437,21 +437,65 @@ int h2_trivial_selection(const char *task_id, int k, const char *mode, const jso
     return 0;
 }
 
-/* {prefix/<rel>: text} for every file of a tree */
-static json_t *prefix_tree(const char *prefix, const json_t *tree)
+/* ctx[prefix + rel] = text for every file of a tree; the context is one flat object of texts,
+ * a nested one arrives on the server as an empty file */
+static void put_tree(json_t *ctx, const char *prefix, const json_t *tree)
 {
-    json_t *o = json_object();
     const char *rel;
     json_t *v;
     json_object_foreach((json_t *)tree, rel, v) {
         h2_sb p = { 0 };
-        h2_sb_put(&p, prefix);
-        h2_sb_put(&p, rel);
-        char *key = h2_sb_take(&p);
-        json_object_set_new(o, key, json_incref(v)); /* jansson copies the key */
-        free(key);
+        h2_sb_printf(&p, "%s%s", prefix, rel);
+        json_object_set(ctx, h2_sb_take(&p), v);
+        free(p.p);
     }
-    return o;
+}
+
+json_t *h2_reflect_context(const char *task_id, const char *task_text, const char *mode, int k,
+                           const char *chosen_label, const char *why, const json_t *candidates,
+                           const json_t *runs, const json_t *trees, const json_t *base_tree,
+                           const json_t *decisions)
+{
+    json_t *ctx = json_object(), *labels = json_array(), *v;
+    const char *key;
+    json_object_set_new(ctx, "task.md", json_string(task_text ? task_text : ""));
+    /* the ids the selector saw: over the same pool, so without the dropped candidates */
+    h2_selection drop = { .dropped = json_array() };
+    json_t *shown = render_pool(candidates, &drop);
+    json_object_foreach(shown, key, v) json_array_append_new(labels, json_string(key));
+    json_t *ad = json_pack("{s:s,s:o,s:s}", "chosen_label", chosen_label ? chosen_label : "",
+                           "id_map", h2_assign_ids(labels, task_id, k, mode), "reason", why ? why : "");
+    char *text = json_dumps(ad, JSON_INDENT(2) | JSON_PRESERVE_ORDER);
+    json_object_set_new(ctx, "adoption.json", json_string(text ? text : ""));
+    free(text);
+    json_decref(ad);
+    json_decref(labels);
+    json_decref(shown);
+    json_decref(drop.dropped);
+    put_tree(ctx, "base_harness/", base_tree);
+    /* every stage's harness, not only the finals': the edit that worked may be in no final */
+    json_object_foreach((json_t *)trees, key, v) {
+        if (is_base(key)) continue;
+        h2_sb p = { 0 };
+        if (chosen_label && !strcmp(key, chosen_label)) h2_sb_put(&p, "harness/");
+        else h2_sb_printf(&p, "pool/%s/harness/", key);
+        put_tree(ctx, h2_sb_take(&p), v);
+        free(p.p);
+    }
+    json_object_foreach((json_t *)runs, key, v) {
+        const char *d = json_string_value(json_object_get(v, "deliverable"));
+        h2_sb p = { 0 };
+        h2_sb_printf(&p, "deliverables/%s.md", key);
+        json_object_set_new(ctx, h2_sb_take(&p), json_string(d && *d ? d : "(this run delivered nothing)\n"));
+        free(p.p);
+    }
+    json_object_foreach((json_t *)decisions, key, v) {
+        h2_sb p = { 0 };
+        h2_sb_printf(&p, "decisions/%s.md", key);
+        json_object_set_new(ctx, h2_sb_take(&p), json_string(json_is_string(v) ? json_string_value(v) : ""));
+        free(p.p);
+    }
+    return ctx;
 }
 
 static json_t *parse_experience(const char *text_in);
@@ -467,63 +511,13 @@ json_t *h2_reflect_adoption(oc_net *n, const h2_channel *ch, const h2_bench *bp,
                             const char *task_id, const char *task_text,
                             const char *mode, int k,
                             const char *chosen_label, const char *why,
-                            const json_t *candidates, const json_t *trees,
+                            const json_t *candidates, const json_t *runs, const json_t *trees,
                             const json_t *base_tree, const json_t *decisions,
                             char **err)
 {
     *err = NULL;
-    json_t *empty = json_object();
-    /* the evidence the experience session reads */
-    json_t *ctx = json_object();
-    json_object_set_new(ctx, "task.md", json_string(task_text ? task_text : ""));
-    {
-        json_t *labels = json_array();
-        const char *key;
-        json_t *v;
-        json_object_foreach((json_t *)candidates, key, v) json_array_append_new(labels, json_string(key));
-        json_t *id_map = h2_assign_ids(labels, task_id, k, mode);
-        json_decref(labels);
-        json_object_set_new(ctx, "adoption.json",
-                            json_pack("{s:s,s:O,s:s}", "chosen_label", chosen_label ? chosen_label : "",
-                                      "id_map", id_map, "reason", why ? why : ""));
-        json_decref(id_map);
-    }
-    if (chosen_label) {
-        const json_t *ct = json_object_get(trees, chosen_label);
-        json_object_set_new(ctx, "harness", prefix_tree("harness/", ct ? ct : empty));
-    }
-    json_object_set_new(ctx, "base_harness", prefix_tree("base_harness/", base_tree ? base_tree : empty));
-    {
-        json_t *pool = json_object();
-        const char *key;
-        json_t *v;
-        json_object_foreach((json_t *)candidates, key, v) {
-            if (!strcmp(key, "base")) continue;
-            const json_t *ct = json_object_get(trees, key);
-            h2_sb p = { 0 };
-            h2_sb_put(&p, "pool/");
-            h2_sb_put(&p, key);
-            h2_sb_put(&p, "/harness/");
-            char *pre = h2_sb_take(&p);
-            json_t *pf = prefix_tree(pre, ct ? ct : empty);
-            free(pre);
-            json_object_set_new(pool, key, pf); /* set_new takes pf's only reference */
-        }
-        json_object_set_new(ctx, "pool", pool);
-    }
-    {
-        const char *key;
-        json_t *v;
-        json_object_foreach((json_t *)decisions, key, v) {
-            h2_sb p = { 0 };
-            h2_sb_put(&p, "decisions/");
-            h2_sb_put(&p, key);
-            h2_sb_put(&p, ".md");
-            char *rel = h2_sb_take(&p);
-            json_object_set_new(ctx, rel, json_string(json_is_string(v) ? json_string_value(v) : ""));
-            free(rel);
-        }
-    }
+    json_t *ctx = h2_reflect_context(task_id, task_text, mode, k, chosen_label, why, candidates, runs, trees,
+                                     base_tree, decisions);
 
     char *exp_prompt = h2_prompt_experience(bp, err);
     if (!exp_prompt) { json_decref(ctx); return NULL; }
@@ -534,12 +528,15 @@ json_t *h2_reflect_adoption(oc_net *n, const h2_channel *ch, const h2_bench *bp,
                  "\n\n# WHAT HAPPENED\n\n"
                  "Harness `%s` was adopted. The selection reasoning was:\n\n%s\n\n"
                  "context/adoption.json maps any anonymous IDs in that reasoning to rollout labels. "
-                 "Compare context/harness/ with context/base_harness/ and the candidates in "
-                 "context/pool/. Read the decisions and execution contrasts before writing.\n\n"
+                 "The selector compared only the final compositions. Compare context/harness/ with "
+                 "context/base_harness/ and the harnesses in context/pool/, and what each run reached in "
+                 "context/deliverables/: an earlier run, a base run included, may have done better than "
+                 "the adopted one. Read the decisions and execution contrasts before writing.\n\n"
                  "context/task.md                  the instructions\n"
                  "context/harness/                 the adopted harness\n"
                  "context/base_harness/            the harness it was adopted from\n"
-                 "context/pool/<id>/harness/       the other candidates' harnesses\n"
+                 "context/pool/<label>/harness/    the other stages' harnesses\n"
+                 "context/deliverables/<label>.md  what each run delivered (base<n>: the base harness)\n"
                  "context/decisions/<label>.md     the stage decisions\n",
                  chosen_label ? chosen_label : "", why ? why : "");
 
@@ -571,7 +568,6 @@ json_t *h2_reflect_adoption(oc_net *n, const h2_channel *ch, const h2_bench *bp,
     }
     free(msg);
     free(label);
-    json_decref(empty);
     json_decref(ctx);
     if (exp && !h2_lib_has_experience(exp) && !*err) {
         h2_sb e = { 0 };

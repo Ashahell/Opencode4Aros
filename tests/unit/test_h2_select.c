@@ -137,6 +137,37 @@ int main(int argc, char **argv)
         json_decref(c);
     }
 
+    /* the experience session's evidence: flat, non-empty texts for every stage and every run */
+    {
+        json_t *runs = json_object(), *trees = json_object(), *cands = json_array(), *x;
+        const char *labels[] = { "base1", "inv1", "dom1", "c1", "c2" }, *f;
+        for (int n = 0; n < 5; n++) {
+            char t[32];
+            snprintf(t, sizeof t, "report of %s", labels[n]);
+            json_t *r = json_pack("{s:s,s:b,s:b,s:s}", "label", labels[n], "ok", 1, "delivered", 1, "deliverable", t);
+            if (n > 2) json_array_append(cands, r);
+            json_object_set_new(runs, labels[n], r);
+            snprintf(t, sizeof t, "rules of %s", labels[n]);
+            if (n) json_object_set_new(trees, labels[n], json_pack("{s:s}", "skills/a/SKILL.md", t));
+        }
+        json_t *bt = json_pack("{s:s}", "guardrails.md", "base rules"), *dec = json_pack("{s:s}", "dom1", "why dom1");
+        json_t *c = h2_reflect_context("t", "do it", "seq", 2, "c1", "A is better", cands, runs, trees, bt, dec);
+        static const struct { const char *rel, *text; } want[] = {
+            { "task.md", "do it" }, { "harness/skills/a/SKILL.md", "rules of c1" }, { "base_harness/guardrails.md", "base rules" },
+            { "pool/inv1/harness/skills/a/SKILL.md", "rules of inv1" }, { "pool/dom1/harness/skills/a/SKILL.md", "rules of dom1" },
+            { "pool/c2/harness/skills/a/SKILL.md", "rules of c2" }, { "deliverables/base1.md", "report of base1" },
+            { "deliverables/dom1.md", "report of dom1" }, { "deliverables/c1.md", "report of c1" }, { "decisions/dom1.md", "why dom1" } };
+        for (size_t n = 0; n < sizeof want / sizeof *want; n++)
+            same_text(want[n].rel, json_string_value(json_object_get(c, want[n].rel)), want[n].text);
+        json_object_foreach(c, f, x) CHECK(json_string_length(x) > 0, "%s is a text", f);
+        CHECK(json_object_size(c) == 13, "evidence: %zu files", json_object_size(c));
+        json_t *ad = json_loads(json_string_value(json_object_get(c, "adoption.json")), 0, NULL);
+        json_t *lab = json_pack("[s,s]", "c1", "c2"), *ids = h2_assign_ids(lab, "t", 2, "seq");
+        CHECK(json_equal(json_object_get(ad, "id_map"), ids), "the ids the selector used");
+        json_decref(ids); json_decref(lab); json_decref(ad); json_decref(c); json_decref(dec); json_decref(bt);
+        json_decref(cands); json_decref(trees); json_decref(runs);
+    }
+
     const char *name;
     json_object_foreach(json_object_get(g, "contexts"), name, v) {
         json_t *c = json_object_get(v, "in"), *want = json_object_get(v, "out");

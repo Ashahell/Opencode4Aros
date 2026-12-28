@@ -547,3 +547,7 @@
 ## [2026-12-27] update | h2dispatch.sh and h2learn.sh give AROS runs the command guard (`aros-guard.js`), whatever the model; an AROS dispatch without it does not start
 - Test: tests/tools/h2dispatch_test.sh (one case extended, one added)
 - Record: Vulkan4AROS llm-wiki/raw/articles/2026-12-27-lock-comment-and-shell-edit-guards.md there
+
+## [2026-12-28] update | Harness² lesson stage: the harnesses reached the server as empty files, and other attempts' reports and decisions were missing; the evidence is now one flat set of texts for every stage and run
+- Test: tests/unit/test_h2_select.c (evidence of an experience session)
+- Record: Vulkan4AROS llm-wiki/raw/articles/2026-12-28-v4a-per-sample-shading.md there
