@@ -17,6 +17,8 @@
 #      (e.g. the repository a task's snapshot came from, so its later commits stay unseen). The
 #      sandbox is checked first: a write outside R and a read of a hidden path must fail.
 #      Task setup commands and checks run in shells on that server, so inside the sandbox.
+#      While a rollout runs, the other rollouts' workspaces are closed and the shared temporary
+#      directories start empty (tools/h2/h2isolate.sh).
 #   3. h2seq runs outside the sandbox (it only talks to the server) and writes --out and
 #      --library. --env passes a provider key or OPENCODE_CONFIG through to the server.
 #   4. R is deleted (--keep-ws keeps it). --out gets h2seq-TAG.log and server-TAG.log, TAG
@@ -59,6 +61,7 @@ mkdir -p "$out" "$lib" || die "cannot make $out or $lib"
 R=$(mktemp -d "${TMPDIR:-/tmp}/h2learn.XXXXXX") || die "no workspace"
 WS=$R/work; SRV=$R/srv
 mkdir -p "$WS" "$SRV/c" "$SRV/d" "$SRV/s" "$SRV/k" "$SRV/tmp"
+cp "$here/tools/h2/h2isolate.sh" "$SRV/isolate.sh" || { rm -rf "$R"; die "no tools/h2/h2isolate.sh"; }
 tag=all
 for a in "$@"; do case $a in task=*) tag=${a#task=} ;; esac; done
 tag=$(printf '%s' "$tag" | tr -c 'A-Za-z0-9_.-' '_')-$(date +%Y%m%d-%H%M%S)
@@ -70,6 +73,7 @@ spid=
 fin() {
     [ -n "$spid" ] && kill "$spid" 2>/dev/null && wait "$spid" 2>/dev/null
     [ -f "$SRV/log" ] && cp "$SRV/log" "$out/server-$tag.log" && ln -sfn "server-$tag.log" "$out/server.log"
+    for d in "$WS"/runs/* "$WS"/proposer/*; do [ -d "$d" ] && chmod u+rwx "$d"; done    # a stopped run leaves them closed
     if [ $keep = 1 ]; then echo "h2learn: workspace kept: $R"; else rm -rf "$R"; fi
 }
 # a harness with the AROS rules also gets the command guard, as in h2dispatch.sh
@@ -110,7 +114,7 @@ until curl -s -o /dev/null -u "opencode:$pw" "$BASE/api/location"; do
 done
 
 ln -sfn "h2seq-$tag.log" "$out/h2seq.log"
-"$H2SEQ" "$BASE" "$pw" "$bench" "$tree" "$WS" "$out" library="$lib" domain="$domain" "$@" > "$out/h2seq-$tag.log" 2>&1
+"$H2SEQ" "$BASE" "$pw" "$bench" "$tree" "$WS" "$out" library="$lib" domain="$domain" isolate="$SRV/isolate.sh" "$@" > "$out/h2seq-$tag.log" 2>&1
 rc=$?
 echo "h2learn: h2seq exit $rc; results in $out, library in $lib (domain $domain)"
 exit $rc

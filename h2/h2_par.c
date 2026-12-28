@@ -75,6 +75,7 @@ static void record(h2_mode *m, h2_stage *st)
     json_t *d = json_pack("{s:s,s:s,s:b,s:b,s:i,s:f,s:b,s:s,s:s%,s:s}", "label", st->label, "dim", st->dim,
                           "fell_back", st->fell_back, "kept_base", st->kept_base, "attempts", st->attempts, "usd", st->usd,
                           "cached", st->cached, "notes", st->notes ? st->notes : "", "error", e, i, "_error_full", e);
+    json_object_set_new(d, "execution_failed", json_boolean(st->execution_failed));
     json_array_append_new(m->stages, d);
     json_object_set(m->trees, st->label, st->tree);
     printf("h2par: stage %s %s%s%s\n", st->label,

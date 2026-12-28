@@ -1,8 +1,8 @@
 # Harness² on AROS
 
-> Sources: google-research/harness2 checkout 1cfe254, 2026-12-03; project work log, 2026-12-03 and 2026-12-10
+> Sources: google-research/harness2 checkout 1cfe254, 2026-12-03, with the fixes up to 6868817 listed under Upstream updates; project work log, 2026-12-03 and 2026-12-10
 > Raw: [Harness² source survey](../../raw/harness2/2026-12-03-harness2-source-survey.md); [Phase 4 log](../../raw/port/2026-12-03-phase4-log.md); [H2 substrate log](../../raw/harness2/2026-12-03-h2-substrate-log.md); [H3 proposer log](../../raw/harness2/2026-12-03-h3-proposer-log.md); [H4 recursion log](../../raw/harness2/2026-12-03-h4-recursion-log.md); [H5 completion log](../../raw/harness2/2026-12-10-h5-completion-log.md)
-> Updated: 2026-12-10
+> Updated: 2026-12-28
 
 ## Summary
 
@@ -32,6 +32,26 @@ Harness² (google-research/harness2) improves an agent's harness, not its model:
 - Stages and rollouts of a round run one after another, not on two threads; the ledger records them in the order the Python does.
 - Selection has no rendered assets and no trajectory fallback for tasks without a file deliverable; adoption reflection (`reflect_adoption` / `_distil`, cue/lesson/evidence/confidence) is part of the H5 library and report modules (`h2/h2_lib.c`, `h2/h2_report.c`, `h2/h2_select.c`).
 - The local benchmark judges by running each check command in a shell located in the run's workspace, through `POST /api/session/{id}/shell`; the shell message carries the exit status. Rollouts get the same permission fence as the reference substrate (only their own workspace). A rollout is cached by run id only when it delivered, so a run refused by the provider is retried.
+
+## Upstream updates
+
+Checked on 2026-12-28 against 6868817, 18 commits after 1cfe254.
+
+| Upstream | What it fixes | Here |
+|---|---|---|
+| aa02dbcd (#33) | a retry after off-surface files lost the allowed edits | `h2/h2_stage.c` |
+| e9db57b1 (#13) | a session that ended in an error could still count as a proposal and be cached | `h2/h2_proposer.c`; an error the session recovered from does not count |
+| 36608f0f (#110) | a proposer that never ran looked like an ordinary fallback | `execution_failed` per stage and a line in `errors`, `ok` false in mode.json; the finals can still be selected |
+| 0a40ff88 (#76) | a cached rollout was reused after its task changed | `h2/h2_lbench.c`: a digest of prompt, setup, model, source and harness (`inputs`); records without one are reused |
+| 68688175 (#122) | the trajectory did not say that a run was cut off | an [ERROR] line when the time runs out; other bad endings already had one |
+| f1417de2 (#112) | attempts shared temporary files | `tools/h2/h2isolate.sh`, run by h2seq and h2par (`isolate=PATH`) around each rollout: other workspaces closed, shared temporary directories emptied. Not a wall: the same user can undo it, and the server's database holds every session |
+| 742d48f3 (#37) | provider keys reached the agent's environment | nothing to do: `h2sandbox.sh` starts from an empty environment |
+
+The other 11 commits change Google's own benchmarks, setup files or resume of summaries, which are not ported.
+
+In the kept workspaces of 13 learning runs, one attempt had copied a source file from an earlier attempt's workspace (c1 of `draw_tables`, 26 December).
+
+Test: `tests/tools/h2seq_test.py` runs h2seq against a stand-in server.
 
 ## Status
 

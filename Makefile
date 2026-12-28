@@ -163,7 +163,7 @@ $(B)/test_ws_tsan: tests/net/test_ws.c $(WS_SRC) | $(B)
 $(B)/test_net_tsan: tests/net/test_net.c $(NET_SRC) | $(B)
 	$(CC) -std=gnu99 -g -O1 -fsanitize=thread -Iocore/include -Iocore/gen -Itests/unit $^ -ljansson -lcurl -lpthread -o $@
 
-test: $(TESTS) $(B)/test_net_tsan $(B)/test_ws_tsan $(addprefix $(B)/replay_,$(FUZZ_T))
+test: $(TESTS) $(B)/h2seq $(B)/test_net_tsan $(B)/test_ws_tsan $(addprefix $(B)/replay_,$(FUZZ_T))
 	for ct in app/aros/catalogs/*.ct; do $(PY) tools/catcomp.py check app/aros/catalogs/OpenCode.cd $$ct || exit 1; done
 	$(MAKE) --no-print-directory docs >/dev/null
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_rt
@@ -194,6 +194,7 @@ test: $(TESTS) $(B)/test_net_tsan $(B)/test_ws_tsan $(addprefix $(B)/replay_,$(F
 	$(MAKE) --no-print-directory fuzz-replay
 	$(PY) -m unittest discover -s tests/tools -q
 	tests/tools/h2dispatch_test.sh
+	$(PY) tests/tools/h2seq_test.py $(B)/h2seq
 	tests/tools/h2vm_test.sh
 	ci/aros-stack.sh
 

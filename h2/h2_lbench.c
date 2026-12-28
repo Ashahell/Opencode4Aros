@@ -1,6 +1,7 @@
 /* h2_lbench.c - see h2_lbench.h. */
 #include "h2_lbench.h"
 #include "h2_oc.h"
+#include "h2_proposer.h"
 #include "h2_srv.h"
 #include "h2_tree.h"
 #include "h2_util.h"
@@ -86,26 +87,56 @@ static double cost_of(const json_t *ms)
     return c;
 }
 
+/* Run the isolation script (lock or open) in the workspace; 0, or -1 when it failed. */
+static int isolate(h2_lbench *b, const char *ws, const char *what)
+{
+    if (!b->isolate) return 0;
+    h2_sb c = { 0 };
+    char *out = NULL;
+    h2_sb_printf(&c, "sh '%s' %s '%s'", b->isolate, what, ws);
+    int ex = h2_srv_shell(b->n, ws, h2_sb_take(&c), 120, &out);
+    if (ex) fprintf(stderr, "h2: isolate %s: exit %d: %.300s\n", what, ex, out ? out : "");
+    free(c.p);
+    free(out);
+    return ex ? -1 : 0;
+}
+
 json_t *h2_lbench_execute(h2_lbench *b, const char *task_id, const char *label, const json_t *tree,
                           const char *run_id)
 {
+    const json_t *task = h2_lbench_task(b, task_id);
+    if (!task) return dead(label, run_id, NULL, "unknown task");
+    if (!tree) tree = b->base_tree;
+    const char *setup = json_string_value(json_object_get(task, "setup"));
+    const char *prompt = json_string_value(json_object_get(task, "prompt"));
+    json_t *files = json_object();
+    json_object_update(files, json_object_get(task, "source"));
+    json_t *rendered = h2_render_workspace(tree, NULL);
+    json_object_update(files, rendered);
+    json_decref(rendered);
+    /* what the rollout is made from: the prompt, the setup, the model, the source and the harness */
+    char *inputs = h2_call_key("rollout", prompt, setup, b->model, files);
+
     char *cp = cache_path(b, run_id);
     if (cp) {
         FILE *f = fopen(cp, "rb");
         if (f) {
             fclose(f);
             json_t *r = json_load_file(cp, 0, NULL);
-            if (json_is_object(r) && json_is_true(json_object_get(r, "delivered"))) {
+            /* a record from before "inputs" was kept has nothing to compare and is reused */
+            const char *had = json_string_value(json_object_get(r, "inputs"));
+            int same = !had || (inputs && !strcmp(had, inputs));
+            if (json_is_object(r) && json_is_true(json_object_get(r, "delivered")) && same) {
                 json_object_set_new(r, "label", json_string(label));
                 free(cp);
+                free(inputs);
+                json_decref(files);
                 return r;
             }
+            if (!same) fprintf(stderr, "h2: %s: its task or harness changed, so it runs again\n", run_id);
             json_decref(r);
         }
     }
-    const json_t *task = h2_lbench_task(b, task_id);
-    if (!task) { free(cp); return dead(label, run_id, NULL, "unknown task"); }
-    if (!tree) tree = b->base_tree;
 
     /* a fresh workspace: workroot/runs/<run id>.<time> */
     char *s = safe(run_id);
@@ -114,11 +145,6 @@ json_t *h2_lbench_execute(h2_lbench *b, const char *task_id, const char *label, 
     free(s);
     const char *ws = h2_sb_take(&wsb);
 
-    json_t *files = json_object();
-    json_object_update(files, json_object_get(task, "source"));
-    json_t *rendered = h2_render_workspace(tree, NULL);
-    json_object_update(files, rendered);
-    json_decref(rendered);
     /* the reference permission fence: this workspace only */
     h2_sb all = { 0 };
     h2_sb_printf(&all, "%s/**", ws);
@@ -139,8 +165,9 @@ json_t *h2_lbench_execute(h2_lbench *b, const char *task_id, const char *label, 
             break;
         }
     json_decref(files);
+    int locked = !r && b->isolate;
+    if (locked && isolate(b, ws, "lock")) r = dead(label, run_id, ws, "could not isolate the workspace");
     /* the task's setup command (e.g. unpack a repository snapshot), in a shell in the workspace */
-    const char *setup = json_string_value(json_object_get(task, "setup"));
     if (!r && setup && *setup) {
         char *out = NULL;
         int ex = h2_srv_shell(b->n, ws, setup, b->check_secs > 0 ? b->check_secs : 600, &out);
@@ -162,7 +189,7 @@ json_t *h2_lbench_execute(h2_lbench *b, const char *task_id, const char *label, 
     free(proj);
     char *sid = r ? NULL : h2_srv_session(b->n, ws, run_id, b->model);
     if (!r && !sid) r = dead(label, run_id, ws, "no session");
-    if (!r && h2_srv_prompt(b->n, sid, json_string_value(json_object_get(task, "prompt")))) r = dead(label, run_id, ws, "prompt refused");
+    if (!r && h2_srv_prompt(b->n, sid, prompt)) r = dead(label, run_id, ws, "prompt refused");
     if (!r) {
         int64_t t0 = oc_now_ms();
         json_t *ms = NULL;
@@ -170,6 +197,14 @@ json_t *h2_lbench_execute(h2_lbench *b, const char *task_id, const char *label, 
         double wall = (double)(oc_now_ms() - t0) / 1000.0;
         char *traj = h2_render_messages(ms, b->obs > 0 ? b->obs : 2000, b->maxc > 0 ? b->maxc : 100000,
                                         b->args > 0 ? b->args : 400);
+        if (!idle) {        /* the proposer reads the trajectory, not "error" */
+            h2_sb t = { 0 };
+            h2_sb_printf(&t, "%s%s[ERROR] timed out after %lds; the session was still running", traj ? traj : "",
+                         traj && *traj ? "\n" : "", b->secs > 0 ? b->secs : 600);
+            free(traj);
+            traj = strdup(h2_sb_take(&t));
+            free(t.p);
+        }
         const char *drel = json_string_value(json_object_get(task, "deliverable"));
         size_t dl = 0;
         char *d = h2_srv_read(b->n, ws, drel ? drel : "answer.md", &dl);
@@ -184,6 +219,9 @@ json_t *h2_lbench_execute(h2_lbench *b, const char *task_id, const char *label, 
         json_decref(ms);
     }
     free(sid);
+    if (locked) isolate(b, ws, "open");
+    if (inputs) json_object_set_new(r, "inputs", json_string(inputs));
+    free(inputs);
     /* only a delivered run is kept: a session the provider refused (quota, outage) is retried */
     if (cp && json_is_true(json_object_get(r, "delivered"))) json_dump_file(r, cp, JSON_INDENT(1));
     free(cp);

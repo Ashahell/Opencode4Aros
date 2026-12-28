@@ -127,6 +127,7 @@ int h2_run_stage(oc_net *n, const h2_channel *ch, const char *label, const char 
         err = NULL;
         if (rc) {
             err = strdup(r.error ? r.error : "proposer error");
+            st->execution_failed = 1;
             st->attempts += r.attempts ? r.attempts : H2_TRANSPORT_ATTEMPTS;
             st->usd += r.cost_usd;
             all_cached = 0;
@@ -154,6 +155,7 @@ int h2_run_stage(oc_net *n, const h2_channel *ch, const char *label, const char 
             h2_sb_printf(&e, ". Component names must be lowercase letters, digits, `_` or `-` "
                              "(e.g. `%s/doc_review/SKILL.md`, `scripts/check_totals.py`).", S->skill_dir);
             err = h2_sb_take(&e);
+            rewrite_harness(tree->files, nt);   /* the retry continues from the edits that are allowed */
         } else {
             int kept = 0;
             err = h2_accept_tree(nt, fallback, allow_subagents, label, &kept);

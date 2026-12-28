@@ -551,3 +551,7 @@
 ## [2026-12-28] update | Harness² lesson stage: the harnesses reached the server as empty files, and other attempts' reports and decisions were missing; the evidence is now one flat set of texts for every stage and run
 - Test: tests/unit/test_h2_select.c (evidence of an experience session)
 - Record: Vulkan4AROS llm-wiki/raw/articles/2026-12-28-v4a-per-sample-shading.md there
+
+## [2026-12-28] update | Harness²: the relevant fixes from 18 newer upstream commits (retry, session errors, execution failures, reuse, cut-off runs), and rollouts are kept apart from each other
+- Page: wiki/port/harness2-aros.md (Upstream updates)
+- Test: tests/tools/h2seq_test.py

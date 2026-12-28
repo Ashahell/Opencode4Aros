@@ -4,8 +4,10 @@
  *
  *   h2seq BASE PASSWORD BENCH.json BASETREE WORKROOT OUTDIR [task=ID] [k=2] [model=P/M]
  *         [pmodel=P/M] [secs=600] [psecs=3600] [steps=120] [audit=DIR] [subagents=0|1]
- *         [checksecs=120] [library=DIR] [domain=NAME]
+ *         [checksecs=120] [library=DIR] [domain=NAME] [isolate=PATH]
  *
+ * isolate=PATH is h2isolate.sh on the server's machine: it hides the other workspaces and empties
+ * the shared temporary directories while a rollout runs.
  * library=DIR keeps the improvement library: before each task the proposer reads the earlier
  * tasks' adopted harnesses and lessons in DIR/<domain>, and after selection the adopted
  * harness and a distilled lesson are added. checksecs limits each judge check and setup.
@@ -231,7 +233,7 @@ int main(int argc, char **argv)
     if (argc < 7) {
         fprintf(stderr, "usage: h2seq BASE PASSWORD BENCH.json BASETREE WORKROOT OUTDIR [task=ID] [k=2] [model=P/M] "
                         "[pmodel=P/M] [secs=600] [psecs=3600] [steps=120] [audit=DIR] [subagents=0|1] "
-                        "[checksecs=120] [library=DIR] [domain=NAME]\n");
+                        "[checksecs=120] [library=DIR] [domain=NAME] [isolate=PATH]\n");
         return 10;
     }
     const char *base = argv[1], *pw = argv[2], *workroot = argv[5], *outdir = argv[6];
@@ -265,6 +267,7 @@ int main(int argc, char **argv)
     b.workroot = workroot;
     b.runs_dir = rd.p;
     b.model = model;
+    b.isolate = opt(argc, argv, "isolate", NULL);
     b.secs = atol(opt(argc, argv, "secs", "600"));
     b.check_secs = atol(opt(argc, argv, "checksecs", "120"));
     h2_sb pr = { 0 };

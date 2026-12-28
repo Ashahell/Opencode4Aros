@@ -15,7 +15,9 @@
  * A rollout record (json) is {label, run_id, workspace, ok, delivered, error, trajectory |
  * trajectory_error, deliverable, cost_usd, wall_s}; delivered records are cached in runs_dir by
  * run id, so a rerun reuses them (execute is idempotent by run_id, as the adapter contract asks)
- * and retries the rest. */
+ * and retries the rest. "inputs" in the record is a digest of the prompt, setup, model, source and
+ * harness; a cached record with another digest is not reused. A session that ran out of time ends
+ * its trajectory with an [ERROR] line. */
 #ifndef H2_LBENCH_H
 #define H2_LBENCH_H
 
@@ -31,6 +33,7 @@ typedef struct h2_lbench {
     const char *workroot;       /* absolute, on the server's machine, outside any git project */
     const char *runs_dir;       /* local cache of rollout records, or NULL */
     const char *model;          /* the solver's "provider/model", or NULL */
+    const char *isolate;        /* tools/h2/h2isolate.sh on the server's machine, run around each rollout, or NULL */
     long secs, obs, maxc, args, check_secs;
 } h2_lbench;
 

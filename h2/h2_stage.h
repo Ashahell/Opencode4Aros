@@ -12,6 +12,7 @@ typedef struct h2_stage {
     char *label, *dim;
     json_t *tree;                   /* the accepted tree, or a copy of the fallback */
     int kept_base, fell_back, attempts, cached;
+    int execution_failed;           /* no proposer session finished: not a rejected proposal */
     char *error, *notes;
     double usd;
 } h2_stage;

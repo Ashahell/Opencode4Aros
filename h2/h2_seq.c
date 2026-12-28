@@ -76,6 +76,7 @@ static void record(h2_mode *m, h2_stage *st)
     json_t *d = json_pack("{s:s,s:s,s:b,s:b,s:i,s:f,s:b,s:s,s:s%,s:s}", "label", st->label, "dim", st->dim,
                           "fell_back", st->fell_back, "kept_base", st->kept_base, "attempts", st->attempts, "usd", st->usd,
                           "cached", st->cached, "notes", st->notes ? st->notes : "", "error", e, i, "_error_full", e);
+    json_object_set_new(d, "execution_failed", json_boolean(st->execution_failed));
     json_array_append_new(m->stages, d);
     json_object_set(m->trees, st->label, st->tree);
     printf("h2seq: stage %s %s%s%s\n", st->label,
@@ -193,20 +194,28 @@ json_t *h2_mode_decisions(const h2_mode *m)
 json_t *h2_mode_dict(const h2_mode *m, const char *mode, const char *task_id, int k)
 {
     json_t *fell = json_array(), *kept = json_array(), *stages = json_array(), *s;
+    json_t *errors = json_copy(m->errors);  /* and the stages whose proposer never ran; the finals stay selectable */
     size_t i;
     json_array_foreach(m->stages, i, s) {
         const char *label = json_string_value(json_object_get(s, "label"));
         if (json_is_true(json_object_get(s, "fell_back"))) json_array_append_new(fell, json_string(label));
         if (json_is_true(json_object_get(s, "kept_base"))) json_array_append_new(kept, json_string(label));
+        if (json_is_true(json_object_get(s, "execution_failed"))) {
+            h2_sb e = { 0 };
+            h2_sb_printf(&e, "%s: %s: proposer execution failed: %s", mode, label,
+                         json_string_value(json_object_get(s, "error")));
+            json_array_append_new(errors, json_string(h2_sb_take(&e)));
+            free(e.p);
+        }
         json_t *c = json_copy(s);
         json_object_del(c, "_error_full");
         json_array_append_new(stages, c);
     }
-    int ok = json_array_size(m->finals) && !json_array_size(m->errors);
-    return json_pack("{s:s,s:s,s:i,s:O,s:b,s:o,s:o,s:o,s:o,s:o,s:O}", "mode", mode, "task_id", task_id, "k", k,
+    int ok = json_array_size(m->finals) && !json_array_size(errors);
+    return json_pack("{s:s,s:s,s:i,s:O,s:b,s:o,s:o,s:o,s:o,s:o,s:o}", "mode", mode, "task_id", task_id, "k", k,
                      "finals", m->finals, "ok", ok, "fell_back", fell, "kept_base", kept, "stages", stages,
                      "similarity", m->similarity ? m->similarity : json_null(), "ledger",
-                     h2_ledger_dict(m->ledger), "errors", m->errors);
+                     h2_ledger_dict(m->ledger), "errors", errors);
 }
 
 void h2_mode_free(h2_mode *m)

@@ -182,9 +182,12 @@ static int cached(const h2_channel *ch, const char *label, const char *key, int 
 /* ---------------------------------------------------------------- one session */
 
 /* The final text (all non-blank text parts after the prompt, joined by blank lines), the
- * cost, and the error the session reported. */
-static void read_session(const json_t *ms, char **text, double *cost, char **err)
+ * cost, and the error the session reported. Returns 1 when the session ended in an error: its
+ * last idle says it did not succeed, or its last assistant message carries an error. An error
+ * that a later message recovered from does not count. */
+static int read_session(const json_t *ms, char **text, double *cost, char **err)
 {
+    int failed = 0;
     size_t i, k, user = 0;
     json_t *m, *c;
     json_array_foreach(ms, i, m) {
@@ -207,11 +210,13 @@ static void read_session(const json_t *ms, char **text, double *cost, char **err
                 free(s);
             }
             const char *em = json_string_value(json_object_get(json_object_get(m, "error"), "message"));
+            failed = json_is_object(json_object_get(m, "error"));
             if (em && *em) { if (eb.len) h2_sb_put(&eb, "; "); h2_sb_put(&eb, em); }
         } else if (!strcmp(t, "idle")) {
             const char *o = json_string_value(json_object_get(m, "outcome"));
             const char *em = json_string_value(json_object_get(json_object_get(m, "error"), "message"));
             if (o && strcmp(o, "succeeded")) {
+                failed = 1;
                 if (eb.len) h2_sb_put(&eb, "; ");
                 h2_sb_put(&eb, em && *em ? em : o);
             }
@@ -225,6 +230,7 @@ static void read_session(const json_t *ms, char **text, double *cost, char **err
     for (size_t j = l; j > 0; j--) if (((unsigned char)e[j - 1] & 0xC0) != 0x80 && ++cps == 300) { cut = j - 1; break; }
     *err = strdup(e + cut);
     free(e);
+    return failed;
 }
 
 /* One attempt: 0 with *text (malloc'd, possibly blank), or -1 with *err. */
@@ -282,12 +288,22 @@ static int attempt(oc_net *n, const h2_channel *ch, const char *ws, const char *
     int done = h2_srv_wait(n, sid, wall, &ms);
     double cost = 0;
     char *final = NULL;
-    read_session(ms, &final, &cost, &e);
+    int failed = read_session(ms, &final, &cost, &e);
     json_decref(ms);
     r->cost_usd += cost;
     if (!done) {
         h2_sb t = { 0 };
         h2_sb_printf(&t, "timeout after %lds", wall);
+        *err = h2_sb_take(&t);
+        free(final);
+        free(e);
+        return -1;
+    }
+    /* neither an answer.md written before the error nor the text so far is a reply: taking it
+     * would cache a half-made proposal */
+    if (failed) {
+        h2_sb t = { 0 };
+        h2_sb_printf(&t, "session %s: %s", sid, e && *e ? e : "ended in an error");
         *err = h2_sb_take(&t);
         free(final);
         free(e);

@@ -231,7 +231,7 @@ int main(int argc, char **argv)
     if (argc < 7) {
         fprintf(stderr, "usage: h2par BASE PASSWORD BENCH.json BASETREE WORKROOT OUTDIR [task=ID] [k=2] [model=P/M] "
                         "[pmodel=P/M] [secs=600] [psecs=3600] [steps=120] [audit=DIR] [subagents=0|1] "
-                        "[library=ROOT] [domain=NAME]\n");
+                        "[library=ROOT] [domain=NAME] [isolate=PATH]\n");
         return 10;
     }
     const char *base = argv[1], *pw = argv[2], *workroot = argv[5], *outdir = argv[6];
@@ -265,6 +265,7 @@ int main(int argc, char **argv)
     b.workroot = workroot;
     b.runs_dir = rd.p;
     b.model = model;
+    b.isolate = opt(argc, argv, "isolate", NULL);
     b.secs = atol(opt(argc, argv, "secs", "600"));
     h2_sb pr = { 0 };
     h2_sb_printf(&pr, "%s/proposer", workroot);
