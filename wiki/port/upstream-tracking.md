@@ -1,7 +1,7 @@
 # Upstream Tracking: Keeping the AROS Desktop Current
 
 > Sources: [Update and release channels](../opencode/update-and-release-channels.md); [Native Rust client](../opencode/native-rust-client-cli-rs.md); [HTTP API](../opencode/http-api-and-event-stream.md)
-> Raw: [C client inputs](../../raw/opencode/c-client-inputs.md); [update service README](../../raw/opencode/update-service-readme.md); [cli-rs architecture](../../raw/opencode/cli-rs-native-client-architecture.md); [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2](../../raw/port/2026-12-04-phase6-slice2.md); [Phase 6 first release](../../raw/port/2026-12-04-phase6-first-release.md); [Upstream v2.4.5](../../raw/port/2026-12-05-upstream-v2.4.5.md); [Bound API list](../../raw/port/2026-12-29-bound-api-list.md)
+> Raw: [C client inputs](../../raw/opencode/c-client-inputs.md); [update service README](../../raw/opencode/update-service-readme.md); [cli-rs architecture](../../raw/opencode/cli-rs-native-client-architecture.md); [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2](../../raw/port/2026-12-04-phase6-slice2.md); [Phase 6 first release](../../raw/port/2026-12-04-phase6-first-release.md); [Upstream v2.4.5](../../raw/port/2026-12-05-upstream-v2.4.5.md); [Bound API list](../../raw/port/2026-12-29-bound-api-list.md); [apidiff and open unions](../../raw/port/2026-12-29-apidiff-open-unions.md)
 > Updated: 2026-12-29
 
 ## Overview
@@ -29,7 +29,8 @@ The project requirement — the desktop stays updatable as mainline changes — 
 - **New request or event in the client:** add it to `bound.txt`. If a path has another method the client never sends, that operation goes in `NOT_USED` in `boundcheck.py`, with a reason.
 - **Limit:** the check cannot see which method a path is used with, so it does not notice when the client starts to use an operation in `NOT_USED`.
 - **Evidence:** the requests `test_app` sends to a 2.6.7 server are all on the list, apart from one the test sends for itself.
-- **v2.4.5 to v2.6.7:** 106 additive, 10 breaking, 1 bound. The bound one, `Model.Type`, is harmless: it adds `"speech"` to a field that accepts any string. `apidiff.py` still exits with 1 on it, so `ci/upstream.sh` stops there until that false alarm is handled.
+- **v2.4.5 to v2.6.7:** 106 additive, 9 breaking, 0 bound. `apidiff.py` first reported `Model.Type` as bound, a false alarm: a new name in a field that accepts any string. Since 2026-12-29 it compares such names one by one, and only a removed name counts as breaking.
+- **Gap in `apidiff.py`:** for a field in both versions it compares only the kind, so a change inside an inline field (an event's `data`, an inline enum) is not reported. For v2.6.7 a one-off full comparison found nothing the client uses; for the next version that has to be repeated, or the gap closed.
 - **Still open for 2.6.7:** the app on AROS against such a server, before `OC_HOST_MAX` goes up.
 
 ## Delivery loop (on AROS)

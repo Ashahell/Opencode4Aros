@@ -40,6 +40,31 @@ class ApiDiff(unittest.TestCase):
         rc, out = run(MINI, b, ['item.get'])
         self.assertEqual(rc, 0); self.assertIn('1 breaking, 0 bound', out)
 
+    def open_union(self, names, *rest):
+        """The mini spec with Item.kind's schema as a union of named values and REST."""
+        s = copy.deepcopy(MINI)
+        s['components']['schemas']['Kind'] = {'anyOf': [{'type': 'string', 'enum': names}, *rest]}
+        return s
+
+    def test_name_added_to_open_union(self):
+        any_string = {'type': 'string'}
+        rc, out = run(self.open_union(['a', 'b'], any_string), self.open_union(['a', 'b', 'c'], any_string), ['item.get'])
+        self.assertEqual(rc, 0, out); self.assertIn('1 additive, 0 breaking, 0 bound', out)
+
+    def test_name_removed_from_open_union(self):
+        any_string = {'type': 'string'}
+        rc, out = run(self.open_union(['a', 'b'], any_string), self.open_union(['a'], any_string), ['item.get'])
+        self.assertEqual(rc, 1); self.assertIn('BOUND  Kind: named value "b" removed', out)
+
+    def test_open_union_closed(self):
+        rc, out = run(self.open_union(['a', 'b'], {'type': 'string'}), self.open_union(['a', 'b']), ['item.get'])
+        self.assertEqual(rc, 1); self.assertIn('BOUND  Kind: 1 union alternative(s) removed or changed', out)
+
+    def test_other_alternative_removed_from_open_union(self):
+        any_string, num = {'type': 'string'}, {'type': 'number'}
+        rc, out = run(self.open_union(['a'], any_string, num), self.open_union(['a', 'b'], any_string), ['item.get'])
+        self.assertEqual(rc, 1); self.assertIn('BOUND  Kind: 1 union alternative(s) removed or changed', out)
+
 
 if __name__ == '__main__':
     unittest.main()

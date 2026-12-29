@@ -589,3 +589,8 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-29-bound-api-list.md
 - Updated: Upstream Tracking
+
+## [2026-12-29] ingest | apidiff: a new name in an open union is not a break
+- Disposition: Update
+- Raw: raw/port/2026-12-29-apidiff-open-unions.md
+- Updated: Upstream Tracking

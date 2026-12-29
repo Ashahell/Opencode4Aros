@@ -83,6 +83,22 @@ class Report:
         self.items[cls].append((subject, text))
 
 
+def open_names(alts):
+    """(names, other alternatives) of a union that takes any string besides its named values,
+    e.g. anyOf [{enum: [chat, image]}, {type: string}]; None for every other union."""
+    def bare(x):
+        return {k: v for k, v in x.items() if k not in ('title', 'description')}
+    if not any(bare(x) == {'type': 'string'} for x in alts):
+        return None
+    names, rest = set(), []
+    for x in alts:
+        if set(bare(x)) == {'type', 'enum'} and x['type'] == 'string':
+            names |= set(x['enum'])
+        else:
+            rest.append(x)
+    return names, rest
+
+
 def diff_schema(name, a, b, r):
     if kind(a) != kind(b):
         r.add('breaking', name, f'type {kind(a)} -> {kind(b)}')
@@ -108,6 +124,13 @@ def diff_schema(name, a, b, r):
             r.add('breaking', name, f'field {p} now required')
     ua, ub = a.get('oneOf') or a.get('anyOf'), b.get('oneOf') or b.get('anyOf')
     if ua is not None and ub is not None:
+        na, nb = open_names(ua), open_names(ub)
+        if na and nb:       # compare the names one by one: a new one is no break
+            for v in sorted(nb[0] - na[0]):
+                r.add('additive', name, f'named value "{v}" added')
+            for v in sorted(na[0] - nb[0]):
+                r.add('breaking', name, f'named value "{v}" removed')
+            ua, ub = na[1], nb[1]
         ka = {json.dumps(x, sort_keys=True) for x in ua}
         kb = {json.dumps(x, sort_keys=True) for x in ub}
         if len(kb - ka):
