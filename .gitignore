@@ -4,3 +4,7 @@ __pycache__/
 spikes/s01-toolchain/hello
 spikes/s02-net/bisect/*
 !spikes/s02-net/bisect/*.c
+
+# Dell connection setup (may hold login details)
+/dell_client.json
+/dell_machine_url
