@@ -584,3 +584,8 @@
 
 ## [2026-12-29] update | Blood on AROS: the fork is now in a private GitHub repository
 - Page: wiki/port/blood-on-aros.md (Overview)
+
+## [2026-12-29] ingest | The list of operations and events the client uses, made complete and checked
+- Disposition: Update
+- Raw: raw/port/2026-12-29-bound-api-list.md
+- Updated: Upstream Tracking

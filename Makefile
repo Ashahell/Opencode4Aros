@@ -193,6 +193,8 @@ test: $(TESTS) $(B)/h2seq $(B)/test_net_tsan $(B)/test_ws_tsan $(addprefix $(B)/
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_h2_select
 	$(MAKE) --no-print-directory fuzz-replay
 	$(PY) -m unittest discover -s tests/tools -q
+	$(PY) -I tools/apidiff/boundcheck.py
+	$(PY) tests/tools/test_boundcheck.py
 	tests/tools/h2dispatch_test.sh
 	$(PY) tests/tools/h2seq_test.py $(B)/h2seq
 	tests/tools/h2vm_test.sh

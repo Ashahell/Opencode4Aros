@@ -1,28 +1,198 @@
-# Operations and events the AROS client uses (ocore-c, desktop, machine worker).
+# Operations and events the AROS client uses (desktop app, ocore, OCUpdate, machine worker).
 # A breaking upstream change to any of these, or to a schema they reach, stops the
-# automatic upstream bump (PLAN.md section 5). Grows with Phases 2-5.
+# automatic upstream bump (PLAN.md section 5).
+#
+# Kept complete by tools/apidiff/boundcheck.py: it reads every string literal of the client
+# C sources (app/*.c, app/aros/*.c, ocore/src/*.c, worker/*.c), the operation table in
+# ocore/gen/oc_api.c and the event tags in ocore/gen/oc_types.c, and fails when a literal
+# is not covered here. The tools in h2/ are host tools for Harness2, not the client: they
+# are left out on purpose (h2/h2_srv.c reaches further, e.g. experimental.fs.write,
+# experimental.job.list). OCUpdate (app/ocupdate.c, ocore/src/oc_update.c) talks to the
+# port's own GitHub feed, not to the OpenCode API, and contributes nothing here.
+#
+# Regrown 2026-12-29 from the tree at 7a238b40. Removed from the old list; nothing in the
+# client uses them any more:
+#   pty.create, pty.get, pty.remove, pty.connect.token,
+#   event:pty.created, event:pty.exited, event:pty.deleted
+#       no pty request or pty event handler anywhere in app/, ocore/src/ or worker/; the
+#       machine worker went to the Noise machine link (experimental.machine.link) instead.
+#   event:session.status
+#       no code matches this event type; run state comes from the session.execution.*
+#       events and GET /api/session/active (oc_store.c, OC_READ_ACTIVE).
+#   session.remove
+#       the client never deletes a session: no DELETE of /api/session/{id} in the tree.
+#   experimental.machine.add
+#       the client never adds a machine; the worker only dials the link the host made (the
+#       ocjoin_ string comes from the host's own UI, worker/ocworker.c:8).
+#
+# Format: one operation id per line, or event:<type>; '#' starts a comment (apidiff.py).
+
+# info, pairing, event stream
 server.info
+server.pair            # issued by the host UI and by tests/live/test_app.c:576; the app
+                      # itself redeems a code with server.connect below
+server.connect
+event.subscribe
+
+# location, project, sessions
+location.get
+project.list
 session.list
 session.get
 session.create
-session.remove
+session.active
+session.prompt
+session.interrupt
+session.command
+session.switchAgent
+session.switchModel
+session.diff
+session.revert.stage
+session.revert.clear
+session.revert.commit
+
+# messages, inbox, permissions, forms
 session.message.list
-pty.create
-pty.get
-pty.remove
-pty.connect.token
-event.subscribe
-experimental.machine.add
+session.message.get
+session.inbox.list
+session.permission.list
+session.permission.reply
+session.form.list
+session.form.reply
+session.form.cancel
+form.list
+
+# catalogs and status windows
+agent.list
+command.list
+config.get
+integration.list
+mcp.list
+mcp.resource.catalog
+model.list
+model.default
+provider.list
+reference.list
+skill.list
+shell.list
+websearch.providers
+experimental.usage.limits
+plugin.list
+plugin.check
+plugin.update
+
+# integration keys, credentials
+integration.connect.key
+credential.remove
+
+# experimental MCP servers
+experimental.mcp.connect
+experimental.mcp.disconnect
+
+# vcs, worktrees, files
+vcs.get
+vcs.status
+vcs.branch.list
+vcs.diff
+worktree.list
+worktree.create
+worktree.remove
+fs.list
+fs.read
+fs.find
+
+# machine worker (Noise link over this route)
+experimental.machine.link
+
+# events the store folds (ocore/src/oc_store.c), the SSE merge (ocore/src/oc_sse.c) and
+# the connection state (ocore/src/oc_net.c) act on
 event:server.connected
+
+# session lifecycle
 event:session.created
 event:session.deleted
 event:session.renamed
-event:session.status
+event:session.moved
+event:session.archived
+event:session.unarchived
+event:session.viewed
+event:session.synthetic
+
+# session picks and metadata
+event:session.agent.selected
+event:session.model.selected
+event:session.metadata.updated
+event:session.instructions.updated
+event:session.permissions
+event:session.usage.updated
+
+# execution: steps, text, reasoning, tools, retries, compaction
+event:session.execution.started
+event:session.execution.succeeded
+event:session.execution.failed
+event:session.execution.interrupted
+event:session.step.started
+event:session.step.first-token
+event:session.step.streamed
+event:session.step.ended
+event:session.step.failed
+event:session.text.started
 event:session.text.delta
+event:session.text.ended
+event:session.reasoning.started
 event:session.reasoning.delta
+event:session.reasoning.ended
+event:session.tool.input.started
+event:session.tool.input.delta
+event:session.tool.input.ended
 event:session.tool.called
+event:session.tool.progress
 event:session.tool.success
 event:session.tool.failed
-event:pty.created
-event:pty.exited
-event:pty.deleted
+event:session.retry.scheduled
+event:session.compaction.started
+event:session.compaction.delta
+event:session.compaction.ended
+event:session.compaction.failed
+
+# session shell and revert
+event:session.shell.started
+event:session.shell.ended
+event:session.revert.staged
+event:session.revert.cleared
+event:session.revert.committed
+
+# inbox
+event:session.inbox.enqueued
+event:session.inbox.delivered
+event:session.inbox.cancelled
+event:session.inbox.delivery.changed
+
+# permissions and forms (global and per session)
+event:permission.asked
+event:permission.replied
+event:form.created
+event:form.replied
+event:form.cancelled
+
+# catalogs (oc_store.c catalog_event)
+event:provider.updated
+event:model.updated
+event:agent.updated
+event:command.updated
+event:skill.updated
+event:reference.updated
+event:config.updated
+event:integration.updated
+event:credential.updated
+event:credential.switched
+event:vcs.branch.updated
+event:mcp.status.changed
+event:mcp.resources.changed
+event:websearch.updated
+event:project.updated
+
+# machine shells (the shell catalog)
+event:shell.created
+event:shell.exited
+event:shell.deleted

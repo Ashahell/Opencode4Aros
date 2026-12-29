@@ -53,5 +53,5 @@ Decisions, process and risks for the AROS port.
 | [Blood on AROS](port/blood-on-aros.md) | The app stays in C; our fork of Blood 0.0.26 has an ABIv1 target (single task, no files or network yet) that builds programs and C-callable libraries, tested in QEMU only; spike s16: the diff module twin equals the C (101287 inputs, 0 differences), as fast or faster on AROS (0.76 to 1.01 times), slower on Linux (1.01 to 1.53 times); spike s17: the event-stream parser twin equals the C (140988 streams, 0 differences), faster only because it searches in bulk; clang 23.1.5 warning for the build host | 2026-12-29 |
 | [Porting Strategy](port/porting-strategy.md) | Host engine + all-C AROS stack: Zune desktop, ocore-c, machine worker | 2026-12-29 |
 | [All-C Client Design](port/c-client-design.md) | ocgen OpenAPI→C generator, ocore-c modules, AROS C constraints | 2026-12-02 |
-| [Upstream Tracking](port/upstream-tracking.md) | CI build loop and on-AROS self-update loop | 2026-12-05 |
+| [Upstream Tracking](port/upstream-tracking.md) | CI build loop, the checked list of API the client uses, and on-AROS self-update loop | 2026-12-29 |
 | [Risks and Open Questions](port/risks-and-open-questions.md) | Ranked risks with Phase 0 probes | 2026-12-29 |

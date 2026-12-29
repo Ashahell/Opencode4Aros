@@ -1,8 +1,8 @@
 # Upstream Tracking: Keeping the AROS Desktop Current
 
 > Sources: [Update and release channels](../opencode/update-and-release-channels.md); [Native Rust client](../opencode/native-rust-client-cli-rs.md); [HTTP API](../opencode/http-api-and-event-stream.md)
-> Raw: [C client inputs](../../raw/opencode/c-client-inputs.md); [update service README](../../raw/opencode/update-service-readme.md); [cli-rs architecture](../../raw/opencode/cli-rs-native-client-architecture.md); [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2](../../raw/port/2026-12-04-phase6-slice2.md); [Phase 6 first release](../../raw/port/2026-12-04-phase6-first-release.md); [Upstream v2.4.5](../../raw/port/2026-12-05-upstream-v2.4.5.md)
-> Updated: 2026-12-05
+> Raw: [C client inputs](../../raw/opencode/c-client-inputs.md); [update service README](../../raw/opencode/update-service-readme.md); [cli-rs architecture](../../raw/opencode/cli-rs-native-client-architecture.md); [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2](../../raw/port/2026-12-04-phase6-slice2.md); [Phase 6 first release](../../raw/port/2026-12-04-phase6-first-release.md); [Upstream v2.4.5](../../raw/port/2026-12-05-upstream-v2.4.5.md); [Bound API list](../../raw/port/2026-12-29-bound-api-list.md)
+> Updated: 2026-12-29
 
 ## Overview
 
@@ -21,6 +21,16 @@ The project requirement — the desktop stays updatable as mainline changes — 
 > **Status: Outdated (2026-12-04)** — as built, steps 1 to 5 and 7 are `ci/upstream.sh`. A daily systemd user timer on the build machine runs it (`ci/upstream-cron.sh`), not a hosted bot. It compares the pinned tag with the newest upstream tag, runs apidiff (and stops on a broken bound operation or event), moves the submodule, then runs make gen, gen-check, test, test-live, aros and aros-dell. With `--release` it signs a dev release through `ci/release.sh`. It neither commits nor publishes, and `patches/upstream/` is not used. See [Phase 6 Updater](phase6-updater.md).
 
 - As run (2026-12-05): the daily job found v2.4.5 (15 additive, 0 breaking, 0 bound) and stopped only on the store test's fixed case count (224; the v2.4.5 fixtures have 226, with 0 differences). After the owner's OK, `ci/upstream.sh v2.4.5` passed with the count at 226: tests, test-live (against a 2.4.4 server) and both gates (`r12=0, libpthread absent`). The check now wants at least 224 cases, so new upstream cases pass and only dropped cases (or a fixture that did not load) stop the job.
+
+### What counts as "used by the client"
+
+`tools/apidiff/bound.txt` lists the operations and events the client uses; only a breaking change that reaches one of them stops the loop. Until 2026-12-29 it was kept by hand and had 28 entries. It now has 134 entries (60 operations, 74 events), and `tools/apidiff/boundcheck.py`, part of `make test`, fails when a client source uses one that is missing.
+
+- **New request or event in the client:** add it to `bound.txt`. If a path has another method the client never sends, that operation goes in `NOT_USED` in `boundcheck.py`, with a reason.
+- **Limit:** the check cannot see which method a path is used with, so it does not notice when the client starts to use an operation in `NOT_USED`.
+- **Evidence:** the requests `test_app` sends to a 2.6.7 server are all on the list, apart from one the test sends for itself.
+- **v2.4.5 to v2.6.7:** 106 additive, 10 breaking, 1 bound. The bound one, `Model.Type`, is harmless: it adds `"speech"` to a field that accepts any string. `apidiff.py` still exits with 1 on it, so `ci/upstream.sh` stops there until that false alarm is handled.
+- **Still open for 2.6.7:** the app on AROS against such a server, before `OC_HOST_MAX` goes up.
 
 ## Delivery loop (on AROS)
 
