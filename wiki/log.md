@@ -555,3 +555,9 @@
 ## [2026-12-28] update | Harness²: the relevant fixes from 18 newer upstream commits (retry, session errors, execution failures, reuse, cut-off runs), and rollouts are kept apart from each other
 - Page: wiki/port/harness2-aros.md (Upstream updates)
 - Test: tests/tools/h2seq_test.py
+
+## [2026-12-29] ingest | Blood on AROS
+- Disposition: New; Update
+- Raw: raw/port/2026-12-29-blood-on-aros.md
+- Updated: Porting Strategy
+- Updated: Risks and Open Questions

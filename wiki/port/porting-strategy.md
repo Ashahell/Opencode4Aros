@@ -1,8 +1,8 @@
 # Porting Strategy: OpenCode 2.x on AROS
 
 > Sources: [OpenCode 2.x architecture](../opencode/opencode-2-architecture.md); [Native Rust client](../opencode/native-rust-client-cli-rs.md); [Machine link](../opencode/machine-link-protocol.md); [AROS Rust toolchain](../aros/aros-rust-toolchain.md); [AROS core Zune](../aros/aros-core-zune-and-libs.md)
-> Raw: [C client inputs](../../raw/opencode/c-client-inputs.md); [monorepo snapshot](../../raw/opencode/monorepo-snapshot-2.4.3.md); [cli-rs architecture](../../raw/opencode/cli-rs-native-client-architecture.md); [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md); [JavaScript on AROS](../../raw/aros/2026-12-06-javascript-on-aros.md); [Terminills aros-web](../../raw/aros/2026-12-06-terminills-aros-web-node.md); [E0 on Node 22](../../raw/port/2026-12-06-e0-node22-feasibility.md)
-> Updated: 2026-12-06
+> Raw: [C client inputs](../../raw/opencode/c-client-inputs.md); [monorepo snapshot](../../raw/opencode/monorepo-snapshot-2.4.3.md); [cli-rs architecture](../../raw/opencode/cli-rs-native-client-architecture.md); [AROS-contrib survey](../../raw/aros/aros-contrib-survey.md); [JavaScript on AROS](../../raw/aros/2026-12-06-javascript-on-aros.md); [Terminills aros-web](../../raw/aros/2026-12-06-terminills-aros-web-node.md); [E0 on Node 22](../../raw/port/2026-12-06-e0-node22-feasibility.md); [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md)
+> Updated: 2026-12-29
 
 ## Overview
 
@@ -51,11 +51,13 @@ Split OpenCode along the line upstream already drew: the TypeScript engine stays
 | Embed web UI via OWB | OWB WebKit is far too old for the SolidJS app |
 | Hand-written C client without codegen | every upstream API change becomes manual work; fails the updatable goal |
 | Rust core from upstream cli-rs crates | project prefers all C (one toolchain, m68k/PPC stay possible) |
+| Port the app to Blood | no upstream AROS target, pre-alpha, and Zune and networking stay C calls anyway. Our fork can build self-contained modules as C libraries: [Blood on AROS](blood-on-aros.md) |
 | Port the Rust TUI only | not a native desktop; not C |
 
 ## See Also
 
 - [All-C client design](c-client-design.md)
 - [Upstream tracking](upstream-tracking.md)
+- [Blood on AROS](blood-on-aros.md)
 - [Risks and open questions](risks-and-open-questions.md)
 - Full plan: [PLAN.md](../../PLAN.md)
