@@ -1,0 +1,6 @@
+Package {
+    name: "bs"
+    version: "0.1.0"
+    entry: "bs.main"
+    ffi: Ffi { symbols: ["bs_*"] }
+}

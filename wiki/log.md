@@ -576,3 +576,8 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-29-blood-diff-library-search.md
 - Updated: Blood on AROS
+
+## [2026-12-29] ingest | The event-stream parser in Blood: equal to the C, faster only by its algorithm (spike s17)
+- Disposition: Update
+- Raw: raw/port/2026-12-29-blood-sse-spike.md
+- Updated: Blood on AROS

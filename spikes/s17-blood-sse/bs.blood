@@ -1,0 +1,468 @@
+/// The Blood twin of the parser part of ocore/src/oc_sse.c (spike s17): an incremental
+/// text/event-stream parser with the C's exact traps.
+///
+/// `bs_step` is a resumable step function: one call consumes input until it must stop and
+/// says why (the return code). The caller owns every buffer (`s` the feed, `line`, `data`,
+/// `event`, `id`) and the state (`st`, a flat @repr(C) struct the glue maps to and from
+/// oc_sse_parser). All parsing decisions and all limit checks are here; the C glue only
+/// grows the buffers, runs the callbacks and loops.
+///
+/// The C traps kept exactly:
+/// - '\r', '\n' and '\r\n' each end a line, also when '\r' and '\n' arrive in different
+///   calls (st.cr carries it across);
+/// - an empty line dispatches only when has_data is set; "data:" alone gives an event of
+///   length 0; every dispatch clears event, never id (the glue does the clearing after the
+///   callback ran, with resume = 1, as the C clears after the callback);
+/// - the event name is "message" when empty (the glue decides that); the last '\n' of the
+///   data is dropped here and the data ends in a NUL byte that is not counted;
+/// - one space after the colon is dropped; a line without a colon is a field name with an
+///   empty value; unknown fields are ignored;
+/// - event and id go through snprintf("%.*s"): cut to the buffer size, and event also
+///   stops at a NUL byte (glibc does; verified). An id with a NUL byte is ignored;
+/// - retry accepts digits only, with the r < 100000000 guard as written; otherwise the old
+///   value stays;
+/// - the limits: data_len + vl + 2 > OC_SSE_MAX_EVENT and line_len + 2 > OC_SSE_MAX_EVENT.
+///   A trap fails the stream: in the static library the call returns 0 and sets
+///   blood_last_trap_code(), which the glue turns into failed = 1 and -1.
+namespace bs;
+
+/// OC_SSE_MAX_EVENT (oc_sse.h): one event's data; larger events fail the stream.
+const MAX_EVENT: u64 = 4194304 // 4 << 20
+
+// The stop reasons bs_step returns.
+const DONE: i64 = 0            // input used up
+const EVENT: i64 = 1           // an event is ready: data prepared, state not cleared;
+                               // the glue runs on_event, then calls again with resume = 1
+const COMMENT: i64 = 2         // a comment line ended; the glue runs on_comment
+const NEEDGROW_LINE: i64 = 3   // the line buffer must grow to st.need; no byte consumed
+const NEEDGROW_DATA: i64 = 4   // the data buffer must grow to st.need; the line end is
+                               // NOT consumed (the retry runs the field again)
+const LIMIT: i64 = 5           // a limit was broken: the stream failed
+
+/// The parser state the glue maps to and from oc_sse_parser. `pos` is where bs_step got to
+/// in `s` (absolute offset); `need` is the size the buffers must grow to on NEEDGROW.
+@repr(C) @derive(Copy)
+pub struct BsState {
+    line_len: u64
+    data_len: u64
+    need: u64
+    retry_ms: i64
+    has_data: i32
+    cr: i32
+    pos: u64
+}
+
+/// Append the run of r ordinary bytes s[pos..pos+r] into the line buffer, with the C's
+/// per-byte limit and growth rules in batch (the C checks line_len + 2 > MAX and grows to
+/// line_len + 2 before every byte; both are monotone in the byte index, so one check for
+/// the whole run is the same). Returns 0 when all r bytes are in (st.pos advanced),
+/// NEEDGROW_LINE when the line buffer must grow to st.need (nothing consumed), or LIMIT
+/// when the line limit broke: the C fails at the first byte k with line_len + k + 2 > MAX,
+/// that is k = MAX - 1 - line_len; those k bytes are in and st.pos stops at the failing byte.
+priv fn append_run(s: [u8], mut line: [u8], mut st: BsState, pos: u64, r: u64) -> i64 {
+    if r == 0 { return 0 }
+    if st.line_len + r + 1 > MAX_EVENT {
+        let j: u64 = MAX_EVENT - 1 - st.line_len
+        if line.len < st.line_len + j + 1 {
+            st.need = st.line_len + j + 1
+            st.pos = pos
+            return NEEDGROW_LINE
+        }
+        std.slice.copy_bytes(mut line[st.line_len..st.line_len + j], s[pos..pos + j])
+        st.line_len += j
+        st.pos = pos + j
+        return LIMIT
+    }
+    if line.len < st.line_len + r + 1 {
+        st.need = st.line_len + r + 1
+        st.pos = pos
+        return NEEDGROW_LINE
+    }
+    std.slice.copy_bytes(mut line[st.line_len..st.line_len + r], s[pos..pos + r])
+    st.line_len += r
+    st.pos = pos + r
+    0
+}
+
+/// One finished line (line[0..st.line_len]), called with st.cr already set for a '\r'
+/// terminator, as the C sets cr before line(). Returns 0 (the line is done), EVENT (an
+/// empty line with has_data: the data is prepared - last '\n' dropped, NUL written - and
+/// st.data_len is the length for the callback), COMMENT (the line starts with ':'),
+/// NEEDGROW_DATA (a data field does not fit the data buffer; st.need is the size) or
+/// LIMIT (the data limit broke; st.line_len stays as the C fails with it). The caller
+/// resets st.line_len and consumes the terminator, except for NEEDGROW_DATA and LIMIT.
+priv fn handle_line(mut st: BsState, mut line: [u8], mut data: [u8], mut event: [u8], mut id: [u8]) -> i64 {
+    let n: u64 = st.line_len
+    if n == 0 {
+        // An empty line: dispatch. Only has_data makes an event; the clearing of event
+        // happens for every empty line, as the C's dispatch does it unconditionally.
+        if st.has_data == 1 {
+            if st.data_len > 0 && data[st.data_len - 1] == '\n' {
+                st.data_len -= 1 // the last data line's LF
+            }
+            data[st.data_len] = 0
+            return EVENT
+        }
+        event[0] = 0 // every dispatch clears event, never id
+        return 0
+    }
+    if line[0] == ':' {
+        return COMMENT
+    }
+    // A field line: the name is up to the first colon, the value after it.
+    let colon: u64 = std.bytes.find_byte(line, 0, n, ':')
+    let has_colon: bool = colon < n
+    let fl: u64 = if has_colon { colon } else { n }
+    let v: u64 = if has_colon { colon + 1 } else { n }
+    let vl: u64 = if has_colon { n - fl - 1 } else { 0 }
+    if vl > 0 && line[v] == ' ' {
+        v += 1 // one space after the colon is dropped
+        vl -= 1
+    }
+    if fl == 4 && line[0] == 'd' && line[1] == 'a' && line[2] == 't' && line[3] == 'a' {
+        if st.data_len + vl + 2 > MAX_EVENT {
+            return LIMIT
+        }
+        if data.len < st.data_len + vl + 2 {
+            st.need = st.data_len + vl + 2
+            return NEEDGROW_DATA
+        }
+        std.slice.copy_bytes(mut data[st.data_len..st.data_len + vl], line[v..v + vl])
+        st.data_len += vl
+        data[st.data_len] = '\n'
+        st.data_len += 1
+        st.has_data = 1
+        return 0
+    } else if fl == 5 && line[0] == 'e' && line[1] == 'v' && line[2] == 'e' && line[3] == 'n' && line[4] == 't' {
+        // snprintf(p->event, 64, "%.*s", vl, v): cut to the buffer, stop at a NUL byte.
+        let cap: u64 = if event.len > 0 { event.len - 1 } else { 0 }
+        let m: u64 = if vl < cap { vl } else { cap }
+        if m > 0 {
+            let nul: u64 = std.bytes.find_byte(line, v, v + m, 0)
+            if nul < v + m { m = nul - v }
+        }
+        std.slice.copy_bytes(mut event[0..m], line[v..v + m])
+        event[m] = 0
+        return 0
+    } else if fl == 2 && line[0] == 'i' && line[1] == 'd' {
+        // An id with a NUL byte is ignored; otherwise snprintf(p->id, 128, "%.*s", vl, v).
+        let nul: u64 = std.bytes.find_byte(line, v, v + vl, 0)
+        if nul < v + vl {
+            return 0
+        }
+        let cap: u64 = if id.len > 0 { id.len - 1 } else { 0 }
+        let m: u64 = if vl < cap { vl } else { cap }
+        std.slice.copy_bytes(mut id[0..m], line[v..v + m])
+        id[m] = 0
+        return 0
+    } else if fl == 5 && line[0] == 'r' && line[1] == 'e' && line[2] == 't' && line[3] == 'r' && line[4] == 'y' {
+        // Digits only, with the C's guard checked before every digit; a value that is not
+        // all digits (or empty) leaves the old retry_ms.
+        let r: i64 = 0
+        let k: u64 = 0
+        while k < vl {
+            let c: u8 = line[v + k]
+            if c < '0' || c > '9' { break }
+            if r >= 100000000 { break }
+            r = r * 10 + (c - '0').to_i64()
+            k += 1
+        }
+        if k == vl && vl > 0 {
+            st.retry_ms = r
+        }
+        return 0
+    }
+    0 // unknown fields are ignored
+}
+
+/// Consume s[from..] until a stop, and say why. resume = 1 first finishes a dispatch the
+/// glue just delivered (clear data_len, has_data and event, after the callback ran, as the
+/// C does). st.pos comes back as the offset bs_step got to; st.need the growth size.
+@export("bs_step")
+pub fn bs_step(s: [u8], from: u64, mut line: [u8], mut data: [u8], mut event: [u8], mut id: [u8], mut st: BsState, resume: i64) -> i64 {
+    if resume == 1 {
+        st.data_len = 0
+        st.has_data = 0
+        event[0] = 0
+    }
+    st.pos = from
+    loop {
+        if st.pos >= s.len() {
+            return DONE
+        }
+        // CRLF: the '\r' ended the line already; a '\n' right after it is part of it.
+        if st.cr == 1 {
+            st.cr = 0
+            if s[st.pos] == '\n' {
+                st.pos += 1
+                if st.pos >= s.len() {
+                    return DONE
+                }
+            }
+        }
+        // The run of ordinary bytes up to the next line end, then the line end itself.
+        let e: u64 = std.bytes.find_byte2(s, st.pos, s.len(), '\r', '\n')
+        let p0: u64 = st.pos
+        let ar: i64 = append_run(s, mut line, mut st, p0, e - p0)
+        if ar != 0 {
+            return ar
+        }
+        if e == s.len() {
+            return DONE // st.pos is s.len(): input used up
+        }
+        if s[st.pos] == '\r' {
+            st.cr = 1 // as the C: cr is set before the line is handled
+        }
+        let hr: i64 = handle_line(mut st, mut line, mut data, mut event, mut id)
+        if hr == NEEDGROW_DATA {
+            st.pos = e // the line end is not consumed; the retry runs the field again
+            return NEEDGROW_DATA
+        }
+        if hr == LIMIT {
+            st.pos = e + 1 // consumed; the C fails with line_len intact
+            return LIMIT
+        }
+        st.line_len = 0
+        st.pos = e + 1
+        if hr == EVENT {
+            return EVENT
+        }
+        if hr == COMMENT {
+            return COMMENT
+        }
+    }
+}
+
+pub fn main() {}
+
+test "a simple event: data prepared, callback length, then the resume clears" {
+    let s: [u8] = b"data: hi\n\n"
+    let line: [u8; 64] = [0; 64]
+    let data: [u8; 64] = [0; 64]
+    let event: [u8; 64] = [0; 64]
+    let id: [u8; 128] = [0; 128]
+    let st: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 0, pos: 0 }
+    let r: i64 = bs_step(s, 0, mut line, mut data, mut event, mut id, mut st, 0)
+    assert r == EVENT && st.data_len == 2 && data[0] == 'h' && data[1] == 'i' && data[2] == 0
+    assert st.has_data == 1 && st.line_len == 0
+    let r2: i64 = bs_step(s, st.pos, mut line, mut data, mut event, mut id, mut st, 1)
+    assert r2 == DONE && st.data_len == 0 && st.has_data == 0 && st.pos == s.len()
+}
+
+test "multi-line data keeps its newlines; data: alone gives a zero-length event" {
+    let s: [u8] = b"data: a\ndata: b\n\ndata:\n\n"
+    let line: [u8; 64] = [0; 64]
+    let data: [u8; 64] = [0; 64]
+    let event: [u8; 64] = [0; 64]
+    let id: [u8; 128] = [0; 128]
+    let st: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 0, pos: 0 }
+    assert bs_step(s, 0, mut line, mut data, mut event, mut id, mut st, 0) == EVENT
+    assert st.data_len == 3 && data[0] == 'a' && data[1] == '\n' && data[2] == 'b' && data[3] == 0
+    assert bs_step(s, st.pos, mut line, mut data, mut event, mut id, mut st, 1) == EVENT
+    assert st.data_len == 0 && data[0] == 0
+    assert bs_step(s, st.pos, mut line, mut data, mut event, mut id, mut st, 1) == DONE
+}
+
+test "CRLF ends a line, also split across two calls" {
+    let s: [u8] = b"data: a\r"
+    let s2: [u8] = b"\n\r\n"
+    let line: [u8; 64] = [0; 64]
+    let data: [u8; 64] = [0; 64]
+    let event: [u8; 64] = [0; 64]
+    let id: [u8; 128] = [0; 128]
+    let st: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 0, pos: 0 }
+    // The first call stops after the '\r' with cr set; the second call's leading '\n' is
+    // part of the CRLF, then the empty line dispatches.
+    assert bs_step(s, 0, mut line, mut data, mut event, mut id, mut st, 0) == DONE
+    assert st.cr == 1 && st.data_len == 2
+    assert bs_step(s2, 0, mut line, mut data, mut event, mut id, mut st, 0) == EVENT
+    assert st.data_len == 1 && data[0] == 'a' && data[1] == 0 && st.cr == 1
+    // The resume finishes the dispatch; the trailing '\n' of the CRLF is skipped.
+    assert bs_step(s2, st.pos, mut line, mut data, mut event, mut id, mut st, 1) == DONE
+    assert st.data_len == 0 && st.has_data == 0
+}
+
+test "a lone CR ends a line; the next CR ends the empty line after it" {
+    let s: [u8] = b"data: cr\r\rdata\n\n"
+    let line: [u8; 64] = [0; 64]
+    let data: [u8; 64] = [0; 64]
+    let event: [u8; 64] = [0; 64]
+    let id: [u8; 128] = [0; 128]
+    let st: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 0, pos: 0 }
+    assert bs_step(s, 0, mut line, mut data, mut event, mut id, mut st, 0) == EVENT
+    assert st.data_len == 2 && data[0] == 'c' && data[1] == 'r' && data[2] == 0
+    assert bs_step(s, st.pos, mut line, mut data, mut event, mut id, mut st, 1) == EVENT
+    // The second event: "data" without a colon is a field name with an empty value, so the
+    // data is just the '\n', dropped at dispatch: a zero-length event.
+    assert st.data_len == 0 && data[0] == 0
+    assert bs_step(s, st.pos, mut line, mut data, mut event, mut id, mut st, 1) == DONE
+}
+
+test "comments stop for the glue; the line content is untouched" {
+    let s: [u8] = b": heartbeat\ndata: x\n\n"
+    let line: [u8; 64] = [0; 64]
+    let data: [u8; 64] = [0; 64]
+    let event: [u8; 64] = [0; 64]
+    let id: [u8; 128] = [0; 128]
+    let st: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 0, pos: 0 }
+    assert bs_step(s, 0, mut line, mut data, mut event, mut id, mut st, 0) == COMMENT
+    assert st.data_len == 0 && st.has_data == 0
+    assert bs_step(s, st.pos, mut line, mut data, mut event, mut id, mut st, 0) == EVENT
+    assert st.data_len == 1 && data[0] == 'x' && data[1] == 0
+}
+
+test "event and id fields; an empty event name stays empty for the glue to name message" {
+    let s: [u8] = b"event: x\nid: 7\ndata: d\n\n"
+    let line: [u8; 64] = [0; 64]
+    let data: [u8; 64] = [0; 64]
+    let event: [u8; 64] = [0; 64]
+    let id: [u8; 128] = [0; 128]
+    let st: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 0, pos: 0 }
+    assert bs_step(s, 0, mut line, mut data, mut event, mut id, mut st, 0) == EVENT
+    assert event[0] == 'x' && event[1] == 0 && id[0] == '7' && id[1] == 0
+    assert data[0] == 'd' && data[1] == 0 && st.data_len == 1
+    // The dispatch clears event, never id; the resume finishes it.
+    assert bs_step(s, st.pos, mut line, mut data, mut event, mut id, mut st, 1) == DONE
+    assert event[0] == 0 && id[0] == '7'
+}
+
+test "event stops at a NUL byte; id with a NUL byte is ignored" {
+    let s: [u8] = b"event: a\x00b\nid: 1\x002\nid: 5\n"
+    let line: [u8; 64] = [0; 64]
+    let data: [u8; 64] = [0; 64]
+    let event: [u8; 64] = [0; 64]
+    let id: [u8; 128] = [0; 128]
+    let st: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 0, pos: 0 }
+    assert bs_step(s, 0, mut line, mut data, mut event, mut id, mut st, 0) == DONE
+    assert event[0] == 'a' && event[1] == 0
+    // The first id has a NUL: ignored. The second sets 5.
+    assert id[0] == '5' && id[1] == 0
+}
+
+test "event and id are cut to the buffer size" {
+    let s: Vec<u8> = std.bytes.of_str("event: ")
+    s.push_bytes(['x'; 63])
+    s.push_byte('\n')
+    let line: [u8; 256] = [0; 256]
+    let data: [u8; 64] = [0; 64]
+    let event: [u8; 64] = [0; 64]
+    let id: [u8; 128] = [0; 128]
+    let st: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 0, pos: 0 }
+    assert bs_step(s.view_of(), 0, mut line, mut data, mut event, mut id, mut st, 0) == DONE
+    // 63 x's fit exactly (63 + NUL = 64).
+    let all: bool = true
+    for i in 0..63 { if event[i] != 'x' { all = false } }
+    assert all && event[63] == 0
+    // 200 bytes: cut to 127 for the id.
+    let s2: Vec<u8> = std.bytes.of_str("id: ")
+    s2.push_bytes(['y'; 200])
+    s2.push_byte('\n')
+    let st2: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 0, pos: 0 }
+    assert bs_step(s2.view_of(), 0, mut line, mut data, mut event, mut id, mut st2, 0) == DONE
+    let ally: bool = true
+    for i in 0..127 { if id[i] != 'y' { ally = false } }
+    assert ally && id[127] == 0
+}
+
+test "retry: digits only, the guard as written, the old value stays otherwise" {
+    let s: [u8] = b"retry: 1500\nretry: abc\nretry: 1234567890\nretry: 0\nretry:\nretry: 007\n"
+    let line: [u8; 64] = [0; 64]
+    let data: [u8; 64] = [0; 64]
+    let event: [u8; 64] = [0; 64]
+    let id: [u8; 128] = [0; 128]
+    let st: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 0, pos: 0 }
+    assert bs_step(s, 0, mut line, mut data, mut event, mut id, mut st, 0) == DONE
+    assert st.retry_ms == 7 // 1500, then abc (stays), then 10 digits (stays, the guard), then 0, then empty (stays), then 007
+}
+
+test "one space after the colon is dropped; a line without a colon is an empty value" {
+    let s: [u8] = b"data:  x\ndata:y\ndata\n\n"
+    let line: [u8; 64] = [0; 64]
+    let data: [u8; 64] = [0; 64]
+    let event: [u8; 64] = [0; 64]
+    let id: [u8; 128] = [0; 128]
+    let st: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 0, pos: 0 }
+    assert bs_step(s, 0, mut line, mut data, mut event, mut id, mut st, 0) == EVENT
+    // " x" (one space dropped) + "y" + "" (no colon, just its LF): " x\ny\n\n", the last
+    // LF dropped at dispatch: 5 bytes.
+    assert st.data_len == 5 && data[0] == ' ' && data[1] == 'x' && data[2] == '\n' && data[3] == 'y' && data[4] == '\n' && data[5] == 0
+}
+
+test "the line limit: a run past MAX_EVENT - 1 asks to grow to MAX_EVENT + 1 first" {
+    // The C fails a line at line_len + 2 > MAX_EVENT; in batch that is the first byte
+    // k = MAX_EVENT - 1 - line_len, and the C grows to line_len + k + 1 before failing.
+    let s: Vec<u8> = Vec.with_capacity(4194310)
+    for i in 0..4194310 { s.push_byte('x') }
+    let line: [u8; 256] = [0; 256]
+    let data: [u8; 64] = [0; 64]
+    let event: [u8; 64] = [0; 64]
+    let id: [u8; 128] = [0; 128]
+    let st: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 0, pos: 0 }
+    let r: i64 = bs_step(s.view_of(), 0, mut line, mut data, mut event, mut id, mut st, 0)
+    assert r == NEEDGROW_LINE && st.need == 4194304 // MAX_EVENT: the C grows to this before failing
+    // With a buffer that fits, the same run fills MAX_EVENT - 1 bytes and fails there.
+    let big: Vec<u8> = Vec.with_capacity(4194312)
+    for i in 0..4194312 { big.push_byte(0) }
+    let st2: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 0, pos: 0 }
+    let r2: i64 = bs_step(s.view_of(), 0, mut std.Vec.view_of_mut(mut big), mut data, mut event, mut id, mut st2, 0)
+    assert r2 == LIMIT && st2.line_len == 4194303 && st2.pos == 4194303
+}
+
+test "the data limit: data_len + vl + 2 > MAX_EVENT fails with the data at MAX_EVENT - 1" {
+    // Preset the state to just below the limit, as accumulated "data:" lines would; the
+    // first empty data line still fits (MAX_EVENT - 2 + 0 + 2 = MAX_EVENT), the next breaks.
+    let s: [u8] = b"data:\ndata:\n"
+    let line: [u8; 64] = [0; 64]
+    let big: Vec<u8> = Vec.with_capacity(4194312)
+    for i in 0..4194312 { big.push_byte(0) }
+    let event: [u8; 64] = [0; 64]
+    let id: [u8; 128] = [0; 128]
+    let st: BsState = BsState { line_len: 0, data_len: 4194302, need: 0, retry_ms: -1, has_data: 1, cr: 0, pos: 0 }
+    let r: i64 = bs_step(s, 0, mut line, mut std.Vec.view_of_mut(mut big), mut event, mut id, mut st, 0)
+    assert r == LIMIT && st.data_len == 4194303
+    // The failing line's terminator is consumed, as the C fails with line_len intact.
+    assert st.pos == 12 && st.line_len == 5
+}
+
+test "a NEEDGROW_DATA stops with the line end unconsumed; the retry appends" {
+    let s: [u8] = b"data: hello\n\n"
+    let line: [u8; 64] = [0; 64]
+    let data: [u8; 4] = [0; 4] // too small for "hello\n" + NUL room
+    let event: [u8; 64] = [0; 64]
+    let id: [u8; 128] = [0; 128]
+    let st: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 0, pos: 0 }
+    let r: i64 = bs_step(s, 0, mut line, mut data, mut event, mut id, mut st, 0)
+    assert r == NEEDGROW_DATA && st.need == 7 // 0 + 5 + 2
+    // The line end is not consumed: st.pos points at the '\n' that ended "data: hello".
+    assert s[st.pos] == '\n' && st.line_len == 11
+    // With a buffer that fits, the same input runs to the event.
+    let data2: [u8; 16] = [0; 16]
+    let st2: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 0, pos: 0 }
+    assert bs_step(s, 0, mut line, mut data2, mut event, mut id, mut st2, 0) == EVENT
+    assert st2.data_len == 5 && data2[0] == 'h' && data2[5] == 0
+}
+
+test "an empty input is done at once; NULL-like empty buffers are fine" {
+    let empty: [u8; 0] = []
+    let line: [u8; 0] = []
+    let data: [u8; 0] = []
+    let event: [u8; 64] = [0; 64]
+    let id: [u8; 128] = [0; 128]
+    let st: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 0, pos: 0 }
+    assert bs_step(empty, 0, mut line, mut data, mut event, mut id, mut st, 0) == DONE && st.pos == 0
+    // cr survives an empty feed, as the C returns without touching it.
+    let st2: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 1, pos: 0 }
+    assert bs_step(empty, 0, mut line, mut data, mut event, mut id, mut st2, 0) == DONE && st2.cr == 1
+}
+
+test "unknown fields are ignored and a field name longer than the limit is not a field" {
+    let s: [u8] = b"foo: bar\ndatax: y\neventt: z\ndata : sp\ndata: ok\n\n"
+    let line: [u8; 64] = [0; 64]
+    let data: [u8; 64] = [0; 64]
+    let event: [u8; 64] = [0; 64]
+    let id: [u8; 128] = [0; 128]
+    let st: BsState = BsState { line_len: 0, data_len: 0, need: 0, retry_ms: -1, has_data: 0, cr: 0, pos: 0 }
+    assert bs_step(s, 0, mut line, mut data, mut event, mut id, mut st, 0) == EVENT
+    assert st.data_len == 2 && data[0] == 'o' && data[1] == 'k' && data[2] == 0
+    assert event[0] == 0 // "eventt: z" is not "event"
+}

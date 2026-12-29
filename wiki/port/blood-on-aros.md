@@ -1,12 +1,12 @@
 # Blood on AROS
 
 > Sources: project work log, 2026-12-29
-> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md)
+> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md); [The event-stream parser in Blood](../../raw/port/2026-12-29-blood-sse-spike.md)
 > Updated: 2026-12-29
 
 ## Overview
 
-Blood is a compiled language in early pre-alpha. A full port of this project to it was rejected: the app stays in C. Instead, a local fork of Blood 0.0.26 (`~/Work/blood-aros`, branch `aros`) gained a 64-bit ABIv1 target, so a self-contained module could one day be written in Blood and linked into the C app. That works in QEMU. The diff module was written in Blood as a test and matches the C one, but the app uses no Blood. The fork is committed locally (`3bdeeae6c`), not pushed (2026-12-29).
+Blood is a compiled language in early pre-alpha. A full port of this project to it was rejected: the app stays in C. Instead, a local fork of Blood 0.0.26 (`~/Work/blood-aros`, branch `aros`) gained a 64-bit ABIv1 target, so a self-contained module could one day be written in Blood and linked into the C app. That works in QEMU. The diff module and the event-stream parser were written in Blood as tests and match the C ones, but the app uses no Blood. The fork is committed locally (`3bdeeae6c`), not pushed (2026-12-29).
 
 ## Why the app stays in C
 
@@ -39,7 +39,7 @@ Limits that matter here:
 - Files, time, processes, signals, threads and networking return "function not implemented".
 - A stack overflow is not caught.
 
-Candidates for a first module: `oc_diff.c` (133 lines) and `oc_sse.c` (244 lines). The session store (1,329 lines) would gain most from memory safety but depends on jansson.
+Tried so far: `oc_diff.c` (133 lines) and the parser in `oc_sse.c` (244 lines), below. The session store (1,329 lines) would gain most from memory safety but depends on jansson.
 
 ## Spike s16: the diff module in Blood (2026-12-29)
 
@@ -52,10 +52,23 @@ Candidates for a first module: `oc_diff.c` (133 lines) and `oc_sse.c` (244 lines
 - Numbers too big for an int: undefined in C; Blood keeps the low 32 bits and goes on.
 - Not run: the Dell, and the module inside the app.
 
-So speed is no reason against Blood for such a module; its pre-alpha state still is. `oc_sse.c`, which reads data straight from the network, is the better next candidate.
+So speed is no reason against Blood for such a module; its pre-alpha state still is.
+
+## Spike s17: the event-stream parser in Blood (2026-12-29)
+
+`spikes/s17-blood-sse/` holds a Blood twin of the parser in `ocore/src/oc_sse.c`, which reads data straight from the network. The event queue and the reconnect policy stay in C. The app does not use it.
+
+- **Equal.** `difftest` compares callbacks and parser state after every chunk: 140988 streams, 0 differences, on Linux (also under ASan/UBSan with leak checks) and on AROS. It can fail: with one rule broken it reports 12807 differences. `test_sse.c` (134 checks) and `fuzz_sse.c` (196 inputs) pass unmodified.
+- **Faster than today's C in normal chunks**, on AROS (QEMU, one run): 0.065 to 0.251 times the C's time for events of 192 bytes and 4 KB in chunks of 1400 and 16384 bytes.
+- **Slower when bytes arrive singly:** 8.993 and 9.714 times on AROS.
+- **The gain is the algorithm, not Blood.** The C goes byte by byte; Blood searches and copies in bulk. A scratch C parser that does the same also matches, and on Linux Blood takes 1.055 to 3.252 times as long as it in those chunks.
+- Not run: the 1 MB events on AROS, the Dell, and the module inside the app.
+
+The case for Blood here is memory safety, not speed. If the C parser ever needs to be faster, bulk search is a small change to the C.
 
 ## Lessons
 
+- Before crediting Blood with a speed-up, give the C the same algorithm and time that too.
 - Search `std.sig` before writing a loop: `std.bytes.find_byte` and `find_byte2` find a byte, `std.slice.copy_bytes` copies a run.
 - Never pass `--gc-sections` when linking for AROS: it removes the startup code.
 - Linux errno numbers, structures and flags are not AROS's. A runtime written for Linux has to translate them or refuse the call.
