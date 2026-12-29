@@ -1,7 +1,7 @@
 # Blood on AROS
 
 > Sources: project work log, 2026-12-29
-> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md)
+> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md)
 > Updated: 2026-12-29
 
 ## Overview
@@ -46,9 +46,9 @@ Candidates for a first module: `oc_diff.c` (133 lines) and `oc_sse.c` (244 lines
 `spikes/s16-blood-diff/` holds a Blood twin of `app/oc_diff.c`: the caller owns every buffer, text comes back as offset and length, and `glue.c` presents the unchanged `oc_diff.h` interface. The app does not use it.
 
 - **Equal.** `difftest` compares every field of every row and pair: 101287 inputs, 0 differences, on Linux (also under ASan/UBSan) and on AROS. It can fail: with the CR rule removed it reports 16021 differences. `test_diff.c` (24 checks) and `fuzz_diff.c` (140 inputs) pass unmodified.
-- **About as fast on AROS** (QEMU, one run): 0.92 to 1.09 times the C's time through the glue.
-- **Slower on Linux:** 1.37 to 14.58 times, most on very long lines. The Blood call itself takes about the same time on both systems for the larger patches; the C is what differs. The likely cause, not measured, is the C library's text and memory functions.
-- The glue takes more than half of the time on AROS: it copies the rows once more than needed.
+- **As fast as the C on AROS, or faster** (QEMU, one run): 0.76 to 1.01 times the C's time through the glue.
+- **Slower on Linux:** 1.01 to 1.53 times. What is left is mostly the glue, which builds the row list twice; the Blood call alone takes less time than the whole C call.
+- **The first version was up to 14.58 times slower on Linux** (0.92 to 1.09 times on AROS), because the module and its glue looked for line ends one byte at a time. Library searches fixed that.
 - Numbers too big for an int: undefined in C; Blood keeps the low 32 bits and goes on.
 - Not run: the Dell, and the module inside the app.
 
@@ -56,6 +56,7 @@ So speed is no reason against Blood for such a module; its pre-alpha state still
 
 ## Lessons
 
+- Search `std.sig` before writing a loop: `std.bytes.find_byte` and `find_byte2` find a byte, `std.slice.copy_bytes` copies a run.
 - Never pass `--gc-sections` when linking for AROS: it removes the startup code.
 - Linux errno numbers, structures and flags are not AROS's. A runtime written for Linux has to translate them or refuse the call.
 - The current loader copes with 32-bit relocations: since upstream 36a4cb4613 (2026-07-23) it keeps a module's sections in one block and retries below 2 GB. The fork's note said otherwise until it was corrected on 2026-12-29.

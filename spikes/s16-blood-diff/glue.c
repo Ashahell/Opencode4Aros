@@ -26,8 +26,7 @@ void oc_diff_free(oc_diff *d)
 static long count_lines(const char *buf, size_t len)
 {
     long n = 0;
-    for (size_t i = 0; i < len; i++)
-        if (buf[i] == '\n') n++;
+    for (const char *q = buf, *e = buf + len; q < e && (q = memchr(q, '\n', (size_t)(e - q))); q++) n++;
     if (len > 0 && buf[len - 1] != '\n') n++;
     return n;
 }
@@ -85,9 +84,7 @@ fail:
 oc_diff *oc_diff_parse(const char *patch)
 {
     /* strdup semantics: the text ends at the first NUL byte. */
-    size_t len = 0;
-    const char *p = patch;
-    while (p && *p) { len++; p++; }
+    size_t len = patch ? strlen(patch) : 0;
     return run((const uint8_t *)patch, len, 0, bd_parse);
 }
 

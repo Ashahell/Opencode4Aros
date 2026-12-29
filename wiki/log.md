@@ -571,3 +571,8 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-29-blood-diff-aros-run.md
 - Updated: Blood on AROS
+
+## [2026-12-29] ingest | Why the Blood diff module was slow: its own byte loops
+- Disposition: Update
+- Raw: raw/port/2026-12-29-blood-diff-library-search.md
+- Updated: Blood on AROS

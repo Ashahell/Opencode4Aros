@@ -35,9 +35,7 @@ priv fn is_space(c: u8) -> bool {
 /// C strchr(s, c) from `from`: the offset of the first c, or s.len() when there is none.
 /// Like strchr it scans past the end of one line to the end of the buffer.
 priv fn find_byte(s: [u8], from: u64, c: u8) -> u64 {
-    let i: u64 = from
-    while i < s.len() && s[i] != c { i += 1 }
-    i
+    std.bytes.find_byte(s, from, s.len(), c)
 }
 
 /// C atoi on s[from..]: skip white space, take one sign, stop at the first other byte.
