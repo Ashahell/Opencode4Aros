@@ -581,3 +581,6 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-29-blood-sse-spike.md
 - Updated: Blood on AROS
+
+## [2026-12-29] update | Blood on AROS: the fork is now in a private GitHub repository
+- Page: wiki/port/blood-on-aros.md (Overview)

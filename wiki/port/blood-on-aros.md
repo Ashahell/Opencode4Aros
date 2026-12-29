@@ -6,7 +6,7 @@
 
 ## Overview
 
-Blood is a compiled language in early pre-alpha. A full port of this project to it was rejected: the app stays in C. Instead, a local fork of Blood 0.0.26 (`~/Work/blood-aros`, branch `aros`) gained a 64-bit ABIv1 target, so a self-contained module could one day be written in Blood and linked into the C app. That works in QEMU. The diff module and the event-stream parser were written in Blood as tests and match the C ones, but the app uses no Blood. The fork is committed locally (`3bdeeae6c`), not pushed (2026-12-29).
+Blood is a compiled language in early pre-alpha. A full port of this project to it was rejected: the app stays in C. Instead, a local fork of Blood 0.0.26 (`~/Work/blood-aros`, branch `aros`) gained a 64-bit ABIv1 target, so a self-contained module could one day be written in Blood and linked into the C app. That works in QEMU. The diff module and the event-stream parser were written in Blood as tests and match the C ones, but the app uses no Blood. The fork (`3bdeeae6c`) is in a private GitHub repository, `Ashahell/blood-aros`, so others cannot build from it yet (2026-12-29).
 
 ## Why the app stays in C
 
