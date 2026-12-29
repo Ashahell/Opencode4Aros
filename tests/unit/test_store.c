@@ -180,10 +180,33 @@ static void reconnect_stale(void)
     oc_store_free(s);
 }
 
+/* a queued prompt's attachments stay on its message: queued and delivered can come in one batch, so the
+ * inbox item may be gone before anyone looks at it (AROS against OpenCode 2.6.7) */
+static void queued_files(void)
+{
+    oc_store *s = oc_store_new("/w");
+    const char *evs[] = {
+        "{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_q\",\"info\":{\"id\":\"ses_q\",\"title\":\"t\"}}}",
+        "{\"type\":\"session.inbox.enqueued\",\"created\":5,\"data\":{\"sessionID\":\"ses_q\",\"inboxID\":\"msg_1\",\"item\":{\"type\":\"user\","
+        "\"payload\":{\"text\":\"read @note.txt\",\"files\":[{\"data\":\"aGkK\",\"mime\":\"text/plain\",\"source\":{\"type\":\"inline\"},\"name\":\"note.txt\"}]},"
+        "\"delivery\":\"steer\"}}}",
+        "{\"type\":\"session.inbox.delivered\",\"created\":9,\"data\":{\"sessionID\":\"ses_q\",\"inboxID\":\"msg_1\"}}",
+    };
+    for (int i = 0; i < 3; i++) { json_t *ev = json_loads(evs[i], 0, NULL); oc_store_apply(s, ev); json_decref(ev); }
+    CHECK(json_array_size(oc_store_pending(s, "ses_q")) == 0, "delivered: nothing queued");
+    json_t *m = json_array_get(oc_store_messages(s, "ses_q"), 0);
+    const char *t = json_string_value(json_object_get(m, "text"));
+    const char *n = json_string_value(json_object_get(json_array_get(json_object_get(m, "files"), 0), "name"));
+    CHECK(t && !strcmp(t, "read @note.txt"), "the message has the prompt: %s", t ? t : "(none)");
+    CHECK(n && !strcmp(n, "note.txt"), "and its file: %s", n ? n : "(none)");
+    oc_store_free(s);
+}
+
 int main(int argc, char **argv)
 {
     rename_race();
     reconnect_stale();
+    queued_files();
     if (argc < 2) { printf("usage: test_store folds.json\n"); return 2; }
     json_error_t je;
     json_t *fx = json_load_file(argv[1], 0, &je);

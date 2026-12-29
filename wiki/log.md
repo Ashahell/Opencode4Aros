@@ -604,3 +604,9 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-29-reviewed-breaks.md
 - Updated: Upstream Tracking
+
+## [2026-12-29] ingest | The app on AROS against OpenCode 2.6.7
+- Disposition: Update
+- Raw: raw/port/2026-12-29-aros-against-2.6.7.md
+- Updated: Upstream Tracking
+- Updated: Phase 6 Updater

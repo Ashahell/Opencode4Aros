@@ -2,7 +2,7 @@
 
 > Sources: project work log, 2026-12-04
 > Raw: [SDK lost, build fixed](../../raw/port/2026-12-23-aros-sdk-lost-and-build-fix.md); [OpenCode moves from AROS Contrib to AROS Ports](../../raw/port/2026-12-07-aros-ports-pull-request.md); [Release 1.0.0: GitHub, the contrib pull request and the Dell](../../raw/port/2026-12-07-release-1.0.0-contrib-dell.md); [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2: host range, lh5, upstream job, Aminet](../../raw/port/2026-12-04-phase6-slice2.md); [Phase 6: first release and upstream timer](../../raw/port/2026-12-04-phase6-first-release.md); [Phase 6: an AROS contrib recipe](../../raw/port/2026-12-04-phase6-contrib-recipe.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md); [Starting without a TCP/IP stack](../../raw/port/2026-12-05-start-without-tcpip.md); [Upstream v2.4.5](../../raw/port/2026-12-05-upstream-v2.4.5.md)
-> Updated: 2026-12-07
+> Updated: 2026-12-29
 
 ## Overview
 
@@ -45,7 +45,7 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
 
 ## Host range
 
-- `app/oc_version.h` holds `OC_HOST_MIN "2.4.0"` and `OC_HOST_MAX "2.5.0"`. A build works with servers from host_min up to, but not including, host_max. The release signs both into the feed.
+- `app/oc_version.h` holds `OC_HOST_MIN "2.4.0"` and `OC_HOST_MAX "2.7.0"` (2.5.0 in release 1.0.0; raised 2026-12-29, see [Upstream Tracking](upstream-tracking.md)). A build works with servers from host_min up to, but not including, host_max. The release signs both into the feed.
 - On every connect the app reads the server's version from `GET /api/info`. When it is outside the build's range, a requester says to update the host (too old) or to look for an update (too new).
 - An update whose host_min is newer than the server is not offered. If the feed answers first, the offer waits up to 30 s for the version.
 - `OCUpdate HOST=<version>` refuses such an update in CHECK and FETCH. STATUS shows the range.

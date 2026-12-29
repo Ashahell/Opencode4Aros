@@ -91,8 +91,7 @@ static int has_prompt_text(void)
 }
 static int found_any(void) { return json_array_size(oc_app_found(A)) > 0; }
 
-/* the server's copy of the prompt carries the file (the store's copy comes from events,
- * which leave the attachment out) */
+/* the server's copy of the prompt carries the file */
 static int user_has_file(void)
 {
     char path[200];

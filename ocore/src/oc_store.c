@@ -517,6 +517,7 @@ static json_t *inbox_row(json_t *item)
     if (!jstr(item, "type") || strcmp(jstr(item, "type"), "user")) return NULL;
     json_t *r = row("user", json_incref(jget(item, "id")), jget(jget(item, "time"), "created"));
     jset(r, "text", jget(jget(item, "payload"), "text"));
+    jset(r, "files", jget(jget(item, "payload"), "files"));
     return r;
 }
 

@@ -207,7 +207,7 @@ After Phase 0: R1, R2, R5 retired by passing spikes (generator covers all 575 sc
 Why: the released 1.0.0 worker crashes AROS when started with the default stack, and cannot run commands with OpenCode 2.6.7. Both are fixed on `phase-2`.
 
 - [ ] Get an SDK for the `aros-x86_64` target (deleted by mistake on 2026-12-23): build AROS commit 9c39558be3 in a separate folder and freeze it with `ci/sdk-freeze.sh`, or decide to drop that target. Not tried yet. See [the record](raw/port/2026-12-23-aros-sdk-lost-and-build-fix.md).
-- [ ] Test the app against OpenCode 2.6.7, then raise `OC_HOST_MAX` (now 2.5.0) in `app/oc_version.h`.
+- [x] Test the app against OpenCode 2.6.7, then raise `OC_HOST_MAX` in `app/oc_version.h` (now 2.7.0). Done 2026-12-29 in QEMU, not on the Dell: [the record](raw/port/2026-12-29-aros-against-2.6.7.md).
 - [ ] Version, date and `dist/notes/1.0.1.md`; `ci/release.sh 1.0.1`; run the packages on AROS (the new `make aros-dell` build, including `test_h2_lib`, has not run there).
 - [ ] Publish only with the owner's OK.
 

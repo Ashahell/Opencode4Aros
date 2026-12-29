@@ -1,7 +1,7 @@
 # Upstream Tracking: Keeping the AROS Desktop Current
 
 > Sources: [Update and release channels](../opencode/update-and-release-channels.md); [Native Rust client](../opencode/native-rust-client-cli-rs.md); [HTTP API](../opencode/http-api-and-event-stream.md)
-> Raw: [C client inputs](../../raw/opencode/c-client-inputs.md); [update service README](../../raw/opencode/update-service-readme.md); [cli-rs architecture](../../raw/opencode/cli-rs-native-client-architecture.md); [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2](../../raw/port/2026-12-04-phase6-slice2.md); [Phase 6 first release](../../raw/port/2026-12-04-phase6-first-release.md); [Upstream v2.4.5](../../raw/port/2026-12-05-upstream-v2.4.5.md); [Bound API list](../../raw/port/2026-12-29-bound-api-list.md); [apidiff and open unions](../../raw/port/2026-12-29-apidiff-open-unions.md); [apidiff inline fields](../../raw/port/2026-12-29-apidiff-inline-fields.md); [Reviewed breaks](../../raw/port/2026-12-29-reviewed-breaks.md)
+> Raw: [C client inputs](../../raw/opencode/c-client-inputs.md); [update service README](../../raw/opencode/update-service-readme.md); [cli-rs architecture](../../raw/opencode/cli-rs-native-client-architecture.md); [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2](../../raw/port/2026-12-04-phase6-slice2.md); [Phase 6 first release](../../raw/port/2026-12-04-phase6-first-release.md); [Upstream v2.4.5](../../raw/port/2026-12-05-upstream-v2.4.5.md); [Bound API list](../../raw/port/2026-12-29-bound-api-list.md); [apidiff and open unions](../../raw/port/2026-12-29-apidiff-open-unions.md); [AROS against 2.6.7](../../raw/port/2026-12-29-aros-against-2.6.7.md); [apidiff inline fields](../../raw/port/2026-12-29-apidiff-inline-fields.md); [Reviewed breaks](../../raw/port/2026-12-29-reviewed-breaks.md)
 > Updated: 2026-12-29
 
 ## Overview
@@ -32,7 +32,7 @@ The project requirement — the desktop stays updatable as mainline changes — 
 - **What `apidiff.py` compares (since 2026-12-29):** every field at any depth, and an operation's inline parameters, body and responses. A new name in a field that accepts any string is no break. It does not know which side sends a field, so it takes the careful view. In a test with 6528 deliberate breaks in the API the client uses, all were reported.
 - **v2.4.5 to v2.6.7:** 143 additive, 14 breaking, 2 bound. The 2 are removed experimental settings in `Config.InfoEncoded` (`google_ai_plan`, `mcp_skills`), which no client source mentions, so they are harmless.
 - **Reviewed breaks:** `tools/apidiff/reviewed.txt` lists breaks found harmless, each for one exact tag and with a reason. `ci/upstream.sh` does not stop on them, and the report still shows them. Check the client sources before adding one. With the 2 entries for v2.6.7, `ci/upstream.sh v2.6.7 --check` passes (0 bound, 2 reviewed).
-- **Still open for 2.6.7:** the app on AROS against such a server, before `OC_HOST_MAX` goes up.
+- **2.6.7 on AROS (2026-12-29):** the app, the live test (129 checks), ARexx, a 60 s soak and the worker pass on ABIv1 in QEMU against a 2.6.7 server, so `OC_HOST_MAX` went from 2.5.0 to 2.7.0 (max excluded). Not run on the Dell. The run found that a queued prompt's files were missing from the app's copy of the message; fixed in `oc_store.c`. 2.7.0 itself has not been compared or tested.
 
 ## Delivery loop (on AROS)
 

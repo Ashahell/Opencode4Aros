@@ -16,7 +16,7 @@ All three are written in C for AROS. This guide covers version 1.0.
 
 - AROS for x86-64 with Zune (MUI), TCP/IP (AROSTCP) and a network card AROS supports.
 - About 30 MB of free disk space.
-- A host that runs `opencode serve` from OpenCode 2.4 (2.4.0 or newer, older than 2.5.0).
+- A host that runs `opencode serve` from OpenCode 2.4 to 2.6 (2.4.0 or newer, older than 2.7.0).
   The app tells you when the host is too old or too new.
 - An account with a model provider on the host (or one of OpenCode's free models).
 
