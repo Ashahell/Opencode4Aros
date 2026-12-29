@@ -594,3 +594,8 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-29-apidiff-open-unions.md
 - Updated: Upstream Tracking
+
+## [2026-12-29] ingest | apidiff compares inline fields all the way down
+- Disposition: Update
+- Raw: raw/port/2026-12-29-apidiff-inline-fields.md
+- Updated: Upstream Tracking

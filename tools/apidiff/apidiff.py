@@ -9,6 +9,8 @@ Classes of change:
             (the generated decoders already tolerate these: OC_UNKNOWN + raw)
   breaking  removed or moved operations, removed fields, new required request parameters,
             type changes, removed enum values or event variants
+Fields are compared all the way down, and so is what an operation says inline (parameters,
+body, responses). It does not know which side sends a field, so it takes the careful view.
 Breaking changes are "bound" when they touch an operation or event listed in the bound
 file, or a schema reachable from one. Exit status: 0 = nothing bound broke, 1 = a bound
 operation or event broke, 2 = usage error.
@@ -99,44 +101,133 @@ def open_names(alts):
     return names, rest
 
 
-def diff_schema(name, a, b, r):
+DOC = ('title', 'description', 'example', 'examples', 'deprecated')
+WALKED = ('properties', 'required', 'enum', 'anyOf', 'oneOf', 'items', 'additionalProperties', 'default') + DOC
+
+
+def alt_key(x):
+    """What makes two union alternatives versions of the same one: kind, enum or not, type tag."""
+    tag = x.get('properties', {}).get('type', {})
+    return kind(x), 'enum' in x, json.dumps(tag.get('const', tag.get('enum')))
+
+
+def diff_union(name, ua, ub, r, at):
+    pre = at + ': ' if at else ''
+    na, nb = open_names(ua), open_names(ub)
+    if na and nb:           # compare the names one by one: a new one is no break
+        for v in sorted(nb[0] - na[0]):
+            r.add('additive', name, f'{pre}named value "{v}" added')
+        for v in sorted(na[0] - nb[0]):
+            r.add('breaking', name, f'{pre}named value "{v}" removed')
+        ua, ub = na[1], nb[1]
+    gone = [x for x in ua if x not in ub]
+    come = [x for x in ub if x not in ua]
+    for x in list(gone):    # the same alternative, changed inside: say what changed
+        k = alt_key(x)
+        old, new = [y for y in gone if alt_key(y) == k], [y for y in come if alt_key(y) == k]
+        if len(old) == len(new) == 1:
+            diff_schema(name, x, new[0], r, at)
+            gone.remove(x)
+            come.remove(new[0])
+    if come:
+        r.add('additive', name, f'{pre}{len(come)} union alternative(s) added')
+    if gone:
+        r.add('breaking', name, f'{pre}{len(gone)} union alternative(s) removed or changed')
+
+
+def diff_schema(name, a, b, r, at=''):
+    """Compare two schemas all the way down; a $ref is compared by name, its target on its own.
+    AT says where inside NAME this is, e.g. "field data.id"."""
+    pre = at + ': ' if at else ''
     if kind(a) != kind(b):
-        r.add('breaking', name, f'type {kind(a)} -> {kind(b)}')
+        r.add('breaking', name, f'{pre or "type "}{kind(a)} -> {kind(b)}')
         return
-    if 'enum' in a or 'enum' in b:
-        ea, eb = set(a.get('enum', [])), set(b.get('enum', []))
-        for v in sorted(eb - ea):
-            r.add('additive', name, f'enum value "{v}" added')
-        for v in sorted(ea - eb):
-            r.add('breaking', name, f'enum value "{v}" removed')
+    if 'enum' in b and 'enum' not in a:
+        r.add('breaking', name, f'{pre}now limited to {len(b["enum"])} value(s)')
+    elif 'enum' in a:
+        ea, eb = a['enum'], b.get('enum', [])
+        for v in eb:
+            if v not in ea:
+                r.add('additive', name, f'{pre}enum value "{v}" added')
+        for v in ea:
+            if v not in eb:
+                r.add('breaking', name, f'{pre}enum value "{v}" removed')
+    def field(p):
+        return f'{at}.{p}' if at else f'field {p}'
     pa, pb = a.get('properties', {}), b.get('properties', {})
     ra, rb = set(a.get('required', [])), set(b.get('required', []))
     for p in sorted(set(pb) - set(pa)):
-        r.add('breaking' if p in rb else 'additive', name, f'field {p} added' + (' (required)' if p in rb else ''))
+        r.add('breaking' if p in rb else 'additive', name, f'{field(p)} added' + (' (required)' if p in rb else ''))
     for p in sorted(set(pa) - set(pb)):
-        r.add('breaking', name, f'field {p} removed')
+        r.add('breaking', name, f'{field(p)} removed')
     for p in sorted(set(pa) & set(pb)):
-        if kind(pa[p]) != kind(pb[p]):
-            r.add('breaking', name, f'field {p}: {kind(pa[p])} -> {kind(pb[p])}')
-        elif p in ra and p not in rb:
-            r.add('breaking', name, f'field {p} no longer required')
+        if p in ra and p not in rb:
+            r.add('breaking', name, f'{field(p)} no longer required')
         elif p in rb and p not in ra:
-            r.add('breaking', name, f'field {p} now required')
+            r.add('breaking', name, f'{field(p)} now required')
+        diff_schema(name, pa[p], pb[p], r, field(p))
+    for key, mark in (('items', '[]'), ('additionalProperties', '{}')):
+        x, y = a.get(key), b.get(key)
+        if isinstance(x, dict) and isinstance(y, dict) and x and y:
+            diff_schema(name, x, y, r, (at or 'value') + mark)
+        elif x != y:
+            opened = y in (None, True, {})
+            r.add('additive' if opened else 'breaking', name, f'{pre}{key} ' + ('opened' if opened else 'restricted'))
     ua, ub = a.get('oneOf') or a.get('anyOf'), b.get('oneOf') or b.get('anyOf')
     if ua is not None and ub is not None:
-        na, nb = open_names(ua), open_names(ub)
-        if na and nb:       # compare the names one by one: a new one is no break
-            for v in sorted(nb[0] - na[0]):
-                r.add('additive', name, f'named value "{v}" added')
-            for v in sorted(na[0] - nb[0]):
-                r.add('breaking', name, f'named value "{v}" removed')
-            ua, ub = na[1], nb[1]
-        ka = {json.dumps(x, sort_keys=True) for x in ua}
-        kb = {json.dumps(x, sort_keys=True) for x in ub}
-        if len(kb - ka):
-            r.add('additive', name, f'{len(kb - ka)} union alternative(s) added')
-        if len(ka - kb):
-            r.add('breaking', name, f'{len(ka - kb)} union alternative(s) removed or changed')
+        diff_union(name, ua, ub, r, at)
+    if a.get('default') != b.get('default'):
+        r.add('additive', name, f'{pre}default changed')
+    for key in sorted(set(a) | set(b)):     # const, pattern, limits, allOf, ...: nothing is skipped
+        if key not in WALKED and a.get(key) != b.get(key):
+            r.add('breaking', name, f'{pre}{key} changed')
+
+
+def diff_content(name, a, b, r, at):
+    """A request body or a response: its media types and their schemas."""
+    ca, cb = a.get('content', {}), b.get('content', {})
+    for m in sorted(set(cb) - set(ca)):
+        r.add('additive', name, f'{at}: {m} added')
+    for m in sorted(set(ca) - set(cb)):
+        r.add('breaking', name, f'{at}: {m} removed')
+    for m in sorted(set(ca) & set(cb)):
+        diff_schema(name, ca[m].get('schema', {}), cb[m].get('schema', {}), r, at)
+        for key in sorted(set(ca[m]) | set(cb[m])):     # e.g. x-effect-stream on the event stream
+            if key not in ('schema',) + DOC and ca[m].get(key) != cb[m].get(key):
+                r.add('breaking', name, f'{at}: {key} changed')
+
+
+def diff_op(k, a, b, r):
+    """What an operation says inline: parameters, request body, responses."""
+    qa = {p['name']: p for p in a.get('parameters', [])}
+    qb = {p['name']: p for p in b.get('parameters', [])}
+    for n in sorted(set(qb) - set(qa)):
+        r.add('breaking' if qb[n].get('required') else 'additive', k,
+              f'parameter {n} added' + (' (required)' if qb[n].get('required') else ''))
+    for n in sorted(set(qa) - set(qb)):
+        r.add('breaking', k, f'parameter {n} removed')
+    for n in sorted(set(qa) & set(qb)):
+        if qb[n].get('required') and not qa[n].get('required'):
+            r.add('breaking', k, f'parameter {n} now required')
+        if qa[n].get('in') != qb[n].get('in'):
+            r.add('breaking', k, f'parameter {n} moved: {qa[n].get("in")} -> {qb[n].get("in")}')
+        diff_schema(k, qa[n].get('schema', {}), qb[n].get('schema', {}), r, f'parameter {n}')
+    ba, bb = a.get('requestBody'), b.get('requestBody')
+    if ba and bb:
+        diff_content(k, ba, bb, r, 'body')
+    if ba and not bb:
+        r.add('breaking', k, 'body removed')
+    elif bb and bb.get('required') and not (ba or {}).get('required'):
+        r.add('breaking', k, 'body now required')
+    elif bb and not ba:
+        r.add('additive', k, 'body added')
+    sa, sb = a.get('responses', {}), b.get('responses', {})
+    for s in sorted(set(sb) - set(sa)):
+        r.add('additive', k, f'response {s} added')
+    for s in sorted(set(sa) - set(sb)):
+        r.add('breaking', k, f'response {s} removed')
+    for s in sorted(set(sa) & set(sb)):
+        diff_content(k, sa[s], sb[s], r, f'response {s}')
 
 
 def main():
@@ -157,13 +248,7 @@ def main():
         (ma, pa, xa), (mb, pb, xb) = oa[k], ob[k]
         if (ma, pa) != (mb, pb):
             r.add('breaking', k, f'moved: {ma} {pa} -> {mb} {pb}')
-        qa = {p['name']: p for p in xa.get('parameters', [])}
-        qb = {p['name']: p for p in xb.get('parameters', [])}
-        for n in sorted(set(qb) - set(qa)):
-            r.add('breaking' if qb[n].get('required') else 'additive', k,
-                  f'parameter {n} added' + (' (required)' if qb[n].get('required') else ''))
-        for n in sorted(set(qa) - set(qb)):
-            r.add('breaking', k, f'parameter {n} removed')
+        diff_op(k, xa, xb, r)
         ca = refs(xa.get('responses', {}), set()) | refs(xa.get('requestBody', {}), set())
         cb = refs(xb.get('responses', {}), set()) | refs(xb.get('requestBody', {}), set())
         if ca != cb:

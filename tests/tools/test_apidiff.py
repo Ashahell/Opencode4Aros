@@ -65,6 +65,57 @@ class ApiDiff(unittest.TestCase):
         rc, out = run(self.open_union(['a'], any_string, num), self.open_union(['a', 'b'], any_string), ['item.get'])
         self.assertEqual(rc, 1); self.assertIn('BOUND  Kind: 1 union alternative(s) removed or changed', out)
 
+    def inline(self, change=None):
+        """The mini spec with an inline field in Item and inline parts in item.get."""
+        s = copy.deepcopy(MINI)
+        data = {'type': 'object', 'required': ['id'], 'properties': {
+            'id': {'type': 'string'}, 'mode': {'type': 'string', 'enum': ['fast', 'slow']},
+            'list': {'type': 'array', 'items': {'type': 'object', 'properties': {'n': {'type': 'integer'}}}},
+            'pick': {'anyOf': [{'type': 'null'}, {'type': 'object', 'properties': {'x': {'type': 'string'}}}]}}}
+        s['components']['schemas']['Item']['properties']['data'] = data
+        op = next(o for p in s['paths'].values() for o in p.values()
+                  if isinstance(o, dict) and o.get('operationId') == 'item.get')
+        op.setdefault('parameters', []).append(
+            {'name': 'order', 'in': 'query', 'schema': {'type': 'string', 'enum': ['asc', 'desc']}})
+        op['responses']['418'] = {'content': {'application/json': {
+            'schema': {'type': 'object', 'properties': {'why': {'type': 'string'}}}}}}
+        if change:
+            change(data['properties'], op)
+        return s
+
+    def breaks(self, change, text):
+        rc, out = run(self.inline(), self.inline(change), ['item.get'])
+        self.assertEqual(rc, 1, out); self.assertIn('BOUND  ' + text, out); self.assertIn(' 1 breaking, 1 bound', out)
+
+    def test_inline_breaks(self):
+        self.breaks(lambda d, op: d.pop('mode'), 'Item: field data.mode removed')
+        self.breaks(lambda d, op: d['mode']['enum'].remove('slow'), 'Item: field data.mode: enum value "slow" removed')
+        self.breaks(lambda d, op: d['list']['items']['properties'].pop('n'), 'Item: field data.list[].n removed')
+        self.breaks(lambda d, op: d['pick']['anyOf'][1]['properties'].pop('x'), 'Item: field data.pick.x removed')
+        self.breaks(lambda d, op: d['id'].update(type='integer'), 'Item: field data.id: string -> integer')
+        self.breaks(lambda d, op: d['id'].update(enum=['a']), 'Item: field data.id: now limited to 1 value(s)')
+        self.breaks(lambda d, op: d['id'].update(pattern='^x'), 'Item: field data.id: pattern changed')
+
+    def test_operation_breaks(self):
+        def order(op):
+            return next(p for p in op['parameters'] if p['name'] == 'order')
+        self.breaks(lambda d, op: order(op)['schema']['enum'].remove('asc'), 'item.get: parameter order: enum value "asc" removed')
+        self.breaks(lambda d, op: order(op).update(required=True), 'item.get: parameter order now required')
+        self.breaks(lambda d, op: op['responses'].pop('418'), 'item.get: response 418 removed')
+        self.breaks(lambda d, op: op['responses']['418']['content']['application/json']['schema']['properties'].pop('why'),
+                    'item.get: response 418.why removed')
+
+    def test_inline_additions_are_no_break(self):
+        def change(d, op):
+            d['more'] = {'type': 'string'}
+            d['mode']['enum'].append('auto')
+            d['list']['items']['properties']['m'] = {'type': 'string'}
+            d['pick']['anyOf'][1]['properties']['y'] = {'type': 'string'}
+            d['id']['description'] = 'words only'
+            op['responses']['500'] = {'description': 'new'}
+        rc, out = run(self.inline(), self.inline(change), ['item.get'])
+        self.assertEqual(rc, 0, out); self.assertIn('5 additive, 0 breaking, 0 bound', out)
+
 
 if __name__ == '__main__':
     unittest.main()
