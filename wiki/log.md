@@ -561,3 +561,13 @@
 - Raw: raw/port/2026-12-29-blood-on-aros.md
 - Updated: Porting Strategy
 - Updated: Risks and Open Questions
+
+## [2026-12-29] ingest | The diff module in Blood: twin of app/oc_diff.c, equal, slower (spike s16)
+- Disposition: Update
+- Raw: raw/port/2026-12-29-blood-diff-spike.md
+- Updated: Blood on AROS
+
+## [2026-12-29] ingest | The diff module in Blood on AROS: equal to the C, and about as fast
+- Disposition: Update
+- Raw: raw/port/2026-12-29-blood-diff-aros-run.md
+- Updated: Blood on AROS

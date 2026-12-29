@@ -1,12 +1,12 @@
 # Blood on AROS
 
 > Sources: project work log, 2026-12-29
-> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md)
+> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md)
 > Updated: 2026-12-29
 
 ## Overview
 
-Blood is a compiled language in early pre-alpha. A full port of this project to it was rejected: the app stays in C. Instead, a local fork of Blood 0.0.26 (`~/Work/blood-aros`, branch `aros`) gained a 64-bit ABIv1 target, so a self-contained module could one day be written in Blood and linked into the C app. That works in QEMU; no module of this project uses it yet, and nothing in the fork is committed (2026-12-29).
+Blood is a compiled language in early pre-alpha. A full port of this project to it was rejected: the app stays in C. Instead, a local fork of Blood 0.0.26 (`~/Work/blood-aros`, branch `aros`) gained a 64-bit ABIv1 target, so a self-contained module could one day be written in Blood and linked into the C app. That works in QEMU. The diff module was written in Blood as a test and matches the C one, but the app uses no Blood. The fork is committed locally (`3bdeeae6c`), not pushed (2026-12-29).
 
 ## Why the app stays in C
 
@@ -40,6 +40,19 @@ Limits that matter here:
 - A stack overflow is not caught.
 
 Candidates for a first module: `oc_diff.c` (133 lines) and `oc_sse.c` (244 lines). The session store (1,329 lines) would gain most from memory safety but depends on jansson.
+
+## Spike s16: the diff module in Blood (2026-12-29)
+
+`spikes/s16-blood-diff/` holds a Blood twin of `app/oc_diff.c`: the caller owns every buffer, text comes back as offset and length, and `glue.c` presents the unchanged `oc_diff.h` interface. The app does not use it.
+
+- **Equal.** `difftest` compares every field of every row and pair: 101287 inputs, 0 differences, on Linux (also under ASan/UBSan) and on AROS. It can fail: with the CR rule removed it reports 16021 differences. `test_diff.c` (24 checks) and `fuzz_diff.c` (140 inputs) pass unmodified.
+- **About as fast on AROS** (QEMU, one run): 0.92 to 1.09 times the C's time through the glue.
+- **Slower on Linux:** 1.37 to 14.58 times, most on very long lines. The Blood call itself takes about the same time on both systems for the larger patches; the C is what differs. The likely cause, not measured, is the C library's text and memory functions.
+- The glue takes more than half of the time on AROS: it copies the rows once more than needed.
+- Numbers too big for an int: undefined in C; Blood keeps the low 32 bits and goes on.
+- Not run: the Dell, and the module inside the app.
+
+So speed is no reason against Blood for such a module; its pre-alpha state still is. `oc_sse.c`, which reads data straight from the network, is the better next candidate.
 
 ## Lessons
 

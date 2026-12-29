@@ -1,0 +1,312 @@
+/// The Blood twin of app/oc_diff.c (spike s16): parse a unified patch, or plain text,
+/// into rows and side-by-side pairs, with the C's exact quirks.
+///
+/// The caller owns every buffer: `s`, `lines` and `pairs` are caller arrays, `out` a
+/// caller struct. A row's text is given back as `off`/`len` into `s`, never as a
+/// pointer. `lines` and `pairs` must be large enough (one row per input line at most,
+/// one pair per row at most); a write past the end traps, and in the static library the
+/// call then returns 0 and sets `blood_last_trap_code()`, so the C glue can turn it
+/// into the NULL the C code returns on failure.
+namespace bd;
+
+/// One row: the kind and numbers of oc_diff_line; the text lives at s[off .. off+len].
+@repr(C) @derive(Copy)
+pub struct BdLine { kind: i32, old_no: i32, new_no: i32, len: i32, off: u64 }
+
+/// One side-by-side cell pair: indexes into lines, -1 for an empty cell.
+@repr(C) @derive(Copy)
+pub struct BdPair { left: i32, right: i32 }
+
+/// What bd_parse/bd_text produced.
+@repr(C) @derive(Copy)
+pub struct BdSummary { n: i32, np: i32, adds: i32, dels: i32 }
+
+const SAME: i32 = ' '
+const ADD: i32 = '+'
+const DEL: i32 = '-'
+const HUNK: i32 = '@'
+const NOTE: i32 = '\\'
+
+/// The six bytes C isspace() skips.
+priv fn is_space(c: u8) -> bool {
+    c == ' ' || c == '\t' || c == '\n' || c == 11 || c == 12 || c == '\r'
+}
+
+/// C strchr(s, c) from `from`: the offset of the first c, or s.len() when there is none.
+/// Like strchr it scans past the end of one line to the end of the buffer.
+priv fn find_byte(s: [u8], from: u64, c: u8) -> u64 {
+    let i: u64 = from
+    while i < s.len() && s[i] != c { i += 1 }
+    i
+}
+
+/// C atoi on s[from..]: skip white space, take one sign, stop at the first other byte.
+/// Digits accumulate mod 2^32, so a number that does not fit an int wraps instead of
+/// trapping (C leaves that undefined); the result is the low 32 bits of the digit run.
+priv fn c_atoi(s: [u8], from: u64) -> i32 {
+    let i: u64 = from
+    while i < s.len() && is_space(s[i]) { i += 1 }
+    let neg: bool = false
+    if i < s.len() && (s[i] == '+' || s[i] == '-') {
+        neg = s[i] == '-'
+        i += 1
+    }
+    let acc: u32 = 0
+    while i < s.len() {
+        let c: u8 = s[i]
+        if c < '0' || c > '9' { break }
+        acc = acc.wrapping_mul(10).wrapping_add((c - '0').to_u32())
+        i += 1
+    }
+    if neg { 0u32.wrapping_sub(acc).to_i32() } else { acc.to_i32() }
+}
+
+/// The C add(): one row, one trailing '\r' dropped, whatever the kind.
+priv fn push_row(s: [u8], mut lines: [BdLine], n: u64, kind: i32, o: i32, nn: i32, off: u64, len: u64) {
+    let l: u64 = len
+    if l > 0 && s[off + l - 1] == '\r' { l = l - 1 }
+    lines[n] = BdLine { kind: kind, old_no: o, new_no: nn, len: l.to_i32(), off: off }
+}
+
+/// The C make_pairs(): a block of deletions beside a block of additions row by row,
+/// every other row on both sides. Returns the pair count.
+priv fn make_pairs(lines: [BdLine], mut pairs: [BdPair], n: u64) -> u64 {
+    let np: u64 = 0
+    let pi: u64 = 0
+    while pi < n {
+        let k: i32 = lines[pi].kind
+        if k == DEL || k == ADD {
+            let ds: u64 = pi
+            let de: u64 = ds
+            while de < n && lines[de].kind == DEL { de += 1 }
+            let asx: u64 = de
+            let ae: u64 = de
+            while ae < n && lines[ae].kind == ADD { ae += 1 }
+            let nd: u64 = de - ds
+            let na: u64 = ae - asx
+            let rows: u64 = if nd > na { nd } else { na }
+            for r in 0..rows {
+                let left: i32 = if r < nd { (ds + r).to_i32() } else { -1 }
+                let right: i32 = if r < na { (asx + r).to_i32() } else { -1 }
+                pairs[np] = BdPair { left: left, right: right }
+                np += 1
+            }
+            pi = ae
+        } else {
+            pairs[np] = BdPair { left: pi.to_i32(), right: pi.to_i32() }
+            np += 1
+            pi += 1
+        }
+    }
+    np
+}
+
+/// The C oc_diff_parse(): a unified patch as rows and pairs. `s` is the patch without
+/// its NUL (the C strdup stops at the first NUL byte). Returns the row count.
+///
+/// The C quirks kept on purpose:
+/// - a "@@" line takes its numbers from the first '-' and '+' anywhere later in the
+///   buffer (strchr scans past the line), so a header without both gets numbers from
+///   following lines, and none at all when the buffer has neither;
+/// - "--- " followed by a line starting "+++ " ends the hunk and adds no row;
+/// - an unknown first character ends the hunk; an empty line inside a hunk is context;
+/// - counters and numbers wrap mod 2^32 where C is undefined (the low 32 bits are kept).
+@export("bd_parse")
+pub fn bd_parse(s: [u8], mut lines: [BdLine], mut pairs: [BdPair], mut out: BdSummary) -> i64 {
+    let n: u64 = 0
+    let o: i64 = 0
+    let nn: i64 = 0
+    let in_hunk: bool = false
+    let adds: u64 = 0
+    let dels: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        let nl: u64 = find_byte(s, i, '\n')
+        let has_nl: bool = nl < s.len()
+        let len: u64 = if has_nl { nl - i } else { s.len() - i }
+        let c0: u8 = s[i]
+        if len >= 2 && s[i] == '@' && s[i + 1] == '@' {
+            let m: u64 = find_byte(s, i, '-')
+            let p: u64 = find_byte(s, i, '+')
+            if m < s.len() && p < s.len() {
+                o = c_atoi(s, m + 1).to_i64()
+                nn = c_atoi(s, p + 1).to_i64()
+                in_hunk = true
+                push_row(s, mut lines, n, HUNK, 0, 0, i, len)
+                n += 1
+            }
+        } else if !in_hunk {
+            // File headers before the first hunk: skipped, as in the C.
+        } else if c0 == '+' {
+            push_row(s, mut lines, n, ADD, 0, nn.to_i32(), i + 1, len - 1)
+            n += 1
+            nn += 1
+            adds += 1
+        } else if c0 == '-' {
+            if len >= 4 && s[i + 1] == '-' && s[i + 2] == '-' && s[i + 3] == ' '
+                && has_nl && nl + 5 <= s.len()
+                && s[nl + 1] == '+' && s[nl + 2] == '+' && s[nl + 3] == '+' && s[nl + 4] == ' ' {
+                in_hunk = false
+            } else {
+                push_row(s, mut lines, n, DEL, o.to_i32(), 0, i + 1, len - 1)
+                n += 1
+                o += 1
+                dels += 1
+            }
+        } else if c0 == ' ' || len == 0 {
+            let off: u64 = if len > 0 { i + 1 } else { i }
+            let tlen: u64 = if len > 0 { len - 1 } else { 0 }
+            push_row(s, mut lines, n, SAME, o.to_i32(), nn.to_i32(), off, tlen)
+            n += 1
+            o += 1
+            nn += 1
+        } else if c0 == '\\' {
+            push_row(s, mut lines, n, NOTE, 0, 0, i, len)
+            n += 1
+        } else {
+            in_hunk = false
+        }
+        if !has_nl { break }
+        i = nl + 1
+    }
+    let np: u64 = make_pairs(lines, mut pairs, n)
+    out.n = n.to_i32()
+    out.np = np.to_i32()
+    out.adds = adds.to_i32()
+    out.dels = dels.to_i32()
+    n.to_i64()
+}
+
+/// The C oc_diff_text(): every line of plain text as a context row, numbered on both
+/// sides. NUL bytes are kept; only '\n' ends a line. Returns the row count.
+@export("bd_text")
+pub fn bd_text(s: [u8], mut lines: [BdLine], mut pairs: [BdPair], mut out: BdSummary) -> i64 {
+    let n: u64 = 0
+    let no: u64 = 1
+    let i: u64 = 0
+    while i < s.len() {
+        let start: u64 = i
+        while i < s.len() && s[i] != '\n' { i += 1 }
+        push_row(s, mut lines, n, SAME, no.to_i32(), no.to_i32(), start, i - start)
+        n += 1
+        no += 1
+        i += 1
+    }
+    let np: u64 = make_pairs(lines, mut pairs, n)
+    out.n = n.to_i32()
+    out.np = np.to_i32()
+    out.adds = 0
+    out.dels = 0
+    n.to_i64()
+}
+
+pub fn main() {}
+
+test "a hunk keeps its header and numbers context, deletions and additions" {
+    let s: [u8] = b"@@ -1,2 +1,3 @@\n ctx\n-del\n+add1\n+add2\n"
+    let lines: [BdLine; 5] = [BdLine { kind: 0, old_no: 0, new_no: 0, len: 0, off: 0 }; 5]
+    let pairs: [BdPair; 5] = [BdPair { left: 0, right: 0 }; 5]
+    let out: BdSummary = BdSummary { n: 0, np: 0, adds: 0, dels: 0 }
+    let r: i64 = bd_parse(s, mut lines, mut pairs, mut out)
+    assert r == 5 && out.n == 5 && out.np == 4 && out.adds == 2 && out.dels == 1
+    assert lines[0].kind == HUNK && lines[0].old_no == 0 && lines[0].new_no == 0
+    assert lines[0].len == 15 && lines[0].off == 0
+    assert lines[1].kind == SAME && lines[1].old_no == 1 && lines[1].new_no == 1 && lines[1].len == 3
+    assert lines[2].kind == DEL && lines[2].old_no == 2 && lines[2].new_no == 0 && lines[2].len == 3
+    assert lines[3].kind == ADD && lines[3].old_no == 0 && lines[3].new_no == 2
+    assert lines[4].kind == ADD && lines[4].new_no == 3 && lines[4].len == 4
+    assert pairs[0].left == 0 && pairs[0].right == 0
+    assert pairs[1].left == 1 && pairs[1].right == 1
+    assert pairs[2].left == 2 && pairs[2].right == 3
+    assert pairs[3].left == -1 && pairs[3].right == 4
+}
+
+test "the strchr trap: hunk numbers come from later lines, and the C atoi skips white space" {
+    let s: [u8] = b"@@ x\n-5 +3 y\n"
+    let lines: [BdLine; 2] = [BdLine { kind: 0, old_no: 0, new_no: 0, len: 0, off: 0 }; 2]
+    let pairs: [BdPair; 3] = [BdPair { left: 0, right: 0 }; 3]
+    let out: BdSummary = BdSummary { n: 0, np: 0, adds: 0, dels: 0 }
+    assert bd_parse(s, mut lines, mut pairs, mut out) == 2
+    assert lines[0].kind == HUNK && lines[0].len == 4
+    assert lines[1].kind == DEL && lines[1].old_no == 5 && lines[1].len == 6 && lines[1].off == 6
+    let s2: [u8] = b"@@ -  12 +\t-7x @@\n-x\n z\n"
+    let lines2: [BdLine; 3] = [BdLine { kind: 0, old_no: 0, new_no: 0, len: 0, off: 0 }; 3]
+    let out2: BdSummary = BdSummary { n: 0, np: 0, adds: 0, dels: 0 }
+    let pairs2: [BdPair; 4] = [BdPair { left: 0, right: 0 }; 4]
+    assert bd_parse(s2, mut lines2, mut pairs2, mut out2) == 3
+    assert lines2[1].kind == DEL && lines2[1].old_no == 12
+    // The '+' marker's atoi sees "\t-7x": white space, a sign, then the digits: -7.
+    assert lines2[2].kind == SAME && lines2[2].old_no == 13 && lines2[2].new_no == -7
+}
+
+test "one trailing CR is dropped in every kind of row; an empty line is context" {
+    let s: [u8] = b"@@ -1 +1 @@\r\n a\r\n\n+b\r\n"
+    let lines: [BdLine; 4] = [BdLine { kind: 0, old_no: 0, new_no: 0, len: 0, off: 0 }; 4]
+    let pairs: [BdPair; 5] = [BdPair { left: 0, right: 0 }; 5]
+    let out: BdSummary = BdSummary { n: 0, np: 0, adds: 0, dels: 0 }
+    assert bd_parse(s, mut lines, mut pairs, mut out) == 4
+    assert lines[0].kind == HUNK && lines[0].len == 11
+    assert lines[1].kind == SAME && lines[1].len == 1 && s[lines[1].off] == 'a'
+    assert lines[2].kind == SAME && lines[2].len == 0 && lines[2].old_no == 2 && lines[2].new_no == 2
+    assert lines[3].kind == ADD && lines[3].len == 1 && lines[3].new_no == 3
+}
+
+test "\"--- \" before \"+++ \" ends the hunk without a row; an unknown character ends it too" {
+    let s: [u8] = b"@@ -1 +1 @@\n a\n--- f\n+++ f\n@@ -2 +2 @@\n b\nIndex: g\n c\n"
+    let lines: [BdLine; 4] = [BdLine { kind: 0, old_no: 0, new_no: 0, len: 0, off: 0 }; 4]
+    let pairs: [BdPair; 5] = [BdPair { left: 0, right: 0 }; 5]
+    let out: BdSummary = BdSummary { n: 0, np: 0, adds: 0, dels: 0 }
+    assert bd_parse(s, mut lines, mut pairs, mut out) == 4
+    assert lines[0].kind == HUNK && lines[1].kind == SAME
+    assert lines[2].kind == HUNK && lines[2].old_no == 0
+    // "Index: g" ended the hunk, so " c" is a file header and is skipped.
+    assert out.adds == 0 && out.dels == 0
+}
+
+test "a number too big for an int wraps to its low 32 bits and does not trap" {
+    // The '-' is consumed by strchr as the marker, so the digit run parses unsigned:
+    // (10^20 - 1) mod 2^32 = 2^20 * (5^20 mod 2^12) - 1 = 1661992960 - 1 = 1661992959.
+    let s: [u8] = b"@@ -99999999999999999999 +1 @@\n-x\n"
+    let lines: [BdLine; 2] = [BdLine { kind: 0, old_no: 0, new_no: 0, len: 0, off: 0 }; 2]
+    let pairs: [BdPair; 3] = [BdPair { left: 0, right: 0 }; 3]
+    let out: BdSummary = BdSummary { n: 0, np: 0, adds: 0, dels: 0 }
+    assert bd_parse(s, mut lines, mut pairs, mut out) == 2
+    assert lines[0].kind == HUNK
+    assert lines[1].kind == DEL && lines[1].old_no == 1661992959
+}
+
+test "a counter past INT_MAX wraps like the C truncation and keeps going" {
+    let s: [u8] = b"@@ -2147483647 +1 @@\n-x\n-y\n"
+    let lines: [BdLine; 3] = [BdLine { kind: 0, old_no: 0, new_no: 0, len: 0, off: 0 }; 3]
+    let pairs: [BdPair; 4] = [BdPair { left: 0, right: 0 }; 4]
+    let out: BdSummary = BdSummary { n: 0, np: 0, adds: 0, dels: 0 }
+    assert bd_parse(s, mut lines, mut pairs, mut out) == 3
+    assert lines[1].old_no == 2147483647
+    let wrapped: i32 = -2147483648
+    assert lines[2].old_no == wrapped
+}
+
+test "bd_text numbers every line on both sides, keeps NUL bytes, drops one CR" {
+    let s: [u8] = b"a\x00b\r\nc\n\n"
+    let lines: [BdLine; 3] = [BdLine { kind: 0, old_no: 0, new_no: 0, len: 0, off: 0 }; 3]
+    let pairs: [BdPair; 4] = [BdPair { left: 0, right: 0 }; 4]
+    let out: BdSummary = BdSummary { n: 0, np: 0, adds: 0, dels: 0 }
+    assert bd_text(s, mut lines, mut pairs, mut out) == 3
+    assert out.np == 3 && out.adds == 0 && out.dels == 0
+    assert lines[0].kind == SAME && lines[0].old_no == 1 && lines[0].new_no == 1 && lines[0].len == 3
+    assert s[lines[0].off + 1] == 0
+    assert lines[1].kind == SAME && lines[1].old_no == 2 && lines[1].len == 1
+    assert lines[2].kind == SAME && lines[2].old_no == 3 && lines[2].len == 0
+    assert pairs[0].left == 0 && pairs[0].right == 0
+}
+
+test "an empty input gives no rows and no pairs" {
+    let lines: [BdLine; 1] = [BdLine { kind: 0, old_no: 0, new_no: 0, len: 0, off: 0 }; 1]
+    let pairs: [BdPair; 2] = [BdPair { left: 0, right: 0 }; 2]
+    let out: BdSummary = BdSummary { n: 0, np: 0, adds: 0, dels: 0 }
+    let empty: [u8; 0] = []
+    assert bd_parse(empty, mut lines, mut pairs, mut out) == 0
+    assert out.n == 0 && out.np == 0
+    assert bd_text(empty, mut lines, mut pairs, mut out) == 0
+    assert out.n == 0 && out.np == 0
+}
