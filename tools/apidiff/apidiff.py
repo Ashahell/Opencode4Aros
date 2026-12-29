@@ -3,6 +3,7 @@
 and whether any of it breaks what the AROS client uses.
 
   apidiff.py OLD.json NEW.json [--bound tools/apidiff/bound.txt] [--md report.md]
+             [--reviewed tools/apidiff/reviewed.txt --to TAG]
 
 Classes of change:
   additive  new operations, schemas, optional fields, enum values, event variants
@@ -13,7 +14,8 @@ Fields are compared all the way down, and so is what an operation says inline (p
 body, responses). It does not know which side sends a field, so it takes the careful view.
 Breaking changes are "bound" when they touch an operation or event listed in the bound
 file, or a schema reachable from one. Exit status: 0 = nothing bound broke, 1 = a bound
-operation or event broke, 2 = usage error.
+operation or event broke, 2 = usage error. A bound break listed for TAG in the reviewed
+file is shown as reviewed and does not count for the exit status.
 """
 import argparse, json, sys
 from collections import defaultdict
@@ -230,13 +232,33 @@ def diff_op(k, a, b, r):
         diff_content(k, sa[s], sb[s], r, f'response {s}')
 
 
+def load_reviewed(path, tag):
+    """{break: reason} for TAG. Lines are "TAG | break | reason"; all three are needed."""
+    out = {}
+    for no, line in enumerate(open(path), 1):
+        if not line.strip() or line.startswith('#'):
+            continue
+        parts = [x.strip() for x in line.split(' | ', 2)]
+        if len(parts) != 3 or not all(parts):
+            print(f'{path}:{no}: want "TAG | break | reason"', file=sys.stderr)
+            sys.exit(2)
+        if parts[0] == tag:
+            out[parts[1]] = parts[2]
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('old')
     ap.add_argument('new')
     ap.add_argument('--bound', help='file of operation ids and event types the client uses ("event:" prefix)')
     ap.add_argument('--md', help='write a Markdown report here')
+    ap.add_argument('--reviewed', help='file of bound breaks found harmless, per version')
+    ap.add_argument('--to', help='the version NEW is, for --reviewed')
     args = ap.parse_args()
+    if bool(args.reviewed) != bool(args.to):
+        ap.error('--reviewed and --to go together')
+    known = load_reviewed(args.reviewed, args.to) if args.reviewed else {}
     A, B = json.load(open(args.old)), json.load(open(args.new))
     r = Report()
     oa, ob = ops(A), ops(B)
@@ -291,17 +313,27 @@ def main():
     bound = [(s, t) for s, t in r.items['breaking']
              if s in bound_ops or s in reach or (s.startswith('event:') and s[6:] in bound_events)]
 
+    reviewed = [(s, f'{t} (reviewed: {known[f"{s}: {t}"]})') for s, t in bound if f'{s}: {t}' in known]
+    allbound = bound
+    bound = [(s, t) for s, t in bound if f'{s}: {t}' not in known]
+    for k in sorted(set(known) - {f'{s}: {t}' for s, t in allbound}):
+        print(f'  warning: reviewed break not found in {args.to}: {k}')
+
     na, nb = len(r.items['additive']), len(r.items['breaking'])
     head = (f'apidiff {args.old} -> {args.new}: {len(ob)} operations (was {len(oa)}), {len(SB)} schemas '
-            f'(was {len(SA)}), {len(vb)} events (was {len(va)}); {na} additive, {nb} breaking, {len(bound)} bound')
+            f'(was {len(SA)}), {len(vb)} events (was {len(va)}); {na} additive, {nb} breaking, {len(bound)} bound'
+            + (f', {len(reviewed)} reviewed' if reviewed else ''))
     print(head)
     for s, t in bound:
         print(f'  BOUND  {s}: {t}')
+    for s, t in reviewed:
+        print(f'  reviewed  {s}: {t}')
     if args.md:
         with open(args.md, 'w') as f:
             f.write(f'# API diff\n\n{head}\n\n')
             for title, rows in (('Breaking, used by the AROS client', bound),
-                                ('Breaking, not used', [x for x in r.items['breaking'] if x not in bound]),
+                                ('Breaking, reviewed and harmless', reviewed),
+                                ('Breaking, not used', [x for x in r.items['breaking'] if x not in allbound]),
                                 ('Additive', r.items['additive'])):
                 f.write(f'## {title} ({len(rows)})\n\n')
                 for s, t in rows:

@@ -599,3 +599,8 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-29-apidiff-inline-fields.md
 - Updated: Upstream Tracking
+
+## [2026-12-29] ingest | A list of reviewed upstream breaks
+- Disposition: Update
+- Raw: raw/port/2026-12-29-reviewed-breaks.md
+- Updated: Upstream Tracking

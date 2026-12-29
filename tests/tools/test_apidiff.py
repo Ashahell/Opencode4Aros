@@ -6,13 +6,17 @@ MINI = json.load(open(os.path.join(ROOT, 'tests/ocgen/mini-openapi.json')))
 TOOL = os.path.join(ROOT, 'tools/apidiff/apidiff.py')
 
 
-def run(old, new, bound):
+def run(old, new, bound, reviewed=None):
     with tempfile.TemporaryDirectory() as d:
         paths = []
         for n, spec in (('a', old), ('b', new)):
             p = os.path.join(d, n + '.json'); json.dump(spec, open(p, 'w')); paths.append(p)
         bp = os.path.join(d, 'bound.txt'); open(bp, 'w').write('\n'.join(bound))
-        r = subprocess.run([sys.executable, TOOL, *paths, '--bound', bp], capture_output=True, text=True)
+        more = []
+        if reviewed is not None:
+            rp = os.path.join(d, 'reviewed.txt'); open(rp, 'w').write(reviewed)
+            more = ['--reviewed', rp, '--to', 'v2']
+        r = subprocess.run([sys.executable, TOOL, *paths, '--bound', bp, *more], capture_output=True, text=True)
         return r.returncode, r.stdout
 
 
@@ -115,6 +119,26 @@ class ApiDiff(unittest.TestCase):
             op['responses']['500'] = {'description': 'new'}
         rc, out = run(self.inline(), self.inline(change), ['item.get'])
         self.assertEqual(rc, 0, out); self.assertIn('5 additive, 0 breaking, 0 bound', out)
+
+    def test_reviewed(self):
+        b = copy.deepcopy(MINI)
+        del b['components']['schemas']['Item']['properties']['note']
+        line = 'Item: field note removed'
+        rc, out = run(MINI, b, ['item.get'], f'# why\nv2 | {line} | not read\n')
+        self.assertEqual(rc, 0, out)
+        self.assertIn('0 bound, 1 reviewed', out); self.assertIn(f'reviewed  {line} (reviewed: not read)', out)
+        # another version, another break, or a second break next to the reviewed one: still a stop
+        for text in (f'v3 | {line} | not read\n', 'v2 | Item: field id removed | not read\n'):
+            rc, out = run(MINI, b, ['item.get'], text)
+            self.assertEqual(rc, 1, out); self.assertIn('BOUND  ' + line, out)
+        self.assertIn('warning: reviewed break not found in v2: Item: field id removed', out)
+        del b['components']['schemas']['Kind']['enum'][0]
+        rc, out = run(MINI, b, ['item.get'], f'v2 | {line} | not read\n')
+        self.assertEqual(rc, 1, out); self.assertIn('1 bound, 1 reviewed', out)
+
+    def test_reviewed_needs_a_reason(self):
+        for text in ('v2 | Item: field note removed\n', 'v2 | Item: field note removed | \n'):
+            self.assertEqual(run(MINI, MINI, ['item.get'], text)[0], 2)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,8 @@
+# Breaking changes that reach something in bound.txt, looked at and found harmless for the client.
+# ci/upstream.sh does not stop on them; the report still shows them.
+#
+# Format: TAG | the line as apidiff.py prints it after "BOUND" | why it is harmless
+# An entry counts only for an update to exactly that TAG. Check the client sources before adding one.
+
+v2.6.7 | Config.InfoEncoded: field experimental.google_ai_plan removed | an experimental host setting; no client source reads it
+v2.6.7 | Config.InfoEncoded: field experimental.mcp_skills removed | an experimental host setting; no client source reads it

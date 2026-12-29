@@ -3,7 +3,7 @@
 #   ci/upstream.sh                      pinned tag and the newest upstream tag (exit 0: a newer one, 5: none)
 #   ci/upstream.sh TAG|latest --check   fetch TAG, API diff and a generated-code diff; changes nothing
 #   ci/upstream.sh TAG|latest [--release]
-#       fetch TAG, API diff (stop when a bound operation or event broke), move the upstream
+#       fetch TAG, API diff (stop when a bound operation or event broke, unless reviewed.txt has it), move the upstream
 #       submodule to TAG, make gen, gen-check, test (with the fuzz corpus), fuzz (FUZZ_SECS, default
 #       60 s per target), test-live, aros, aros-dell. --release also
 #       raises the patch version in app/oc_version.h, writes dist/notes/<V>.md and signs a dev
@@ -52,12 +52,14 @@ git -C $U show "$TAG:packages/protocol/openapi.json" >$W/new.json
 
 step "API diff $cur -> $TAG"
 set +e
-$PY tools/apidiff/apidiff.py $W/old.json $W/new.json --bound tools/apidiff/bound.txt --md $W/apidiff-$TAG.md >$W/apidiff.log 2>&1
+$PY tools/apidiff/apidiff.py $W/old.json $W/new.json --bound tools/apidiff/bound.txt \
+  --reviewed tools/apidiff/reviewed.txt --to "$TAG" --md $W/apidiff-$TAG.md >$W/apidiff.log 2>&1
 arc=$?
 set -e
 tail -5 $W/apidiff.log
 if [ $arc = 1 ]; then
   echo "FAIL upstream $TAG breaks an operation or event the client uses; the build stays on $cur (report: $W/apidiff-$TAG.md)"
+  echo "if a break is harmless for the client, add it with a reason to tools/apidiff/reviewed.txt"
   exit 1
 fi
 [ $arc = 0 ] || { echo "FAIL apidiff (log: $W/apidiff.log)"; exit 1; }
@@ -68,7 +70,7 @@ if [ $mode = check ]; then
   $PY tools/ocgen/ocgen.py $W/new.json --out build/upstream/gen --upstream-tag $TAG >$W/gen.log
   diff -r ocore/gen build/upstream/gen >$W/gen.diff || true
   echo "ocore/gen would change by $(grep -c '^[<>]' $W/gen.diff) line(s) (diff: $W/gen.diff)"
-  echo "PASS upstream $TAG checked: nothing bound broke (report: $W/apidiff-$TAG.md)"
+  echo "PASS upstream $TAG checked: nothing bound broke, apart from reviewed breaks (report: $W/apidiff-$TAG.md)"
   exit 0
 fi
 
