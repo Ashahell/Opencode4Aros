@@ -24,8 +24,8 @@ There are two builds. Pick the archive that matches your AROS:
 
 | Archive | For |
 |---|---|
-| `OpenCode-1.0.0-aros-x86_64.lha` | AROS x86-64 ABI v1 systems whose `struct Task` ends with `tc_SpinLock` |
-| `OpenCode-1.0.0-aros-x86_64-dell.lha` | AROS x86-64 SMP systems built from AROS sources after commit `21200a1a87`, which removed it |
+| `OpenCode-1.0.1-aros-x86_64.lha` | AROS x86-64 ABI v1 systems whose `struct Task` ends with `tc_SpinLock` |
+| `OpenCode-1.0.1-aros-x86_64-dell.lha` | AROS x86-64 SMP systems built from AROS sources after commit `21200a1a87`, which removed it |
 
 If OpenCode fails right at start with a "Program failed" requester, you have the other
 layout: install the other archive. See [Troubleshooting](#troubleshooting).
@@ -51,7 +51,7 @@ Unpack the archive anywhere, for example in `RAM:`, with LhA (on Aminet as `util
 if your AROS has none):
 
 ```
-lha x OpenCode-1.0.0-aros-x86_64.lha RAM:
+lha x OpenCode-1.0.1-aros-x86_64.lha RAM:
 ```
 
 This gives a drawer `RAM:OpenCode`. The drawer itself has no icon yet, so open it from the
@@ -232,6 +232,9 @@ Settings live in `ENVARC:OpenCode/update`, one `key=value` per line:
 | check | `0` turns the checks off | 1 |
 | feed | where the release feeds are | the project's GitHub releases |
 | ca | certificate file for HTTPS | `cacert.pem` in the OpenCode drawer |
+
+Version 1.0.0 and older cannot update themselves to 1.0.1 or newer ("feed: bad signature"):
+the signing key changed. Install 1.0.1 by hand once, as in [Installing](#installing).
 
 OpenCode built by the AROS build (from AROS Ports) does not check for updates: AROS updates it.
 

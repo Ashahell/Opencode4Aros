@@ -208,7 +208,9 @@ Why: the released 1.0.0 worker crashes AROS when started with the default stack,
 
 - [x] Get an SDK for the `aros-x86_64` target (deleted by mistake on 2026-12-23). Rebuilt on 2026-12-30 from AROS commit 9c39558be3; the target builds with `make aros` and passes in QEMU: [the record](raw/port/2026-12-30-aros-x86_64-sdk-rebuilt.md). No backup of the SDK exists yet.
 - [x] Test the app against OpenCode 2.6.7, then raise `OC_HOST_MAX` in `app/oc_version.h` (now 2.7.0). Done 2026-12-29 in QEMU: [the record](raw/port/2026-12-29-aros-against-2.6.7.md). The live test passed on the Dell on 2026-12-30; the app window, ARexx and `oclive` have not run there against 2.6.7: [the record](raw/port/2026-12-30-live-test-on-the-dell.md).
-- [ ] Version, date and `dist/notes/1.0.1.md`; `ci/release.sh 1.0.1`; run the packages on AROS (`test_h2_lib` passes with the `aros-x86_64` build in QEMU; the `make aros-dell` build of it has not run).
+- [x] Version, date and `dist/notes/1.0.1.md`; both packages built, and installed, updated and run in QEMU on 2026-12-30: [the record](raw/port/2026-12-30-release-1.0.1-prepared.md). Not run on the Dell.
+- [x] The release signing key was lost; a new one was made on 2026-12-30 (owner's decision). People on 1.0.0 install 1.0.1 by hand.
+- [ ] Before publishing: the owner copies `~/.config/opencode-aros/release-ed25519.key` to at least two places off this machine.
 - [ ] Publish only with the owner's OK.
 
 ## 9. Decisions needed from you
