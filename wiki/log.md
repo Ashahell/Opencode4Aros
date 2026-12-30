@@ -621,3 +621,8 @@
 - Raw: raw/port/2026-12-30-live-test-on-the-dell.md
 - Updated: Phase 7 Hardening
 - Updated: Upstream Tracking
+
+## [2026-12-30] ingest | The aros-x86_64 SDK rebuilt, and that target run on AROS
+- Disposition: Update; Outdated
+- Raw: raw/port/2026-12-30-aros-x86_64-sdk-rebuilt.md
+- Updated: Phase 6 Updater

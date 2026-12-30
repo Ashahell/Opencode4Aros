@@ -10,4 +10,7 @@ export AROS_SDK=$AROS_SDKROOT/Developer
 export AROS_HOSTTOOLS=$AROS_SDKROOT/tools
 export AROS_CC=$OC_ROOT/ci/x86_64-aros-cc
 export AROS_CFLAGS="-O2 -Wall -fno-stack-protector -fno-strict-aliasing"
-export AROS_DEPS=${AROS_DEPS:-$OC_ROOT/build/deps/aros}   # cross-built curl/openssl/jansson prefix
+# Cross-built curl/openssl/jansson (ci/build-deps.sh), one set per SDK: a set only links with the
+# AROS version it was built for.
+case ${AROS_SDKROOT%/} in *sdk-dell) deps=aros-dell ;; *) deps=aros ;; esac
+export AROS_DEPS=${AROS_DEPS:-$OC_ROOT/build/deps/$deps}

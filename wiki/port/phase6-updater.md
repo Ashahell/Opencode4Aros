@@ -1,8 +1,8 @@
 # Phase 6 Updater and Release Pipeline
 
 > Sources: project work log, 2026-12-04
-> Raw: [SDK lost, build fixed](../../raw/port/2026-12-23-aros-sdk-lost-and-build-fix.md); [OpenCode moves from AROS Contrib to AROS Ports](../../raw/port/2026-12-07-aros-ports-pull-request.md); [Release 1.0.0: GitHub, the contrib pull request and the Dell](../../raw/port/2026-12-07-release-1.0.0-contrib-dell.md); [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2: host range, lh5, upstream job, Aminet](../../raw/port/2026-12-04-phase6-slice2.md); [Phase 6: first release and upstream timer](../../raw/port/2026-12-04-phase6-first-release.md); [Phase 6: an AROS contrib recipe](../../raw/port/2026-12-04-phase6-contrib-recipe.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md); [Starting without a TCP/IP stack](../../raw/port/2026-12-05-start-without-tcpip.md); [Upstream v2.4.5](../../raw/port/2026-12-05-upstream-v2.4.5.md)
-> Updated: 2026-12-29
+> Raw: [aros-x86_64 SDK rebuilt](../../raw/port/2026-12-30-aros-x86_64-sdk-rebuilt.md); [SDK lost, build fixed](../../raw/port/2026-12-23-aros-sdk-lost-and-build-fix.md); [OpenCode moves from AROS Contrib to AROS Ports](../../raw/port/2026-12-07-aros-ports-pull-request.md); [Release 1.0.0: GitHub, the contrib pull request and the Dell](../../raw/port/2026-12-07-release-1.0.0-contrib-dell.md); [Phase 6 slice 1: updater](../../raw/port/2026-12-04-phase6-updater.md); [Phase 6 slice 2: host range, lh5, upstream job, Aminet](../../raw/port/2026-12-04-phase6-slice2.md); [Phase 6: first release and upstream timer](../../raw/port/2026-12-04-phase6-first-release.md); [Phase 6: an AROS contrib recipe](../../raw/port/2026-12-04-phase6-contrib-recipe.md); [The contrib recipe built in an AROS tree](../../raw/port/2026-12-05-contrib-recipe-aros-build.md); [Starting without a TCP/IP stack](../../raw/port/2026-12-05-start-without-tcpip.md); [Upstream v2.4.5](../../raw/port/2026-12-05-upstream-v2.4.5.md)
+> Updated: 2026-12-30
 
 ## Overview
 
@@ -105,6 +105,9 @@ OpenCode on AROS updates itself from a signed feed on GitHub Releases. The app c
 ## Open points
 
 - 2026-12-23: the SDK of the aros-x86_64 target is lost, so `ci/release.sh` cannot build that archive; aros-x86_64-dell builds. Raw: [SDK lost, build fixed](../../raw/port/2026-12-23-aros-sdk-lost-and-build-fix.md)
+  > **Status: Outdated** (2026-12-30) The SDK was rebuilt from AROS commit 9c39558be3 and both targets build again.
+- 2026-12-30: each SDK has its own jansson, OpenSSL and curl, because a set links only with the AROS it was built for: `build/sdk` uses `build/deps/aros`, `build/sdk-dell` uses `build/deps/aros-dell`. `ci/aros-env.sh` picks the set. An undefined `__crt_curlocale` at link time means libraries (or the toolchain's libc++) from a newer AROS than the SDK.
+- The aros-x86_64 build passed its unit tests, live tests, app window and worker in QEMU; the release packages have not been run. Raw: [aros-x86_64 SDK rebuilt](../../raw/port/2026-12-30-aros-x86_64-sdk-rebuilt.md)
 - 0.8.1 is published on the dev, beta and stable channels (`feed-dev`, `feed-beta`, `feed-stable`); `v0.8.1` is a full release, marked Latest. Each publish (`ci/release.sh ... --publish`) needs the owner's OK.
 - The build follows upstream v2.4.5 (moved with `ci/upstream.sh`).
 - Every build opens bsdsocket.library at start (AROS net.lib's autoinit): without a running TCP/IP stack OpenCode, ocworker and OCUpdate show "Unable to open bsdsocket.library version 4 or later" instead of starting.

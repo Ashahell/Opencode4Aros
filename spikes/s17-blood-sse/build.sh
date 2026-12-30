@@ -10,13 +10,13 @@
 # They are not run here.
 #
 # Needs: ~/.blood/bin/blood, ~/Work/blood-aros/aros, $AROS_SDKROOT, jansson for AROS in
-# build/deps/aros.
+# the library folder that ci/aros-env.sh pairs with that SDK.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
 B=$root/build/s17
 A=$HOME/Work/blood-aros/aros
-J=$root/build/deps/aros
+J=$(OC_ROOT=$root; . "$root/ci/aros-env.sh"; echo "$AROS_DEPS")
 BLOOD=$HOME/.blood/bin/blood
 LINT=$HOME/.agents/skills/aros-architecture/aros_lint.py
 CORPUS=$root/tests/fuzz/corpus/sse
