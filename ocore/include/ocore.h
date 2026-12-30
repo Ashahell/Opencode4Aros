@@ -29,6 +29,21 @@ typedef struct oc_core_cfg {
 
 oc_core  *oc_init(const oc_core_cfg *cfg);
 int       oc_connect(oc_core *c);          /* starts the task and the event stream; 0 or -1 */
+
+/* Why the last oc_connect() failed; OC_WHY_OK after one that worked. */
+enum oc_why {
+    OC_WHY_OK = 0,
+    OC_WHY_START,       /* the network task did not start, or no memory */
+    OC_WHY_NO_STACK,    /* no TCP/IP stack is running */
+    OC_WHY_ADDRESS,     /* the address is not a valid URL */
+    OC_WHY_NO_HOST,     /* no such host name */
+    OC_WHY_NO_SERVER,   /* nothing answers there */
+    OC_WHY_PASSWORD,    /* 401 */
+    OC_WHY_SERVER,      /* the server answered with an error (5xx) */
+    OC_WHY_NOT_OPENCODE /* something else answered */
+};
+int       oc_connect_why(oc_core *c);
+int       oc_why_of(const char *base, const oc_net_reply *r);  /* for a reply to GET /api/location */
 /* AROS: task (struct Task *) gets 1 << sigbit when there is news; POSIX: fn(ctx) runs on the
  * network thread. Set before oc_connect(). */
 void      oc_events_signal(oc_core *c, void *task, int sigbit);

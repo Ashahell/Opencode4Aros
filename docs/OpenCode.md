@@ -258,8 +258,9 @@ prefs.
   Install the other one (see [Requirements](#requirements)).
 - **No TCP/IP stack**: OpenCode, ocworker and OCUpdate start without one and say so. Start
   AROSTCP (Prefs/Network) and try again.
-- **Cannot connect**: check that the host's server listens on an address AROS can reach
-  (`--hostname 0.0.0.0`), that the port is open in the host's firewall, and the password.
+- **Cannot connect**: the connect window says what went wrong: the address, the password, or no
+  server there. If no server answers, check that the host's server listens on an address
+  AROS can reach (`--hostname 0.0.0.0`) and that the port is open in the host's firewall.
 - **The host is too old or too new**: this release works with OpenCode 2.4 servers.
 - **A crash**: OpenCode, ocworker and OCUpdate write a report to `T:<program>.crash` and
   to the serial log before AROS shows its requester. Please attach it to a bug report.

@@ -422,3 +422,24 @@ De OpenCode-server draait versie %s.\nDit programma is gemaakt voor versies vóór
 MSG_UPDATE_HOST
 OpenCode %s is beschikbaar, maar heeft\nOpenCode %s of nieuwer op de host nodig; daar draait %s.\n\nWerk eerst OpenCode op de host bij.
 ;
+MSG_WHY_NO_STACK
+Het netwerk draait niet.\nStart eerst TCP/IP op deze machine.
+;
+MSG_WHY_ADDRESS
+Dit adres klopt niet. Het moet eruitzien als\nhttp://192.168.1.10:4096
+;
+MSG_WHY_NO_HOST
+Er is geen computer met deze naam gevonden.\nControleer het serveradres.
+;
+MSG_WHY_NO_SERVER
+Op dit adres antwoordt geen server. Controleer het adres\nen of OpenCode op de host draait.
+;
+MSG_WHY_PASSWORD
+De server weigert het wachtwoord.\nControleer het of gebruik een koppelcode.
+;
+MSG_WHY_SERVER
+De server antwoordde met een fout.\nKijk in het logboek op de host.
+;
+MSG_WHY_NOT_OPENCODE
+Daar antwoordt iets, maar geen OpenCode-server.\nControleer het adres en de poort.
+;

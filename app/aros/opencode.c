@@ -1384,7 +1384,11 @@ static Object *make_connect_window(const char *url)
                 Child, (IPTR)Label1(T(MSG_REMEMBER)),
                 Child, (IPTR)(HGroup, Child, (IPTR)(G.csave = checkmark(TRUE)), Child, (IPTR)HSpace(0), End),
             End),
-            Child, (IPTR)(G.cmsg = TextObject, MUIA_Text_Contents, (IPTR)"", End),
+            /* two lines kept for the reason a connection failed */
+            Child, (IPTR)(G.cmsg = TextObject, MUIA_Text_Contents, (IPTR)"\n", End),
+            /* keeps the window wide enough to read a whole address and that reason */
+            Child, (IPTR)(HGroup, Child, (IPTR)(RectangleObject, MUIA_FixHeight, 1, MUIA_FixWidthTxt,
+                (IPTR)"http://a-long-server-name.example.net:4096 and room to spare", End), Child, (IPTR)HSpace(0), End),
             Child, (IPTR)(HGroup, Child, (IPTR)HSpace(0),
                 Child, (IPTR)(G.cbtn = SimpleButton(T(MSG_CONNECT))), End),
         End),
@@ -1973,19 +1977,39 @@ static void maximize(Object *win)
 
 /* ---------------------------------------------------------------- connect */
 
+/* 0, or why it failed (enum oc_why) */
 static int start(const char *url, const char *pw)
 {
     oc_core_cfg cfg = { .base = url, .password = pw && *pw ? pw : NULL };
     G.oc = oc_app_new(&cfg);
-    if (!G.oc) return -1;
+    if (!G.oc) return OC_WHY_START;
     /* the last picks for this server, for every new session */
     snprintf(G.base, sizeof G.base, "%s", url);
     if (*oc_local_pick(G.local, G.base, "agent")) oc_app_set_agent(G.oc, oc_local_pick(G.local, G.base, "agent"));
     if (*oc_local_pick(G.local, G.base, "model")) oc_app_set_model(G.oc, oc_local_pick(G.local, G.base, "model"));
     restore_tabs();
     oc_events_signal(oc_app_core(G.oc), FindTask(NULL), G.sigbit);
-    if (oc_app_connect(G.oc)) { oc_app_free(G.oc); G.oc = NULL; return -1; }
+    if (oc_app_connect(G.oc)) {
+        int why = oc_connect_why(oc_app_core(G.oc));
+        oc_app_free(G.oc);
+        G.oc = NULL;
+        return why ? why : OC_WHY_START;
+    }
     return 0;
+}
+
+static const char *why_text(int why)
+{
+    switch (why) {
+    case OC_WHY_NO_STACK: return T(MSG_WHY_NO_STACK);
+    case OC_WHY_ADDRESS: return T(MSG_WHY_ADDRESS);
+    case OC_WHY_NO_HOST: return T(MSG_WHY_NO_HOST);
+    case OC_WHY_NO_SERVER: return T(MSG_WHY_NO_SERVER);
+    case OC_WHY_PASSWORD: return T(MSG_WHY_PASSWORD);
+    case OC_WHY_SERVER: return T(MSG_WHY_SERVER);
+    case OC_WHY_NOT_OPENCODE: return T(MSG_WHY_NOT_OPENCODE);
+    default: return T(MSG_CANT_START);
+    }
 }
 
 /* a pick is saved per server, so it also holds after a restart */
@@ -2420,8 +2444,8 @@ int main(void)
     U.quiet = secs != 0;
     if ((U.cfg.check && !secs) || U.autotest) upd_start(1);
 
-    int connected = 0, folder_done = 0;
-    if (url && *url && start(url, pw) == 0) {
+    int connected = 0, folder_done = 0, why = 0;
+    if (url && *url && (why = start(url, pw)) == 0) {
         connected = 1;
         if (args[4]) remember(url, pw ? pw : "");
     } else {
@@ -2430,6 +2454,7 @@ int main(void)
         DoMethod(G.app, OM_ADDMEMBER, (IPTR)G.cwin);
         wire_pick(&G.psrv, ID_SRV);
         fill_servers();
+        if (why) set(G.cmsg, MUIA_Text_Contents, (IPTR)why_text(why));
         DoMethod(G.cbtn, MUIM_Notify, MUIA_Pressed, FALSE, (IPTR)G.app, 2, MUIM_Application_ReturnID, ID_CONNECT);
         DoMethod(G.cwin, MUIM_Notify, MUIA_Window_CloseRequest, TRUE, (IPTR)G.app, 2,
                  MUIM_Application_ReturnID, MUIV_Application_ReturnID_Quit);
@@ -2466,14 +2491,14 @@ int main(void)
                 p = (const char *)XGET(G.cpw, MUIA_String_Contents);
                 free(token);
             }
-            if (start(u, p) == 0) {
+            if ((why = start(u, p)) == 0) {
                 if (XGET(G.csave, MUIA_Selected)) remember(u, p);
                 set(G.cwin, MUIA_Window_Open, FALSE);
                 set(G.win, MUIA_Window_Open, TRUE);
                 maximize(G.win);
                 refresh_transcript(); refresh_status();
                 connected = 1;
-            } else set(G.cmsg, MUIA_Text_Contents, (IPTR)T(MSG_CANT_START));
+            } else set(G.cmsg, MUIA_Text_Contents, (IPTR)why_text(why));
         } else if (id && connected) act(id);
         const char *folder = (const char *)args[8];
         if (connected && folder && !folder_done && !strcmp(oc_app_connection(G.oc), "connected")

@@ -142,8 +142,15 @@
 #define MSG_HOST_OLD 138
 #define MSG_HOST_NEW 139
 #define MSG_UPDATE_HOST 140
+#define MSG_WHY_NO_STACK 141
+#define MSG_WHY_ADDRESS 142
+#define MSG_WHY_NO_HOST 143
+#define MSG_WHY_NO_SERVER 144
+#define MSG_WHY_PASSWORD 145
+#define MSG_WHY_SERVER 146
+#define MSG_WHY_NOT_OPENCODE 147
 
-#define OC_STRINGS_COUNT 140
+#define OC_STRINGS_COUNT 147
 
 /* the built-in (English) text of each id, in id order */
 static const struct { long id; const char *text; } oc_strings[] = {
@@ -287,6 +294,13 @@ static const struct { long id; const char *text; } oc_strings[] = {
     { MSG_HOST_OLD, "The OpenCode server runs version %s.\nThis program needs %s or newer.\n\nUpdate OpenCode on the host." },
     { MSG_HOST_NEW, "The OpenCode server runs version %s.\nThis program was made for versions before %s,\nso some parts may not work.\n\nLook for an update with \"Check for updates...\" in the Project menu." },
     { MSG_UPDATE_HOST, "OpenCode %s is available, but it needs\nOpenCode %s or newer on the host, which runs %s.\n\nUpdate OpenCode on the host first." },
+    { MSG_WHY_NO_STACK, "The network is not running.\nStart TCP/IP on this machine first." },
+    { MSG_WHY_ADDRESS, "This address is not valid. It should look like\nhttp://192.168.1.10:4096" },
+    { MSG_WHY_NO_HOST, "No computer with this name was found.\nCheck the server address." },
+    { MSG_WHY_NO_SERVER, "No server answers at this address. Check the address\nand that OpenCode is running on the host." },
+    { MSG_WHY_PASSWORD, "The server refused the password.\nCheck it, or use a pair code." },
+    { MSG_WHY_SERVER, "The server answered with an error.\nLook in its log on the host." },
+    { MSG_WHY_NOT_OPENCODE, "Something answers there, but not an OpenCode server.\nCheck the address and the port." },
 };
 
 #endif

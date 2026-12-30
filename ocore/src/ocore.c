@@ -1,7 +1,9 @@
 /* ocore.c - see ocore.h */
 #include "ocore.h"
+#include "oc_sys.h"
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #ifdef __AROS__
 #include <proto/exec.h>
 #endif
@@ -19,6 +21,7 @@ struct oc_core {
     void *task; int sigbit;
     void (*cb)(void *); void *cb_ctx;
     uint64_t seen_rev;
+    int why;
 };
 
 static void on_news(void *ctx)
@@ -51,8 +54,32 @@ const char *oc_core_directory(oc_core *c) { return c->dir; }
 void oc_events_signal(oc_core *c, void *task, int sigbit) { c->task = task; c->sigbit = sigbit; }
 void oc_events_callback(oc_core *c, void (*fn)(void *), void *ctx) { c->cb = fn; c->cb_ctx = ctx; }
 
+int oc_why_of(const char *base, const oc_net_reply *r)
+{
+    const char *s = base ? strstr(base, "://") : NULL;
+    if (s) {
+        size_t n = (size_t)(s - base);
+        if (!(n == 4 && !strncasecmp(base, "http", 4)) && !(n == 5 && !strncasecmp(base, "https", 5))) return OC_WHY_ADDRESS;
+        if (!s[3] || s[3] == '/' || strstr(s + 3, "://")) return OC_WHY_ADDRESS;   /* http://http://...: "http" is no host */
+    }
+    if (!r) return OC_WHY_START;
+    if (r->err == OC_NET_EAUTH) return OC_WHY_PASSWORD;
+    if (r->err == OC_NET_OK) return r->status >= 500 ? OC_WHY_SERVER : OC_WHY_NOT_OPENCODE;
+    if (r->err == OC_NET_ENOMEM || r->err == OC_NET_ESTOPPED) return OC_WHY_START;
+    if (!strcmp(r->error, OC_NET_NO_STACK)) return OC_WHY_NO_STACK;
+    switch (r->curl) {
+    case CURLE_URL_MALFORMAT: return OC_WHY_ADDRESS;
+    case CURLE_COULDNT_RESOLVE_HOST: return OC_WHY_NO_HOST;
+    case CURLE_COULDNT_CONNECT: case CURLE_OPERATION_TIMEDOUT: return OC_WHY_NO_SERVER;
+    default: return OC_WHY_NOT_OPENCODE;    /* it answered, but not in HTTP, or broke off */
+    }
+}
+
+int oc_connect_why(oc_core *c) { return c->why; }
+
 int oc_connect(oc_core *c)
 {
+    c->why = OC_WHY_START;
     if (oc_net_start(c->net)) return -1;
     if (!c->dir) {
         oc_net_reply *r = oc_net_call(c->net, "GET", "/api/location", NULL, NULL, NULL, 0);
@@ -60,11 +87,14 @@ int oc_connect(oc_core *c)
         const char *d = json_string_value(json_object_get(j, "directory"));
         if (d) c->dir = strdup(d);
         json_decref(j);
+        if (!c->dir) c->why = oc_why_of(c->cfg.base, r);
         oc_net_reply_free(r);
         if (!c->dir) return -1;
     }
     c->store = oc_store_new(c->dir);
-    return c->store ? 0 : -1;
+    if (!c->store) return -1;
+    c->why = OC_WHY_OK;
+    return 0;
 }
 
 static void send_reads(oc_core *c)

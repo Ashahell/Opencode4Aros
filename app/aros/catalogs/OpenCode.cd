@@ -421,3 +421,24 @@ The OpenCode server runs version %s.\nThis program was made for versions before 
 MSG_UPDATE_HOST (140//)
 OpenCode %s is available, but it needs\nOpenCode %s or newer on the host, which runs %s.\n\nUpdate OpenCode on the host first.
 ;
+MSG_WHY_NO_STACK (141//)
+The network is not running.\nStart TCP/IP on this machine first.
+;
+MSG_WHY_ADDRESS (142//)
+This address is not valid. It should look like\nhttp://192.168.1.10:4096
+;
+MSG_WHY_NO_HOST (143//)
+No computer with this name was found.\nCheck the server address.
+;
+MSG_WHY_NO_SERVER (144//)
+No server answers at this address. Check the address\nand that OpenCode is running on the host.
+;
+MSG_WHY_PASSWORD (145//)
+The server refused the password.\nCheck it, or use a pair code.
+;
+MSG_WHY_SERVER (146//)
+The server answered with an error.\nLook in its log on the host.
+;
+MSG_WHY_NOT_OPENCODE (147//)
+Something answers there, but not an OpenCode server.\nCheck the address and the port.
+;

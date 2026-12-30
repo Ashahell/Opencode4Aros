@@ -317,6 +317,7 @@ static void finish_job(oc_net *n, job *j, CURLcode rc)
     if (r) {
         r->id = j->id;
         r->tag = j->tag;
+        r->curl = (int)rc;
         if (j->easy) curl_easy_getinfo(j->easy, CURLINFO_RESPONSE_CODE, &r->status);
         char *ct = NULL;
         if (j->easy) curl_easy_getinfo(j->easy, CURLINFO_CONTENT_TYPE, &ct);
@@ -617,6 +618,7 @@ char *oc_pair(const char *base, const char *code, const char *cafile, char *err,
     curl_easy_cleanup(c);
     char *token = NULL;
     if (rc != CURLE_OK) snprintf(err, errlen, "%s", curl_easy_strerror(rc));
+    else if (status == 401) snprintf(err, errlen, "The pair code is wrong, already used or expired.");
     else if (status != 200) snprintf(err, errlen, "pairing refused (HTTP %ld)", status);
     else {
         json_t *doc = json_loads(j.rbuf ? j.rbuf : "", 0, NULL);

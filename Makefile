@@ -30,7 +30,7 @@ OCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c
 GEN_SRC  := ocore/gen/oc_types.c ocore/gen/oc_api.c
 GOLDEN   := tests/ocgen/golden
 
-TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_net $(B)/test_ws $(B)/test_view $(B)/test_diff $(B)/test_h2_tree $(B)/test_h2_oc $(B)/test_h2_guard $(B)/test_h2_prompts $(B)/test_h2_core $(B)/test_h2_lib $(B)/test_h2_report $(B)/test_h2_select $(B)/test_mfs $(B)/test_mproc $(B)/test_update $(B)/test_big
+TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_connect $(B)/test_net $(B)/test_ws $(B)/test_view $(B)/test_diff $(B)/test_h2_tree $(B)/test_h2_oc $(B)/test_h2_guard $(B)/test_h2_prompts $(B)/test_h2_core $(B)/test_h2_lib $(B)/test_h2_report $(B)/test_h2_select $(B)/test_mfs $(B)/test_mproc $(B)/test_update $(B)/test_big
 FUZZ_T   := event link decode sse store update lha diff view mfs
 FOLDS    := $(UPSTREAM)/packages/cli-rs/parity/fixtures/F.7/folds.json
 NET_SRC  := ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_sse.c ocore/src/oc_ws.c
@@ -91,6 +91,9 @@ $(B)/test_sse: tests/unit/test_sse.c ocore/src/oc_sse.c ocore/src/oc_store.c | $
 
 $(B)/test_net: tests/net/test_net.c $(NET_SRC) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Itests/unit $^ -ljansson -lcurl -lpthread -o $@
+
+$(B)/test_connect: tests/net/test_connect.c $(CORE_SRC) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
 
 $(B)/test_core: tests/net/test_core.c $(CORE_SRC) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
@@ -176,6 +179,7 @@ test: $(TESTS) $(B)/h2seq $(B)/test_net_tsan $(B)/test_ws_tsan $(addprefix $(B)/
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_update tests/fixtures/update build/host/update-scratch
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_store $(FOLDS)
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_sse tests/fixtures/server-v2.json
+	ASAN_OPTIONS=detect_leaks=1 $(B)/test_connect
 	ASAN_OPTIONS=detect_leaks=1 tests/net/run.sh $(B)/test_net
 	tests/net/run.sh $(B)/test_net_tsan
 	ASAN_OPTIONS=detect_leaks=1 tests/net/run.sh $(B)/test_ws

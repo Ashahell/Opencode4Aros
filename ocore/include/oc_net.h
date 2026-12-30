@@ -50,6 +50,7 @@ typedef struct oc_net_reply {
     void *tag;
     int err;                    /* enum oc_net_err */
     long status;                /* HTTP status, 0 when none */
+    int curl;                   /* the CURLcode; 0 when the request did not run */
     char *body; size_t len;     /* response body, NUL-terminated */
     char ctype[64];
     char error[CURL_ERROR_SIZE];  /* curl's text for err != OK */

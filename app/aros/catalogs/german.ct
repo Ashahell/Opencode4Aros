@@ -422,3 +422,24 @@ Der OpenCode-Server läuft mit Version %s.\nDieses Programm wurde für Versionen v
 MSG_UPDATE_HOST
 OpenCode %s ist verfügbar, braucht aber\nOpenCode %s oder neuer auf dem Host; dort läuft %s.\n\nAktualisieren Sie zuerst OpenCode auf dem Host.
 ;
+MSG_WHY_NO_STACK
+Das Netzwerk läuft nicht.\nStarten Sie zuerst TCP/IP auf diesem Rechner.
+;
+MSG_WHY_ADDRESS
+Diese Adresse ist ungültig. Sie sollte so aussehen:\nhttp://192.168.1.10:4096
+;
+MSG_WHY_NO_HOST
+Es wurde kein Rechner mit diesem Namen gefunden.\nPrüfen Sie die Serveradresse.
+;
+MSG_WHY_NO_SERVER
+Unter dieser Adresse antwortet kein Server. Prüfen Sie\ndie Adresse und ob OpenCode auf dem Host läuft.
+;
+MSG_WHY_PASSWORD
+Der Server hat das Passwort abgelehnt.\nPrüfen Sie es oder verwenden Sie einen Kopplungscode.
+;
+MSG_WHY_SERVER
+Der Server hat mit einem Fehler geantwortet.\nSehen Sie in seinem Protokoll auf dem Host nach.
+;
+MSG_WHY_NOT_OPENCODE
+Dort antwortet etwas, aber kein OpenCode-Server.\nPrüfen Sie Adresse und Port.
+;
