@@ -1,8 +1,8 @@
 # Phase 7 Hardening
 
-> Sources: project work log, 2026-12-05; project work log, 2026-12-06; project work log, 2026-12-07
-> Raw: [OpenCode moves from AROS Contrib to AROS Ports](../../raw/port/2026-12-07-aros-ports-pull-request.md); [Phase 7 slice 1: large transcripts](../../raw/port/2026-12-05-phase7-large-transcripts.md); [Phase 7 slice 2: the Zune transcript and turn ends](../../raw/port/2026-12-05-phase7-transcript-and-turns.md); [Phase 7 slice 3: reconnect storms and AROSTCP stress](../../raw/port/2026-12-05-phase7-storms-and-stress.md); [Phase 7 slice 4: Mungwall and crash capture](../../raw/port/2026-12-05-phase7-mungwall-and-crash-capture.md); [Phase 7 slice 5: fuzz corpus in CI](../../raw/port/2026-12-05-phase7-fuzz-corpus-in-ci.md); [Phase 7 slice 6: 24 h soak on QEMU and the Dell](../../raw/port/2026-12-06-phase7-soak.md); [oclive: late WebSocket echoes](../../raw/port/2026-12-06-oclive-late-echo.md); [Phase 7 slice 7: docs, installer, screenshots, 1.0.0](../../raw/port/2026-12-07-phase7-docs-installer-v1.md); [Release 1.0.0: GitHub, the contrib pull request and the Dell](../../raw/port/2026-12-07-release-1.0.0-contrib-dell.md); [Dell E6320 deployment and spike server](../../raw/port/2026-12-09-dell-deployment.md)
-> Updated: 2026-12-07
+> Sources: project work log, 2026-12-05; project work log, 2026-12-06; project work log, 2026-12-07; project work log, 2026-12-30
+> Raw: [OpenCode moves from AROS Contrib to AROS Ports](../../raw/port/2026-12-07-aros-ports-pull-request.md); [Phase 7 slice 1: large transcripts](../../raw/port/2026-12-05-phase7-large-transcripts.md); [Phase 7 slice 2: the Zune transcript and turn ends](../../raw/port/2026-12-05-phase7-transcript-and-turns.md); [Phase 7 slice 3: reconnect storms and AROSTCP stress](../../raw/port/2026-12-05-phase7-storms-and-stress.md); [Phase 7 slice 4: Mungwall and crash capture](../../raw/port/2026-12-05-phase7-mungwall-and-crash-capture.md); [Phase 7 slice 5: fuzz corpus in CI](../../raw/port/2026-12-05-phase7-fuzz-corpus-in-ci.md); [Phase 7 slice 6: 24 h soak on QEMU and the Dell](../../raw/port/2026-12-06-phase7-soak.md); [oclive: late WebSocket echoes](../../raw/port/2026-12-06-oclive-late-echo.md); [Phase 7 slice 7: docs, installer, screenshots, 1.0.0](../../raw/port/2026-12-07-phase7-docs-installer-v1.md); [Release 1.0.0: GitHub, the contrib pull request and the Dell](../../raw/port/2026-12-07-release-1.0.0-contrib-dell.md); [Dell E6320 deployment and spike server](../../raw/port/2026-12-09-dell-deployment.md); [The live test overflowed its stack](../../raw/port/2026-12-30-live-test-stack-overflow.md)
+> Updated: 2026-12-30
 
 ## Overview
 
@@ -145,6 +145,16 @@ OpenCode 1.0.0 is installed on the Dell E6320 (machine "dell5", agent "e6320") a
 **Needed for permanent operation**:
 1. Dell owner reboot (new ocworker starts in memory at boot)
 2. Post-reboot verification of autostart and GUI launch
+
+## The live test that hung the Dell (2026-12-30)
+
+`tests/live/test_app.c` hung the Dell twice. Its `main()` had 194856 bytes of arrays on the stack, and a whole run used 206464, more than the 200000 bytes a program got from the remote agent in QEMU. The overflow damaged AROS's memory lists. The app itself was not at fault. The same hang came back in 2 of 2 QEMU runs started that way; with the arrays static, 14 runs did not hang, and the test uses 14480 bytes. The fixed test has not run on the Dell yet.
+
+What to take from it:
+- **Start a test the way the target does.** Earlier QEMU runs passed because their script set a 1048576-byte stack.
+- **Large arrays are static** in anything that runs on AROS. A Shell gives 40960 bytes, and an overflow gives no message. `ci/aros-stack.sh` (part of `make test`) now checks the live tests too. It cannot see inside curl or OpenSSL.
+- **A silent hang, or an error box without text, can be damaged memory.** AROS finds the damage in `FreeMem` while it holds the memory lock, and then needs memory to show the alert.
+- **On the Dell, log to its disk and to the host.** FAT writes stay in memory for a second or more, so each line needs ACTION_FLUSH after the close. Try new programs in QEMU first.
 
 ## See Also
 

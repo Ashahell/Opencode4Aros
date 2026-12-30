@@ -51,7 +51,7 @@ static int has_prompt(void)
 
 static int rows_with(const char *title)
 {
-    oc_view_row r[64];
+    static oc_view_row r[64];
     int n = oc_view_rows(oc_core_store(oc_app_core(A)), oc_app_listed(A), NULL, r, 64);
     for (int i = 0; i < n && i < 64; i++) if (!strcmp(r[i].title, title)) return 1;
     return 0;
@@ -185,6 +185,8 @@ static int model_is_picked(void)
     return !strcmp(model, picked);
 }
 
+/* Large arrays are static: a program started from an AROS Shell has 40960 bytes of stack, and an
+ * overflow there corrupts the machine. ci/aros-stack.sh checks it. */
 int main(int argc, char **argv)
 {
     if (argc < 3) { fprintf(stderr, "usage: test_app BASE PASSWORD\n"); return 2; }
@@ -256,7 +258,7 @@ int main(int argc, char **argv)
         CHECK(until(has_default, 30000) && strchr(oc_app_default_model(A, &dn), '/') && dn && *dn, "default model %s (%s)",
               oc_app_default_model(A, &dn), dn ? dn : "");
     }
-    oc_view_item it[64];
+    static oc_view_item it[64];
     int na = oc_view_agents(oc_core_store(oc_app_core(A)), it, 64);
     int plan = -1;
     for (int i = 0; i < na && i < 64; i++) if (!strcmp(it[i].id, "plan")) plan = i;
@@ -386,7 +388,7 @@ int main(int argc, char **argv)
         CHECK(got == 9, "status parts %d of 9", got);
         CHECK(json_is_array(json_object_get(in, "integration")), "integration list");
         CHECK(json_is_array(json_object_get(in, "mcp")) && json_is_array(json_object_get(in, "plugin")), "mcp and plugin lists");
-        oc_view_item it[16];
+        static oc_view_item it[16];
         int np = oc_view_providers(json_object_get(in, "provider"), it, 16);
         CHECK(np >= 1, "providers listed (%d)", np);
         char vb[200];
@@ -405,7 +407,7 @@ int main(int argc, char **argv)
         CHECK(oc_app_set_key(A, "deepseek", "test-not-a-real-key", "desk test") == 0 && until(idle, 15000), "key stored");
         CHECK(until(idle, 15000) && (cred = oc_view_integration_credential(json_object_get(oc_app_info(A), "integration"), "deepseek")),
               "the key shows as a connection");
-        oc_view_item it[256];
+        static oc_view_item it[256];
         int ni = oc_view_integrations(json_object_get(oc_app_info(A), "integration"), it, 256);
         CHECK(ni > 1 && !strcmp(it[0].label, "DeepSeek (deepseek): key 'desk test'"), "connected provider first: %s", ni ? it[0].label : "");
         char *k = json_dumps(oc_app_info(A), 0);
@@ -478,7 +480,7 @@ int main(int argc, char **argv)
         char made[512];
         snprintf(made, sizeof made, "%s", oc_app_worktree_made(A));
         CHECK(*made, "worktree made (%s)", oc_app_notice(A));
-        oc_view_item it[16];
+        static oc_view_item it[16];
         int nw = oc_view_worktrees(json_object_get(oc_app_info(A), "worktree"), it, 16), listed = 0;
         for (int k = 0; k < nw; k++) listed |= !strcmp(it[k].id, made);
         CHECK(listed, "the new worktree is listed (%d)", nw);
@@ -554,7 +556,7 @@ int main(int argc, char **argv)
         until(idle, 10000);
         CHECK(json_object_size(oc_app_listed(A)) == 1 && json_object_get(oc_app_listed(A), oc_app_selected(A)),
               "listed at the location: only it (%zu)", json_object_size(oc_app_listed(A)));
-        oc_view_item it[8];
+        static oc_view_item it[8];
         int nl = oc_view_locations(oc_core_store(oc_app_core(A)), oc_app_listed(A), pid, it, 8);
         int has_sub = 0;
         for (int i = 0; i < nl && i < 8; i++) if (!strcmp(it[i].id, sub) && !strcmp(it[i].label, "sub")) has_sub = 1;

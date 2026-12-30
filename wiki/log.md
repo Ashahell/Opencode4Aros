@@ -610,3 +610,8 @@
 - Raw: raw/port/2026-12-29-aros-against-2.6.7.md
 - Updated: Upstream Tracking
 - Updated: Phase 6 Updater
+
+## [2026-12-30] ingest | The live test overflowed its stack and hung the Dell
+- Disposition: Update
+- Raw: raw/port/2026-12-30-live-test-stack-overflow.md
+- Updated: Phase 7 Hardening
