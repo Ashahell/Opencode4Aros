@@ -215,13 +215,14 @@ Why: the released 1.0.0 worker crashes AROS when started with the default stack,
 - [x] Publish only with the owner's OK.
 - [x] 1.0.1 installed on the Dell; it reads all three public feeds and the app connects: [the record](raw/port/2026-12-30-release-1.0.1-on-the-dell.md).
 
-## Release 1.0.2 (prepared 2026-12-30, not published)
+## Release 1.0.2 (published 2026-12-30)
 
 Why: the Connect window says why a connection failed and shows the whole address (commit 3ad8b7a).
 
 - [x] Version, notes, both packages and the signed stable feed; update from the published 1.0.1, install, worker, ARexx and Connect window pass in QEMU: [the record](raw/port/2026-12-30-release-1.0.2-prepared.md).
-- [ ] Commit the version, then make the source archive.
-- [ ] Publish on stable, beta and dev, only with the owner's OK; then move the AROS Ports recipe to 1.0.2.
+- [x] Commit the version, then make the source archive.
+- [x] Publish on stable, beta and dev, only with the owner's OK; then move the AROS Ports recipe to 1.0.2: [the record](raw/port/2026-12-30-release-1.0.2-published.md).
+- [x] Update a real AROS machine (the Dell) to 1.0.2 from the public feed.
 
 ## 9. Decisions needed from you
 
