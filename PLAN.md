@@ -202,16 +202,20 @@ R1 generator coverage of 575 schemas / 105 events · R2 curl SSE/WS on AROS · R
 
 After Phase 0: R1, R2, R5 retired by passing spikes (generator covers all 575 schemas and 105 events; SSE 10 min and WebSocket pass; UTF-8 renders). R3 not seen (no tcp_output panic, IPv6 disabled). R4 handled by the frozen SDK and r12 gate. New: R12 Dell `Run` startup crash (cause found in Phase 1: no CLI for Run processes on the Dell; AROS-side fix pending).
 
-## Todo: release 1.0.1 (parked by the owner, 2026-12-23)
+## Release 1.0.1 (published 2026-12-30)
 
 Why: the released 1.0.0 worker crashes AROS when started with the default stack, and cannot run commands with OpenCode 2.6.7. Both are fixed on `phase-2`.
 
 - [x] Get an SDK for the `aros-x86_64` target (deleted by mistake on 2026-12-23). Rebuilt on 2026-12-30 from AROS commit 9c39558be3; the target builds with `make aros` and passes in QEMU: [the record](raw/port/2026-12-30-aros-x86_64-sdk-rebuilt.md). No backup of the SDK exists yet.
-- [x] Test the app against OpenCode 2.6.7, then raise `OC_HOST_MAX` in `app/oc_version.h` (now 2.7.0). Done 2026-12-29 in QEMU: [the record](raw/port/2026-12-29-aros-against-2.6.7.md). The live test passed on the Dell on 2026-12-30; the app window, ARexx and `oclive` have not run there against 2.6.7: [the record](raw/port/2026-12-30-live-test-on-the-dell.md).
-- [x] Version, date and `dist/notes/1.0.1.md`; both packages built, and installed, updated and run in QEMU on 2026-12-30: [the record](raw/port/2026-12-30-release-1.0.1-prepared.md). Not run on the Dell.
+- [x] Test the app against OpenCode 2.6.7, then raise `OC_HOST_MAX` in `app/oc_version.h` (now 2.7.0). Done 2026-12-29 in QEMU: [the record](raw/port/2026-12-29-aros-against-2.6.7.md). The live test passed on the Dell on 2026-12-30; the app window and ARexx passed there later that day, `oclive` has not run there against 2.6.7: [the record](raw/port/2026-12-30-live-test-on-the-dell.md).
+- [x] Version, date and `dist/notes/1.0.1.md`; both packages built, and installed, updated and run in QEMU on 2026-12-30: [the record](raw/port/2026-12-30-release-1.0.1-prepared.md).
 - [x] The release signing key was lost; a new one was made on 2026-12-30 (owner's decision). People on 1.0.0 install 1.0.1 by hand.
-- [ ] Before publishing: the owner copies `~/.config/opencode-aros/release-ed25519.key` to at least two places off this machine.
-- [ ] Publish only with the owner's OK.
+- [x] Published on stable, beta and dev on 2026-12-30: [the record](raw/port/2026-12-30-release-1.0.1-published.md).
+- [x] Before publishing: the owner copies `~/.config/opencode-aros/release-ed25519.key` to at least two places off this machine.
+- [x] Publish only with the owner's OK.
+- [x] 1.0.1 installed on the Dell; it reads all three public feeds and the app connects: [the record](raw/port/2026-12-30-release-1.0.1-on-the-dell.md).
+
+For the next release: the Connect window now says why a connection failed and shows the whole address (commit 3ad8b7a, on `phase-2`, not in 1.0.1).
 
 ## 9. Decisions needed from you
 

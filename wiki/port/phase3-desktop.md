@@ -1,8 +1,8 @@
 # Phase 3 Desktop
 
 > Sources: project work log, 2026-12-03
-> Raw: [Phase 3 log](../../raw/port/2026-12-03-phase3-log.md)
-> Updated: 2026-12-03
+> Raw: [Phase 3 log](../../raw/port/2026-12-03-phase3-log.md); [release 1.0.1 on the Dell](../../raw/port/2026-12-30-release-1.0.1-on-the-dell.md)
+> Updated: 2026-12-30
 
 ## Summary
 
@@ -34,6 +34,8 @@ An `@` pop-up searches `/api/fs/find` for the word after the last `@` and puts `
 A prompt sent while the session is busy waits in the session inbox; the transcript ends with a "Queued" block for those.
 
 The connect window takes a pair code; `oc_pair()` turns it into a token that becomes the saved password.
+
+Since 2026-12-30 (commit 3ad8b7a, after release 1.0.1) the connect window says why a connection failed. `oc_connect_why()` tells a bad address, an unknown host, no server, a refused password, a server error, something that is not OpenCode and a missing TCP/IP stack apart; before, all of them said "Could not start the connection". The window is also wide enough for a whole address: on the Dell a doubled `http://` could not be seen. `tests/net/test_connect.c` covers each case. Raw: [release 1.0.1 on the Dell](../../raw/port/2026-12-30-release-1.0.1-on-the-dell.md)
 
 ## Folders and phone pairing
 
