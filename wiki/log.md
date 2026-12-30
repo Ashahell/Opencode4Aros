@@ -631,3 +631,7 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-30-release-1.0.1-prepared.md
 - Updated: Phase 6 Updater
+
+## [2026-12-30] ingest | Blood on AROS
+- Disposition: Update
+- Raw: raw/port/2026-12-30-blood-fork-0.0.27.md

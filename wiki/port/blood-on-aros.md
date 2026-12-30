@@ -1,12 +1,12 @@
 # Blood on AROS
 
-> Sources: project work log, 2026-12-29
-> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md); [The event-stream parser in Blood](../../raw/port/2026-12-29-blood-sse-spike.md)
-> Updated: 2026-12-29
+> Sources: project work log, 2026-12-29; project work log, 2026-12-30
+> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md); [The event-stream parser in Blood](../../raw/port/2026-12-29-blood-sse-spike.md); [The fork on 0.0.27](../../raw/port/2026-12-30-blood-fork-0.0.27.md)
+> Updated: 2026-12-30
 
 ## Overview
 
-Blood is a compiled language in early pre-alpha. A full port of this project to it was rejected: the app stays in C. Instead, a local fork of Blood 0.0.26 (`~/Work/blood-aros`, branch `aros`) gained a 64-bit ABIv1 target, so a self-contained module could one day be written in Blood and linked into the C app. That works in QEMU. The diff module and the event-stream parser were written in Blood as tests and match the C ones, but the app uses no Blood. The fork (`3bdeeae6c`) is in a private GitHub repository, `Ashahell/blood-aros`, so others cannot build from it yet (2026-12-29).
+Blood is a compiled language in early pre-alpha. A full port of this project to it was rejected: the app stays in C. Instead, a local fork of Blood, now at 0.0.27 (`~/Work/blood-aros`, branch `aros`) gained a 64-bit ABIv1 target, so a self-contained module could one day be written in Blood and linked into the C app. That works in QEMU. The diff module and the event-stream parser were written in Blood as tests and match the C ones, but the app uses no Blood. The fork (`63bb34e48`) is in a private GitHub repository, `Ashahell/blood-aros`, so others cannot build from it yet (2026-12-30).
 
 ## Why the app stays in C
 
@@ -29,7 +29,7 @@ Five test programs pass on ABIv1 in QEMU with 1 GB and with 6 GB of memory, incl
 
 ## Using a Blood module from C
 
-1. Set `AROS_SDKROOT` to the ABIv1 SDK and run `aros/build.sh` once in the fork.
+1. Install Blood 0.0.27 (`blood toolchain install 0.0.27`; another version refuses the fork's source). Set `AROS_SDKROOT` to the ABIv1 SDK and run `aros/build.sh` once in the fork.
 2. Build with `aros/bin/aros-blood build --staticlib --emit-header prog.h -o libprog.a`.
 3. Link the C program with `libprog.a -lblood_aros -lm`.
 
@@ -78,7 +78,9 @@ The case for Blood here is memory safety, not speed. If the C parser ever needs 
 
 ## Tests of the fork
 
-Generated code for 7 other targets is unchanged. The 493 tests closest to the change pass, and 4,295 of the other 4,296. The one failure also happens on untouched 0.0.26; it comes from the clang warning above. On Arch, set `BLOOD_LIBLLVM=/usr/lib/libLLVM.so.23.1` for test runs, or 25 more fail. Don't leave it set: it also switches normal builds to libLLVM, and whether that has the same fault was not checked.
+On 0.0.27 (2026-12-30): generated code for 7 other targets equals stock 0.0.27, and 5,603 of 5,604 compiler tests pass; the other one fails the same way on stock 0.0.27, because of the clang warning above. Both spikes still equal the C on AROS, and s16's timings there did not change.
+
+On 0.0.26 (2026-12-29): generated code for 7 other targets is unchanged. The 493 tests closest to the change pass, and 4,295 of the other 4,296. The one failure also happens on untouched 0.0.26; it comes from the clang warning above. On Arch, set `BLOOD_LIBLLVM=/usr/lib/libLLVM.so.23.1` for test runs, or 25 more fail. Don't leave it set: it also switches normal builds to libLLVM, and whether that has the same fault was not checked.
 
 ## See Also
 
