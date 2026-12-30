@@ -615,3 +615,9 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-30-live-test-stack-overflow.md
 - Updated: Phase 7 Hardening
+
+## [2026-12-30] ingest | The live test passes on the Dell against OpenCode 2.6.7
+- Disposition: Update
+- Raw: raw/port/2026-12-30-live-test-on-the-dell.md
+- Updated: Phase 7 Hardening
+- Updated: Upstream Tracking
