@@ -647,3 +647,8 @@
 - Updated: Phase 6 Updater
 - Updated: Phase 3 Desktop
 - Updated: Upstream Tracking
+
+## [2026-12-30] ingest | Release 1.0.2 prepared
+- Disposition: Update
+- Raw: raw/port/2026-12-30-release-1.0.2-prepared.md
+- Updated: Phase 6 Updater
