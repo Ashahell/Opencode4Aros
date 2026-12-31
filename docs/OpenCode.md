@@ -16,7 +16,7 @@ All three are written in C for AROS. This guide covers version 1.0.
 
 - AROS for x86-64 with Zune (MUI), TCP/IP (AROSTCP) and a network card AROS supports.
 - About 30 MB of free disk space.
-- A host that runs `opencode serve` from OpenCode 2.4 to 2.6 (2.4.0 or newer, older than 2.7.0).
+- A host that runs `opencode serve` from OpenCode 2.4 to 2.7 (2.4.0 or newer, older than 2.8.0).
   The app tells you when the host is too old or too new.
 - An account with a model provider on the host (or one of OpenCode's free models).
 
@@ -271,7 +271,7 @@ prefs.
 - **Cannot connect**: the connect window says what went wrong: the address, the password, or no
   server there. If no server answers, check that the host's server listens on an address
   AROS can reach (`--hostname 0.0.0.0`) and that the port is open in the host's firewall.
-- **The host is too old or too new**: this release works with OpenCode servers from 2.4.0 to before 2.7.0.
+- **The host is too old or too new**: this release works with OpenCode servers from 2.4.0 to before 2.8.0.
 - **A crash**: OpenCode, ocworker and OCUpdate write a report to `T:<program>.crash` and
   to the serial log before AROS shows its requester. Please attach it to a bug report.
 - **Many open connections**: AROSTCP refuses connections past about 54 sockets; OpenCode

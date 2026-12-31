@@ -13,6 +13,6 @@
 #define OC_HOST_MIN "2.4.0"
 #endif
 #ifndef OC_HOST_MAX
-#define OC_HOST_MAX "2.7.0"
+#define OC_HOST_MAX "2.8.0"
 #endif
 #endif

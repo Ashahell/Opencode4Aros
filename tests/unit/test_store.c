@@ -202,11 +202,122 @@ static void queued_files(void)
     oc_store_free(s);
 }
 
+/* /api/form lists what waits in the location, the sessions' forms too: each goes to its owner */
+static void forms_by_owner(void)
+{
+    oc_store *s = oc_store_new("/w");
+    oc_store_req rq; memset(&rq, 0, sizeof rq); rq.kind = OC_READ_GLOBAL_FORMS;
+    json_t *body = json_loads("{\"data\":[{\"id\":\"f1\",\"sessionID\":\"ses_a\"},{\"id\":\"f2\",\"sessionID\":\"global\"},"
+        "{\"id\":\"f3\",\"sessionID\":\"ses_b\"},{\"id\":\"f4\",\"sessionID\":\"ses_a\"}]}", 0, NULL);
+    for (int i = 0; i < 2; i++) {       /* a second answer replaces, it does not add */
+        oc_store_complete(s, &rq, 200, body);
+        CHECK(json_array_size(oc_store_forms(s, "global")) == 1, "one global form");
+        CHECK(json_array_size(oc_store_forms(s, "ses_a")) == 2, "two forms of ses_a");
+        CHECK(json_array_size(oc_store_forms(s, "ses_b")) == 1, "one form of ses_b");
+    }
+    const char *id = json_string_value(json_object_get(json_array_get(oc_store_forms(s, "global"), 0), "id"));
+    CHECK(id && !strcmp(id, "f2"), "the global form is f2: %s", id ? id : "(none)");
+    json_decref(body);
+    oc_store_free(s);
+}
+
+/* model.selected without `previous`: the row names the model that was replaced, not the new one */
+static void model_previous(void)
+{
+    oc_store *s = oc_store_new("/w");
+    const char *evs[] = {
+        "{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_m\",\"info\":{\"id\":\"ses_m\",\"title\":\"t\",\"model\":{\"id\":\"old\",\"providerID\":\"p\"}}}}",
+        "{\"type\":\"session.inbox.enqueued\",\"created\":5,\"data\":{\"sessionID\":\"ses_m\",\"inboxID\":\"msg_1\",\"item\":{\"type\":\"user\",\"payload\":{\"text\":\"x\"},\"delivery\":\"steer\"}}}",
+        "{\"type\":\"session.inbox.delivered\",\"created\":6,\"data\":{\"sessionID\":\"ses_m\",\"inboxID\":\"msg_1\"}}",
+        "{\"id\":\"evt_2\",\"type\":\"session.model.selected\",\"created\":7,\"data\":{\"sessionID\":\"ses_m\",\"model\":{\"id\":\"new\",\"providerID\":\"p\"}}}",
+    };
+    for (int i = 0; i < 4; i++) { json_t *ev = json_loads(evs[i], 0, NULL); oc_store_apply(s, ev); json_decref(ev); }
+    json_t *all = oc_store_messages(s, "ses_m"), *m = json_array_get(all, json_array_size(all) - 1);
+    const char *p = json_string_value(json_object_get(json_object_get(m, "previous"), "id"));
+    CHECK(p && !strcmp(p, "old"), "previous model: %s", p ? p : "(none)");
+    oc_store_free(s);
+}
+
+/* An undo (revert.committed) reads the inbox again when something was waiting: automation prompt
+ * IDs do not sort in time order, so hiding at the boundary is only the first pass (upstream
+ * sessions.rs, on_revert_committed -> Effect::Pending -> pending_sync). The answer puts a still
+ * waiting message and its row back, once; a row already there is not doubled; with nothing
+ * waiting there is no read. */
+static void undo_reload(void)
+{
+    const char *evs[] = {
+        "{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_u\",\"info\":{\"id\":\"ses_u\",\"title\":\"t\"}}}",
+        "{\"type\":\"session.inbox.enqueued\",\"created\":5,\"data\":{\"sessionID\":\"ses_u\",\"inboxID\":\"msg_0001\",\"item\":{\"type\":\"user\",\"payload\":{\"text\":\"x\"},\"delivery\":\"steer\"}}}",
+        "{\"id\":\"evt_u\",\"type\":\"session.revert.committed\",\"created\":8,\"data\":{\"sessionID\":\"ses_u\",\"to\":\"msg_0000\"}}",
+        "{\"type\":\"session.inbox.enqueued\",\"created\":6,\"data\":{\"sessionID\":\"ses_u\",\"inboxID\":\"msg_0001\",\"item\":{\"type\":\"user\",\"payload\":{\"text\":\"x\"},\"delivery\":\"steer\"}}}",
+    };
+    const char *ans =
+        "{\"data\":[{\"id\":\"msg_0001\",\"sessionID\":\"ses_u\",\"time\":{\"created\":5},\"type\":\"user\",\"delivery\":\"steer\",\"payload\":{\"text\":\"x\"}}]}";
+    oc_store *s = oc_store_new("/w");
+    oc_store_req rq;
+    json_t *ev, *body;
+    ev = json_loads(evs[0], 0, NULL); oc_store_apply(s, ev); json_decref(ev);
+    ev = json_loads(evs[1], 0, NULL); oc_store_apply(s, ev); json_decref(ev);
+    while (oc_store_take_request(s, &rq)) oc_store_complete(s, &rq, 599, NULL);   /* the setup's session read */
+    ev = json_loads(evs[2], 0, NULL); oc_store_apply(s, ev); json_decref(ev);
+    int n = 0, inbox = 0;
+    while (oc_store_take_request(s, &rq)) { n++; inbox += rq.kind == OC_READ_PENDING && !strcmp(rq.path, "/api/session/ses_u/inbox"); }
+    CHECK(n == 1 && inbox == 1, "the undo queues one inbox read: %d read, %d of them the inbox", n, inbox);
+    if (n == 1) {
+        body = json_loads(ans, 0, NULL);
+        oc_store_complete(s, &rq, 200, body);
+        json_decref(body);
+    }
+    json_t *p = oc_store_pending(s, "ses_u"), *all = oc_store_messages(s, "ses_u");
+    CHECK(p && json_array_size(p) == 1, "the answer lets the message wait again");
+    int rows = 0;
+    for (size_t k = 0; all && k < json_array_size(all); k++) {
+        const char *mid = json_string_value(json_object_get(json_array_get(all, k), "id"));
+        if (mid && !strcmp(mid, "msg_0001")) rows++;
+    }
+    CHECK(rows == 1, "its row is back once: %d", rows);
+    /* a second undo, and an enqueue overtakes its read: the row is back before the answer
+       arrives, and the answer must not put a second one next to it */
+    ev = json_loads(evs[2], 0, NULL); oc_store_apply(s, ev); json_decref(ev);
+    n = 0;
+    while (oc_store_take_request(s, &rq)) n++;
+    CHECK(n == 1, "a second undo reads again: %d", n);
+    ev = json_loads(evs[3], 0, NULL); oc_store_apply(s, ev); json_decref(ev);
+    if (n == 1) {
+        body = json_loads(ans, 0, NULL);
+        oc_store_complete(s, &rq, 200, body);
+        json_decref(body);
+    }
+    p = oc_store_pending(s, "ses_u"); all = oc_store_messages(s, "ses_u");
+    CHECK(p && json_array_size(p) == 1, "after the overtake the message waits once");
+    rows = 0;
+    for (size_t k = 0; all && k < json_array_size(all); k++) {
+        const char *mid = json_string_value(json_object_get(json_array_get(all, k), "id"));
+        if (mid && !strcmp(mid, "msg_0001")) rows++;
+    }
+    CHECK(rows == 1, "the row already there is not doubled: %d", rows);
+    oc_store_free(s);
+    /* nothing waiting: the undo reads nothing */
+    oc_store *t = oc_store_new("/w");
+    ev = json_loads("{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_v\",\"info\":{\"id\":\"ses_v\",\"title\":\"t\"}}}", 0, NULL);
+    oc_store_apply(t, ev); json_decref(ev);
+    while (oc_store_take_request(t, &rq)) oc_store_complete(t, &rq, 599, NULL);
+    ev = json_loads("{\"id\":\"evt_v\",\"type\":\"session.revert.committed\",\"created\":8,\"data\":{\"sessionID\":\"ses_v\",\"to\":\"msg_0000\"}}", 0, NULL);
+    oc_store_apply(t, ev); json_decref(ev);
+    n = 0;
+    while (oc_store_take_request(t, &rq)) n++;
+    CHECK(n == 0, "with nothing waiting the undo queues no read: %d", n);
+    oc_store_free(t);
+}
+
 int main(int argc, char **argv)
 {
     rename_race();
     reconnect_stale();
     queued_files();
+    forms_by_owner();
+    model_previous();
+    undo_reload();
     if (argc < 2) { printf("usage: test_store folds.json\n"); return 2; }
     json_error_t je;
     json_t *fx = json_load_file(argv[1], 0, &je);

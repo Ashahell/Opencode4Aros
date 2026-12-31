@@ -814,13 +814,18 @@ static void apply(oc_store *s, json_t *ev)
         insert_message(s, sid, r);
     } else if (!strcmp(type, "session.model.selected")) {
         json_t *i = edit_info(s, sid);
+        /* previous is the old model, taken before the update (upstream on_model_selected,
+         * sessions.rs; the TS client's proxy bug is deviation O89, fixed there for 2.7.0) */
+        json_t *prev = jget(d, "previous");
+        if (!prev && i) prev = jget(i, "model");
+        if (prev) prev = json_incref(prev);     /* owned: the update below may free the old value */
         if (i) jset(i, "model", jget(d, "model"));
         sess *x = find(s, sid);
-        if (!x || !(x->transcript || x->head_reads) || x->missing) return;
-        json_t *prev = jget(d, "previous") ? jget(d, "previous") : (i ? jget(i, "model") : NULL);
+        if (!x || !(x->transcript || x->head_reads) || x->missing) { json_decref(prev); return; }
         json_t *r = row("model-switched", from_event(ev), jget(ev, "created"));
         jset(r, "model", jget(d, "model"));
         jset(r, "previous", prev);
+        json_decref(prev);
         char mid[96]; snprintf(mid, sizeof mid, "%s", jstr(r, "id"));
         insert_message(s, sid, r);
         read_plain(s, OC_READ_MESSAGE, sid, "/api/session/%s/message/%s", mid);
@@ -871,12 +876,16 @@ static void apply(oc_store *s, json_t *ev)
         json_t *i = edit_info(s, sid); if (i) json_object_del(i, "revert");
         const char *to = jstr(d, "to");
         sess *r = entry(s, sid);
-        if (to && r->pending) {
+        if (to && r->pending && json_array_size(r->pending)) {
             for (size_t k = json_array_size(r->pending); k-- > 0;) {
                 const char *id = jstr(json_array_get(r->pending, k), "id");
                 if (id && strcmp(id, to) >= 0) json_array_remove(r->pending, k);
             }
             touch(s, OC_TOUCH_PENDING, sid);
+            /* upstream (sessions.rs, on_revert_committed): the IDs of automation prompts do not
+               sort in time order, so after hiding read the inbox again to settle what is left;
+               when nothing was waiting there is no read (Effect::Pending -> pending_sync) */
+            oc_store_sync_pending(s, sid);
         }
         if (to && r->transcript) {
             size_t n = json_array_size(r->transcript), k;
@@ -1182,12 +1191,45 @@ void oc_store_complete(oc_store *s, const oc_store_req *rq, long status, json_t 
         r->forms = json_deep_copy(data_of(body));
         touch(s, OC_TOUCH_FORMS, rq->session);
         break;
-    case OC_READ_GLOBAL_FORMS:
+    case OC_READ_GLOBAL_FORMS: {
         if (!ok) break;
+        json_t *data = data_of(body);
+        if (!json_is_array(data)) break;
+        /* /api/form lists every pending form of the location, the session ones included (the
+         * 2.6.7 fixtures; the route never filtered, and the v2.4.5 store did it in its driver:
+         * filter(session_id == GLOBAL)). Sort the answer by owner as upstream's store does
+         * (cli-rs asks.rs, Pending::publish): a form with a real session belongs to that
+         * session, one without - or "global" - is a global form. A session the answer names
+         * takes the answer's forms for it, so a form gone from the answer is gone from the
+         * store; a session it does not name keeps its list, read from its own route. */
+        json_t *glob = json_array(), *by = json_object();
+        size_t i; json_t *f;
+        json_array_foreach(data, i, f) {
+            const char *owner = jstr(f, "sessionID");
+            json_t *list;
+            if (!owner || !*owner || !strcmp(owner, "global")) {
+                json_array_append_new(glob, json_deep_copy(f));
+                continue;
+            }
+            list = json_object_get(by, owner);
+            if (!list) { list = json_array(); json_object_set_new(by, owner, list); }
+            json_array_append_new(list, json_deep_copy(f));
+        }
         json_decref(s->global_forms);
-        s->global_forms = json_deep_copy(data_of(body));
+        s->global_forms = glob;
         touch(s, OC_TOUCH_FORMS, NULL);
+        const char *k; json_t *v;
+        json_object_foreach(by, k, v) {
+            if (is_missing(s, k)) continue;     /* a session the store found missing shows nothing */
+            sess *r = entry(s, k);
+            json_incref(v);
+            json_decref(r->forms);
+            r->forms = v;
+            touch(s, OC_TOUCH_FORMS, k);
+        }
+        json_decref(by);
         break;
+    }
     case OC_READ_ACTIVE: {
         if (!ok) break;
         const char *id; json_t *st;

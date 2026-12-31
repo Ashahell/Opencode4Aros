@@ -682,3 +682,8 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-31-release-1.0.3-published.md
 - Updated: Phase 6 Updater
+
+## [2026-12-31] ingest | Upstream Tracking: OpenCode 2.7.0
+- Disposition: Update
+- Raw: raw/port/2026-12-31-opencode-2.7.0.md
+- Updated: Phase 6 Updater

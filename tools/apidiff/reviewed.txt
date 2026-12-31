@@ -6,3 +6,7 @@
 
 v2.6.7 | Config.InfoEncoded: field experimental.google_ai_plan removed | an experimental host setting; no client source reads it
 v2.6.7 | Config.InfoEncoded: field experimental.mcp_skills removed | an experimental host setting; no client source reads it
+v2.7.0 | Config.InfoEncoded: field experimental.compaction_jobs removed | an experimental host setting; no client source reads it
+v2.7.0 | Config.InfoEncoded: field experimental.google_ai_plan removed | an experimental host setting; no client source reads it
+v2.7.0 | Config.InfoEncoded: field experimental.mcp_skills removed | an experimental host setting; no client source reads it
+v2.7.0 | Config.InfoEncoded: field experimental.opencode_api removed | an experimental host setting; no client source reads it

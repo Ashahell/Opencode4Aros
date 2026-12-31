@@ -32,7 +32,7 @@ GOLDEN   := tests/ocgen/golden
 
 TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_connect $(B)/test_net $(B)/test_ws $(B)/test_view $(B)/test_diff $(B)/test_h2_tree $(B)/test_h2_oc $(B)/test_h2_guard $(B)/test_h2_prompts $(B)/test_h2_core $(B)/test_h2_lib $(B)/test_h2_report $(B)/test_h2_select $(B)/test_mfs $(B)/test_mproc $(B)/test_update $(B)/test_big
 FUZZ_T   := event link decode sse store update lha diff view mfs
-FOLDS    := $(UPSTREAM)/packages/cli-rs/parity/fixtures/F.7/folds.json
+FOLDS    := tests/fixtures/store/folds-2.7.0.json
 NET_SRC  := ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_sse.c ocore/src/oc_ws.c
 CORE_SRC := ocore/src/ocore.c ocore/src/oc_local.c ocore/src/oc_store.c $(NET_SRC) $(GEN_SRC) ocore/src/oc_rt.c
 
@@ -103,6 +103,9 @@ WS_SRC   := ocore/src/oc_ws.c ocore/src/oc_sys.c
 APP_SRC  := app/oc_app.c app/oc_view.c app/oc_form.c app/oc_diff.c app/oc_rexx.c
 
 $(B)/test_app: tests/live/test_app.c $(APP_SRC) $(CORE_SRC) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Iapp -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
+
+$(B)/test_undo: tests/live/test_undo.c $(APP_SRC) $(CORE_SRC) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Iapp -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
 
 $(B)/test_big: tests/unit/test_big.c app/oc_view.c app/oc_form.c ocore/src/oc_store.c ocore/src/oc_rt.c | $(B)
@@ -211,10 +214,11 @@ $(B)/ocstress: tests/live/ocstress.c $(CORE_SRC) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
 
 # make test-live: ocore against a throwaway local `opencode serve` (needs opencode on PATH)
-test-live: $(B)/test_core $(B)/oclive $(B)/test_app $(B)/h2run
+test-live: $(B)/test_core $(B)/oclive $(B)/test_app $(B)/test_undo $(B)/h2run
 	tests/live/with-server.sh tests/live/h2run_guard.sh $(CURDIR)/$(B)/h2run @BASE
 	tests/live/with-server.sh $(B)/test_core @BASE pw
 	ASAN_OPTIONS=detect_leaks=1 tests/live/with-server.sh $(B)/test_app @BASE pw
+	ASAN_OPTIONS=detect_leaks=1 tests/live/with-server.sh $(B)/test_undo @BASE pw
 	tests/live/with-server.sh sh -c '$(PY) -I tests/live/drive.py @BASE pw 40 & $(B)/oclive @BASE pw 45 http://127.0.0.1:9; s=$$?; wait; exit $$s'
 	# a line held 7 s is late (no failure), a line never echoed is lost (FAIL)
 	OCLIVE_WS_LATE_MS=8000 OCLIVE_WS_SHELL="sh $(CURDIR)/tests/live/ws-slow.sh 5" tests/live/with-server.sh $(B)/oclive @BASE pw 36 >$(B)/oclive-late.out || true

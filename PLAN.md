@@ -232,6 +232,11 @@ Why: the Connect window says why a connection failed and shows the whole address
 - [x] Publish on stable, beta and dev, only with the owner's OK; then move the AROS Ports recipe to 1.0.3: [the record](raw/port/2026-12-31-release-1.0.3-published.md).
 - [x] Update the Dell to 1.0.3 from the public feed.
 
+## Next release (not planned yet)
+
+- [x] OpenCode 2.7.0 reviewed and tested, `OC_HOST_MAX` raised to 2.8.0, waiting messages right after an undo; passes on Linux and both targets in QEMU: [the record](raw/port/2026-12-31-opencode-2.7.0.md).
+- [ ] Run it on the Dell.
+
 ## 9. Decisions needed from you
 
 1. Host deployment default (local Linux VM / LAN server / cloud via pairing).
