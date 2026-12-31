@@ -235,7 +235,7 @@ Why: the Connect window says why a connection failed and shows the whole address
 ## Next release (not planned yet)
 
 - [x] OpenCode 2.7.0 reviewed and tested, `OC_HOST_MAX` raised to 2.8.0, waiting messages right after an undo; passes on Linux and both targets in QEMU: [the record](raw/port/2026-12-31-opencode-2.7.0.md).
-- [ ] Run it on the Dell.
+- [x] Run on the Dell against 2.7.0: a real undo, the app and the worker pass; `test_app` not run there: [the record](raw/port/2026-12-31-opencode-2.7.0-on-the-dell.md).
 
 ## 9. Decisions needed from you
 
