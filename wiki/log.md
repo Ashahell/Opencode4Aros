@@ -673,3 +673,7 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-31-lastreply-dell-and-arexx.md
 - Updated: Phase 4 Desktop Parity
+
+## [2026-12-31] ingest | Phase 6 Updater and Release Pipeline
+- Disposition: Update
+- Raw: raw/port/2026-12-31-release-1.0.3-prepared.md

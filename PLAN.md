@@ -224,6 +224,14 @@ Why: the Connect window says why a connection failed and shows the whole address
 - [x] Publish on stable, beta and dev, only with the owner's OK; then move the AROS Ports recipe to 1.0.2: [the record](raw/port/2026-12-30-release-1.0.2-published.md).
 - [x] Update a real AROS machine (the Dell) to 1.0.2 from the public feed.
 
+## Release 1.0.3 (prepared 2026-12-31, not published)
+
+- [x] ARexx LASTREPLY returns the whole reply (174e0a0); passes in QEMU, on the Dell and from real ARexx scripts.
+- [x] Version, notes, both packages and the signed stable feed; update from the published 1.0.2, install, worker and ARexx pass in QEMU: [the record](raw/port/2026-12-31-release-1.0.3-prepared.md).
+- [x] Commit the version, then make the source archive from that commit.
+- [ ] Publish on stable, beta and dev, only with the owner's OK; then move the AROS Ports recipe to 1.0.3.
+- [ ] Update the Dell to 1.0.3 from the public feed.
+
 ## 9. Decisions needed from you
 
 1. Host deployment default (local Linux VM / LAN server / cloud via pairing).
