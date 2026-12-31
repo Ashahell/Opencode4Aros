@@ -1491,25 +1491,33 @@ static IPTR rexx_call(int k, Object *app, IPTR *args)
     set(app, MUIA_Application_RexxString, (IPTR)NULL);
     G.rexx_calls++;
     if (Strnicmp((CONST_STRPTR)line, (CONST_STRPTR)name, len) || (line[len] && line[len] != ' ')) return OC_REXX_UNKNOWN;
-    char res[4096] = "";
     int rc;
     if (!G.oc && strcmp(name, "QUIT")) return OC_REXX_ERROR;    /* still in the connect window */
     if (!strcmp(name, "QUIT")) {
         DoMethod(app, MUIM_Application_ReturnID, MUIV_Application_ReturnID_Quit);
         return OC_REXX_OK;
-    } else if (!strcmp(name, "COPY")) {
+    }
+    oc_buf b = { 0 };
+    if (!strcmp(name, "COPY")) {
+        char res[96];
         rc = copy_text(args && args[0], res, sizeof res) ? OC_REXX_ERROR : OC_REXX_OK;
+        if (rc == OC_REXX_OK) oc_buf_put(&b, res);
     } else {
         char *arg = args && args[0] ? cs_to_utf8((const char *)args[0]) : NULL;
-        rc = oc_rexx_run(G.oc, name, arg, res, sizeof res);
+        rc = oc_rexx_run(G.oc, name, arg, &b);
         free(arg);
         pump();
     }
     if (rc == OC_REXX_OK) {
-        char *l = cs_to_local(res, -1);
-        set(app, MUIA_Application_RexxString, (IPTR)(l ? l : ""));
+        /* the one place the ARexx string limit is applied, on the converted text: a result too
+         * long for one ARexx string fails (10) with an empty RESULT instead of being cut;
+         * COPY REPLY still copies the whole reply whatever its length */
+        char *l = cs_to_local(b.p ? b.p : "", -1);
+        if (l && oc_rexx_fits(strlen(l))) set(app, MUIA_Application_RexxString, (IPTR)l);
+        else rc = OC_REXX_ERROR;    /* too long, or no memory for the converted text */
         free(l);
     }
+    oc_buf_free(&b);
     return rc;
 }
 

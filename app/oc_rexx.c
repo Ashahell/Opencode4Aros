@@ -12,9 +12,11 @@ const oc_rexx_cmd oc_rexx_cmds[] = {
 
 static int sent(int rc) { return rc == 0 ? OC_REXX_OK : OC_REXX_ERROR; }
 
-int oc_rexx_run(oc_app *a, const char *name, const char *arg, char *res, size_t n)
+int oc_rexx_fits(size_t n) { return n <= (size_t)OC_REXX_MAXRESULT; }
+
+int oc_rexx_run(oc_app *a, const char *name, const char *arg, oc_buf *res)
 {
-    if (n) *res = 0;
+    if (res && res->len) { res->len = 0; if (res->p) res->p[0] = 0; }   /* a result overwrites */
     if (!name) return OC_REXX_UNKNOWN;
     const char *sel = oc_app_selected(a);
     oc_store *st = oc_core_store(oc_app_core(a));
@@ -31,16 +33,18 @@ int oc_rexx_run(oc_app *a, const char *name, const char *arg, char *res, size_t 
         return OC_REXX_OK;
     }
     if (!strcasecmp(name, "GETSTATUS")) {
-        if (n) snprintf(res, n, "%s %s %s", oc_app_connection(a), *sel && oc_store_running(st, sel) ? "running" : "idle",
-                        *sel ? sel : "none");
+        if (res) {
+            oc_buf_put(res, oc_app_connection(a));
+            oc_buf_put(res, " ");
+            oc_buf_put(res, *sel && oc_store_running(st, sel) ? "running" : "idle");
+            oc_buf_put(res, " ");
+            oc_buf_put(res, *sel ? sel : "none");
+        }
         return OC_REXX_OK;
     }
     if (!strcasecmp(name, "LASTREPLY")) {
         if (!*sel) return OC_REXX_WARN;
-        oc_buf b = { 0 };
-        oc_view_last_reply(oc_store_messages(st, sel), &b);
-        if (n) snprintf(res, n, "%s", b.p ? b.p : "");
-        oc_buf_free(&b);
+        if (res) oc_view_last_reply(oc_store_messages(st, sel), res);
         return OC_REXX_OK;
     }
     return OC_REXX_UNKNOWN;

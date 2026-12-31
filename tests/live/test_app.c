@@ -185,6 +185,93 @@ static int model_is_picked(void)
     return !strcmp(model, picked);
 }
 
+/* oc_rexx_run into a fixed buffer, for the short results; the long-reply checks below keep the
+ * oc_buf and compare every byte. */
+static int rexx(oc_app *a, const char *name, const char *arg, char *out, size_t n)
+{
+    oc_buf b = { 0 };
+    int rc = oc_rexx_run(a, name, arg, &b);
+    snprintf(out, n, "%s", b.p ? b.p : "");
+    oc_buf_free(&b);
+    return rc;
+}
+
+/* Exactly n bytes of UTF-8 reply text, full of two-byte umlauts; from 4096 bytes up a umlaut
+ * sits across byte 4095, where the old 4096-byte result buffer was cut, so a cut that splits a
+ * character cannot pass either. */
+static char *reply_text(size_t n)
+{
+    char *t = malloc(n + 1);
+    if (!t) return NULL;
+    size_t i = 0;
+    while (i + 6 <= n) { memcpy(t + i, "äöü", 6); i += 6; }   /* six bytes: three umlauts */
+    while (i + 2 <= n) { memcpy(t + i, "ä", 2); i += 2; }
+    while (i < n) t[i++] = 'x';
+    t[n] = 0;
+    return t;
+}
+
+/* One synthetic assistant reply in the store: an assistant message (session.step.started) with
+ * one text part (session.text.started + session.text.ended); text NULL leaves it without a
+ * reply. The shapes are the server's own (oc_store.c, tests/unit/test_store.c). */
+static void rexx_reply(oc_store *st, const char *sid, const char *mid, const char *text)
+{
+    json_t *d = json_pack("{s:s,s:s,s:i}", "sessionID", sid, "assistantMessageID", mid, "started", 1);
+    json_t *ev = json_object();
+    json_object_set_new(ev, "type", json_string("session.step.started"));
+    json_object_set_new(ev, "data", d);
+    oc_store_apply(st, ev);
+    json_decref(ev);
+    if (!text) return;
+    d = json_pack("{s:s,s:s}", "sessionID", sid, "assistantMessageID", mid);
+    ev = json_object();
+    json_object_set_new(ev, "type", json_string("session.text.started"));
+    json_object_set_new(ev, "data", d);
+    oc_store_apply(st, ev);
+    json_decref(ev);
+    d = json_pack("{s:s,s:s,s:s}", "sessionID", sid, "assistantMessageID", mid, "text", text);
+    ev = json_object();
+    json_object_set_new(ev, "type", json_string("session.text.ended"));
+    json_object_set_new(ev, "data", d);
+    oc_store_apply(st, ev);
+    json_decref(ev);
+}
+
+/* LASTREPLY must give back every byte of a reply of exactly n bytes (the 2026-12-31 bug cut
+ * at 4096). The reply lives in a synthetic session the server never heard of, so the check
+ * does not depend on what the server answered; the tab closes again and the selection goes
+ * back to its neighbour. */
+static void lastreply_bytes(oc_app *a, size_t n)
+{
+    char *text = reply_text(n);
+    CHECK(text != NULL, "built %zu bytes of reply text", n);
+    if (!text) return;
+    char sid[32], mid[40];
+    snprintf(sid, sizeof sid, "ses_rexx_%zu", n);
+    snprintf(mid, sizeof mid, "msg_rexx_%zu", n);
+    rexx_reply(oc_core_store(oc_app_core(a)), sid, mid, text);
+    oc_app_select(a, sid);
+    oc_buf b = { 0 };
+    int rc = oc_rexx_run(a, "LASTREPLY", NULL, &b);
+    CHECK(rc == OC_REXX_OK && b.len == n && b.p && !memcmp(b.p, text, n),
+          "LASTREPLY gives all %zu bytes (got %zu, rc %d)", n, b.len, rc);
+    oc_buf_free(&b);
+    oc_app_close_tab(a, sid);
+    free(text);
+}
+
+/* LASTREPLY with a session whose run left no reply: 0 and an empty result. */
+static void lastreply_none(oc_app *a)
+{
+    rexx_reply(oc_core_store(oc_app_core(a)), "ses_rexx_none", "msg_rexx_none", NULL);
+    oc_app_select(a, "ses_rexx_none");
+    oc_buf b = { 0 };
+    int rc = oc_rexx_run(a, "LASTREPLY", NULL, &b);
+    CHECK(rc == OC_REXX_OK && (!b.p || !b.len), "LASTREPLY with no reply: rc %d, %zu bytes", rc, b.len);
+    oc_buf_free(&b);
+    oc_app_close_tab(a, "ses_rexx_none");
+}
+
 /* Large arrays are static: a program started from an AROS Shell has 40960 bytes of stack, and an
  * overflow there corrupts the machine. ci/aros-stack.sh checks it. */
 int main(int argc, char **argv)
@@ -232,17 +319,35 @@ int main(int argc, char **argv)
     /* ARexx commands */
     {
         char r[512];
-        CHECK(oc_rexx_run(A, "getstatus", NULL, r, sizeof r) == OC_REXX_OK && !strncmp(r, "connected ", 10) && strstr(r, first),
+        CHECK(rexx(A, "getstatus", NULL, r, sizeof r) == OC_REXX_OK && !strncmp(r, "connected ", 10) && strstr(r, first),
               "GETSTATUS: %s", r);
-        CHECK(oc_rexx_run(A, "OPEN", "ses_nothere", r, sizeof r) == OC_REXX_ERROR, "OPEN unknown session fails");
-        CHECK(oc_rexx_run(A, "FROB", NULL, r, sizeof r) == OC_REXX_UNKNOWN, "unknown command");
-        CHECK(oc_rexx_run(A, "PROMPT", "", r, sizeof r) == OC_REXX_ERROR, "PROMPT needs text");
-        CHECK(oc_rexx_run(A, "LASTREPLY", NULL, r, sizeof r) == OC_REXX_OK, "LASTREPLY answers (%zu bytes)", strlen(r));
+        CHECK(rexx(A, "OPEN", "ses_nothere", r, sizeof r) == OC_REXX_ERROR, "OPEN unknown session fails");
+        CHECK(rexx(A, "FROB", NULL, r, sizeof r) == OC_REXX_UNKNOWN, "unknown command");
+        CHECK(rexx(A, "PROMPT", "", r, sizeof r) == OC_REXX_ERROR, "PROMPT needs text");
+        CHECK(rexx(A, "LASTREPLY", NULL, r, sizeof r) == OC_REXX_OK, "LASTREPLY answers (%zu bytes)", strlen(r));
         oc_app_select(A, NULL);
-        CHECK(oc_rexx_run(A, "ABORT", NULL, r, sizeof r) == OC_REXX_WARN, "ABORT with no session warns");
-        CHECK(oc_rexx_run(A, "GETSTATUS", NULL, r, sizeof r) == OC_REXX_OK && !strcmp(r, "connected idle none"), "GETSTATUS none: %s", r);
-        CHECK(oc_rexx_run(A, "OPEN", first, r, sizeof r) == OC_REXX_OK && !strcmp(oc_app_selected(A), first), "OPEN selects");
+        CHECK(rexx(A, "ABORT", NULL, r, sizeof r) == OC_REXX_WARN, "ABORT with no session warns");
+        CHECK(rexx(A, "LASTREPLY", NULL, r, sizeof r) == OC_REXX_WARN, "LASTREPLY with no session warns");
+        CHECK(rexx(A, "GETSTATUS", NULL, r, sizeof r) == OC_REXX_OK && !strcmp(r, "connected idle none"), "GETSTATUS none: %s", r);
+        CHECK(rexx(A, "OPEN", first, r, sizeof r) == OC_REXX_OK && !strcmp(oc_app_selected(A), first), "OPEN selects");
     }
+
+    /* the ARexx result limit: one ARexx string holds at most 65535 bytes (CreateArgstring's
+     * length is a UWORD, compiler/include/rexx/storage.h:97), checked at and around it */
+    CHECK(oc_rexx_fits(0), "the limit fits 0 bytes");
+    CHECK(oc_rexx_fits(OC_REXX_MAXRESULT - 1), "the limit fits %d bytes", OC_REXX_MAXRESULT - 1);
+    CHECK(oc_rexx_fits(OC_REXX_MAXRESULT), "the limit fits %d bytes", OC_REXX_MAXRESULT);
+    CHECK(!oc_rexx_fits(OC_REXX_MAXRESULT + 1), "the limit refuses %d bytes", OC_REXX_MAXRESULT + 1);
+    CHECK(!oc_rexx_fits(200000), "the limit refuses 200000 bytes");
+    CHECK(!oc_rexx_fits((size_t)-1), "the limit refuses any longer length");
+
+    /* LASTREPLY returns the whole reply, not its first 4 KB (2026-12-31 bug): at 4095, 4096,
+     * 4097 and 60000 bytes, with two-byte umlauts across the old cut */
+    lastreply_bytes(A, 4095);
+    lastreply_bytes(A, 4096);
+    lastreply_bytes(A, 4097);
+    lastreply_bytes(A, 60000);
+    lastreply_none(A);
 
     /* the session list from the server holds the new session */
     seen = 0;

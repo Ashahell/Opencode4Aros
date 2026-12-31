@@ -662,3 +662,9 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-30-blood-sse-in-the-app.md
 - Updated: Risks and Open Questions
+
+## [2026-12-31] ingest | The LASTREPLY limit
+- Disposition: Update
+- Raw: raw/port/2026-12-31-lastreply-limit.md
+- Updated: Phase 4 Desktop Parity
+- Updated: Blood on AROS

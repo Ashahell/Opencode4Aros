@@ -1,8 +1,8 @@
 # Phase 4 Desktop Parity
 
 > Sources: project work log, 2026-12-03; project work log, 2026-12-04
-> Raw: [Phase 4 log](../../raw/port/2026-12-03-phase4-log.md); [Phase 4 finish log](../../raw/port/2026-12-04-phase4-finish-log.md); [Phase 4 findings](../../raw/port/2026-12-04-phase4-findings.md); [Catalog names german/dutch, and request bodies wiped in oc_net](../../raw/port/2026-12-08-catalog-names-and-request-wipe.md)
-> Updated: 2026-12-08
+> Raw: [Phase 4 log](../../raw/port/2026-12-03-phase4-log.md); [Phase 4 finish log](../../raw/port/2026-12-04-phase4-finish-log.md); [Phase 4 findings](../../raw/port/2026-12-04-phase4-findings.md); [Catalog names german/dutch, and request bodies wiped in oc_net](../../raw/port/2026-12-08-catalog-names-and-request-wipe.md); [The LASTREPLY limit](../../raw/port/2026-12-31-lastreply-limit.md)
+> Updated: 2026-12-31
 
 ## Summary
 
@@ -29,6 +29,8 @@ Provider answers carry settings such as an `apiKey`; the panel shows only name, 
 ## ARexx, menus and clipboard
 
 The ARexx port (`OPENCODE.1` on QEMU and the Dell) takes PROMPT, NEWSESSION, ABORT, OPEN, GETSTATUS, LASTREPLY, COPY [REPLY] and QUIT. The commands live in `app/oc_rexx.c`; the Zune hooks only convert the codeset and pass RESULT back. Zune matches a command by the length of the first word and replies to a word it does not know without an error, so the app checks the whole word itself; an unknown word still returns 0. The QEMU image has no Rexx interpreter (`rx` cannot start RexxMast), so tests use `tests/aros/ocrexx.c`, which sends one RexxMsg.
+
+LASTREPLY returns the whole reply. It used to cut at the first 4 KB: on 2026-12-30 a reply full of umlauts arrived as 3796 bytes, with no sign the rest was missing. Fixed 2026-12-31: the result fills a growable buffer, and the limit of one ARexx string (65535 bytes, `CreateArgstring`'s length is a UWORD) is applied once, on the converted text; a longer reply fails with 10 and an empty result instead of being cut, and COPY REPLY copies the whole reply whatever its length.
 
 Copy writes FTXT to clipboard unit 0 through iffparse and reads it back. Menus cover the main actions; Amiga-C/V/X stay with the string gadgets.
 
@@ -64,6 +66,8 @@ All window strings (128) come from `OpenCode.cd` through `locale.library`; Dutch
 | Dell, ARexx | LASTREPLY `PONG`; COPY `161 bytes, read back 161`; `P` -> 20; QUIT ended the app |
 | QEMU and Dell, 0.7.0 | the PONG session shows Agent Build and Model Big Pickle (opencode) |
 | Host, finish | `PASS view: 135 checks`; live `PASS core: 9 checks`, `PASS app: 130 checks` |
+| Host, LASTREPLY limit | `PASS app: 147 checks, 0 failure(s)`, `PASS view: 135 checks, 0 failure(s)`; with the old 4096-byte cut put back, the three length checks fail (`got 4095`) |
+| QEMU, LASTREPLY limit | both targets: replies of 4097 and 65535 bytes arrive whole, 65536 gives 10 and an empty result, COPY REPLY takes 65536 |
 | QEMU, finish | drop `note.txt 15 bytes, sent inline`; alerts through the notice line; TABS stage 6, previous-tab ok; KEYTEST=deepseek `stored -> removed`; worktree made, listed, removed; plugins checked |
 | Dell, finish | `tabs stage 6, previous-tab ok`, `alerts 1 shown 1 (application.library, finished pop-up)`, `lang nederlands: _Nieuwe sessie`, `drop note.txt 15 bytes, sent inline`; `status 9 parts`, `key deepseek: stored -> removed (200 providers)`, `plugins checked` |
 | Dell | model edit in a scratch project, then `changes 1 files 4 rows, revert staged`; the file was back to "hello world" on disk |

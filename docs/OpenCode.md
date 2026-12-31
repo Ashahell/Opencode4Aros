@@ -149,7 +149,13 @@ OpenCode opens the ARexx port `OPENCODE.1`. Commands:
 | OPEN | SESSION/A | opens a session by its id |
 | ABORT | | stops the open session's run (warns when none is open) |
 | GETSTATUS | | returns the connection, `running` or `idle`, and the session id |
-| LASTREPLY | | returns the open session's last reply |
+| LASTREPLY | | returns the open session's last reply, whole |
+| COPY | REPLY/S | copies the session's transcript to the clipboard, or its last reply with REPLY |
+| QUIT | | ends the app |
+
+LASTREPLY returns the whole reply. One ARexx string holds at most 65535 bytes; a longer
+reply makes LASTREPLY fail with 10 and an empty result. COPY REPLY puts the whole reply on
+the clipboard whatever its length.
 
 Example:
 

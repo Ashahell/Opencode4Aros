@@ -1,8 +1,8 @@
 # Blood on AROS
 
 > Sources: project work log, 2026-12-29; project work log, 2026-12-30
-> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md); [The event-stream parser in Blood](../../raw/port/2026-12-29-blood-sse-spike.md); [The fork on 0.0.27](../../raw/port/2026-12-30-blood-fork-0.0.27.md); [The parser inside the app](../../raw/port/2026-12-30-blood-sse-in-the-app.md)
-> Updated: 2026-12-30
+> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md); [The event-stream parser in Blood](../../raw/port/2026-12-29-blood-sse-spike.md); [The fork on 0.0.27](../../raw/port/2026-12-30-blood-fork-0.0.27.md); [The parser inside the app](../../raw/port/2026-12-30-blood-sse-in-the-app.md); [The LASTREPLY limit](../../raw/port/2026-12-31-lastreply-limit.md)
+> Updated: 2026-12-31
 
 ## Overview
 
@@ -79,7 +79,7 @@ The case for Blood here is memory safety, not speed. If the C parser ever needs 
 
 ## Lessons
 
-- ARexx `LASTREPLY` returns only about the first 4 KB of a reply (3796 bytes here), in the C app too: its result buffer is 4096 bytes. Don't use it to compare long replies.
+- ARexx `LASTREPLY` returned only about the first 4 KB of a reply (3796 bytes here), in the C app too: its result buffer was 4096 bytes. Don't use it to compare long replies. Fixed in the source 2026-12-31: LASTREPLY returns the whole reply, up to 65535 bytes, and fails with 10 above that ([Phase 4 Desktop Parity](phase4-parity.md)).
 - Before crediting Blood with a speed-up, give the C the same algorithm and time that too.
 - Search `std.sig` before writing a loop: `std.bytes.find_byte` and `find_byte2` find a byte, `std.slice.copy_bytes` copies a run.
 - Never pass `--gc-sections` when linking for AROS: it removes the startup code.
