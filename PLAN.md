@@ -232,10 +232,16 @@ Why: the Connect window says why a connection failed and shows the whole address
 - [x] Publish on stable, beta and dev, only with the owner's OK; then move the AROS Ports recipe to 1.0.3: [the record](raw/port/2026-12-31-release-1.0.3-published.md).
 - [x] Update the Dell to 1.0.3 from the public feed.
 
-## Next release (not planned yet)
+## Release 1.0.4 (prepared 2026-12-31, not published)
 
 - [x] OpenCode 2.7.0 reviewed and tested, `OC_HOST_MAX` raised to 2.8.0, waiting messages right after an undo; passes on Linux and both targets in QEMU: [the record](raw/port/2026-12-31-opencode-2.7.0.md).
 - [x] Run on the Dell against 2.7.0: a real undo, the app and the worker pass; `test_app` not run there: [the record](raw/port/2026-12-31-opencode-2.7.0-on-the-dell.md).
+- [x] Version, notes, both packages and the signed stable feed; update from the published 1.0.3, install, app, undo and worker pass in QEMU against 2.7.0: [the record](raw/port/2026-12-31-release-1.0.4-prepared.md).
+- [x] The package itself run on the Dell from its own folder against 2.7.0: updater status, app, undo and worker pass: [the record](raw/port/2027-01-01-release-1.0.4-on-the-dell.md).
+- [ ] Commit the version, then make the source archive from that commit.
+- [ ] Publish on stable, beta and dev, only with the owner's OK; then move the AROS Ports recipe to 1.0.4.
+- [ ] Update the Dell to 1.0.4 from the public feed.
+- [ ] Find what keeps the folder ocworker was started from in use on the Dell (`RAM:n8`, `RAM:p4/OpenCode`); in QEMU it deletes normally.
 
 ## 9. Decisions needed from you
 
