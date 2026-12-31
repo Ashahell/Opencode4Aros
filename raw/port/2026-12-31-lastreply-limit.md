@@ -73,4 +73,4 @@ The 100-byte reply was asked for after the failed one, so the port goes on worki
 
 ## Not done
 
-- The Dell, and a script in a real Rexx interpreter.
+- The Dell, and a script in a real Rexx interpreter. Both were done later the same day: [LASTREPLY on the Dell and from real ARexx scripts](2026-12-31-lastreply-dell-and-arexx.md).

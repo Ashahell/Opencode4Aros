@@ -668,3 +668,8 @@
 - Raw: raw/port/2026-12-31-lastreply-limit.md
 - Updated: Phase 4 Desktop Parity
 - Updated: Blood on AROS
+
+## [2026-12-31] ingest | LASTREPLY on the Dell and from real ARexx scripts
+- Disposition: Update
+- Raw: raw/port/2026-12-31-lastreply-dell-and-arexx.md
+- Updated: Phase 4 Desktop Parity

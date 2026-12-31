@@ -157,6 +157,10 @@ LASTREPLY returns the whole reply. One ARexx string holds at most 65535 bytes; a
 reply makes LASTREPLY fail with 10 and an empty result. COPY REPLY puts the whole reply on
 the clipboard whatever its length.
 
+To run ARexx scripts, AROS needs an ARexx interpreter: Regina (`regina.library`) with
+`RexxMast`, from the AROS contrib collection. Not every AROS system includes it. If `rx`
+says "Could not start RexxMast", it is missing. OpenCode itself works without it.
+
 Example:
 
 ```
