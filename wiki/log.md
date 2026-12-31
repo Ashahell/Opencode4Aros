@@ -657,3 +657,8 @@
 - Disposition: Update
 - Raw: raw/port/2026-12-30-release-1.0.2-published.md
 - Updated: Phase 6 Updater
+
+## [2026-12-31] ingest | Blood on AROS
+- Disposition: Update
+- Raw: raw/port/2026-12-30-blood-sse-in-the-app.md
+- Updated: Risks and Open Questions

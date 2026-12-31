@@ -1,12 +1,12 @@
 # Blood on AROS
 
 > Sources: project work log, 2026-12-29; project work log, 2026-12-30
-> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md); [The event-stream parser in Blood](../../raw/port/2026-12-29-blood-sse-spike.md); [The fork on 0.0.27](../../raw/port/2026-12-30-blood-fork-0.0.27.md)
+> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md); [The event-stream parser in Blood](../../raw/port/2026-12-29-blood-sse-spike.md); [The fork on 0.0.27](../../raw/port/2026-12-30-blood-fork-0.0.27.md); [The parser inside the app](../../raw/port/2026-12-30-blood-sse-in-the-app.md)
 > Updated: 2026-12-30
 
 ## Overview
 
-Blood is a compiled language in early pre-alpha. A full port of this project to it was rejected: the app stays in C. Instead, a local fork of Blood, now at 0.0.27 (`~/Work/blood-aros`, branch `aros`) gained a 64-bit ABIv1 target, so a self-contained module could one day be written in Blood and linked into the C app. That works in QEMU. The diff module and the event-stream parser were written in Blood as tests and match the C ones, but the app uses no Blood. The fork (`63bb34e48`) is in a private GitHub repository, `Ashahell/blood-aros`, so others cannot build from it yet (2026-12-30).
+Blood is a compiled language in early pre-alpha. A full port of this project to it was rejected: the app stays in C. Instead, a local fork of Blood, now at 0.0.27 (`~/Work/blood-aros`, branch `aros`) gained a 64-bit ABIv1 target, so a self-contained module could one day be written in Blood and linked into the C app. That works in QEMU. The diff module and the event-stream parser were written in Blood as tests and match the C ones. A test build of the app with the Blood parser works in QEMU, but the default build and the releases use no Blood. The fork (`63bb34e48`) is in a private GitHub repository, `Ashahell/blood-aros`, so others cannot build from it yet (2026-12-30).
 
 ## Why the app stays in C
 
@@ -35,7 +35,7 @@ Five test programs pass on ABIv1 in QEMU with 1 GB and with 6 GB of memory, incl
 
 Limits that matter here:
 
-- **Always call a Blood module from the same task.** Its thread-local variables are ordinary globals.
+- **Never let two tasks be inside Blood at once.** Its thread-local variables are ordinary globals. Different tasks one after the other are fine: 30 in turn gave 0 wrong results (spike s17).
 - Files, time, processes, signals, threads and networking return "function not implemented".
 - A stack overflow is not caught.
 
@@ -56,18 +56,30 @@ So speed is no reason against Blood for such a module; its pre-alpha state still
 
 ## Spike s17: the event-stream parser in Blood (2026-12-29)
 
-`spikes/s17-blood-sse/` holds a Blood twin of the parser in `ocore/src/oc_sse.c`, which reads data straight from the network. The event queue and the reconnect policy stay in C. The app does not use it.
+`spikes/s17-blood-sse/` holds a Blood twin of the parser in `ocore/src/oc_sse.c`, which reads data straight from the network. The event queue and the reconnect policy stay in C. Only a test build of the app uses it.
 
 - **Equal.** `difftest` compares callbacks and parser state after every chunk: 140988 streams, 0 differences, on Linux (also under ASan/UBSan with leak checks) and on AROS. It can fail: with one rule broken it reports 12807 differences. `test_sse.c` (134 checks) and `fuzz_sse.c` (196 inputs) pass unmodified.
 - **Faster than today's C in normal chunks**, on AROS (QEMU, one run): 0.065 to 0.251 times the C's time for events of 192 bytes and 4 KB in chunks of 1400 and 16384 bytes.
 - **Slower when bytes arrive singly:** 8.993 and 9.714 times on AROS.
 - **The gain is the algorithm, not Blood.** The C goes byte by byte; Blood searches and copies in bulk. A scratch C parser that does the same also matches, and on Linux Blood takes 1.055 to 3.252 times as long as it in those chunks.
-- Not run: the 1 MB events on AROS, the Dell, and the module inside the app.
+- Not run: the 1 MB events on AROS, and the Dell.
+
+**Inside the app (2026-12-30).** `app.sh` links the real app with this parser, for both targets. Without the Blood parts the same link line makes the Makefile's app byte for byte, so the parser is the only difference. In QEMU, on both targets:
+
+- The app with C and with Blood both pass over ARexx with a long streamed reply: same transcript size (21840 bytes, 308 lines), and the first 3796 bytes of the reply are exact. The rest was not compared.
+- `oclive`, the stream test program, recovers from a 110 s storm of cut, refused and stalled connections: 7 and 8 reconnects, 0 failed checks.
+- It uses 1432 bytes of stack (C: 1216 and 1288) of the network task's 262144.
+- The app is 11159520 bytes instead of 10707408 on aros-x86_64.
+- `glue.c` guards the one-task limit: a second task's stream fails, which the app answers with a reconnect. With overlaps forced, 121 and 192 of 400 streams were refused and 0 were wrong.
+- Not run: the Dell, a run of an hour or more, and speed inside the app.
+
+It stays a test build: users would see no difference, and releases would depend on our own Blood fork.
 
 The case for Blood here is memory safety, not speed. If the C parser ever needs to be faster, bulk search is a small change to the C.
 
 ## Lessons
 
+- ARexx `LASTREPLY` returns only about the first 4 KB of a reply (3796 bytes here), in the C app too: its result buffer is 4096 bytes. Don't use it to compare long replies.
 - Before crediting Blood with a speed-up, give the C the same algorithm and time that too.
 - Search `std.sig` before writing a loop: `std.bytes.find_byte` and `find_byte2` find a byte, `std.slice.copy_bytes` copies a run.
 - Never pass `--gc-sections` when linking for AROS: it removes the startup code.

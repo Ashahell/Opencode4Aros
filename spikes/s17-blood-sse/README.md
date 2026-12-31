@@ -11,3 +11,10 @@ only because it searches in bulk; a C version that does the same is faster still
 On AROS: `difftest CORPUS_DIR SEED_DIR` and `bench`. The 1 MB rows of `bench` take many
 minutes there, because it compares the whole growing line after every one-byte chunk.
 Record: `raw/port/2026-12-29-blood-sse-spike.md`.
+In the app: `raw/port/2026-12-30-blood-sse-in-the-app.md`.
+
+`./app.sh aros-x86_64` (or `aros-x86_64-dell`, after `make aros` or `make aros-dell`) links the
+real app and `oclive` with this parser into `build/s17/app-TARGET`, beside the same app with the C
+parser. `tasktest` runs it in tasks like the app's network task. It is a test build: the normal
+build does not change and no release uses it. Two tasks must not be inside Blood at once on AROS;
+the guard in `glue.c` fails the second one's stream.

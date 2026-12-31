@@ -12,7 +12,11 @@
  * The stop reasons bs_step returns (bs.blood): 0 input used up, 1 an event is ready (the
  * data is prepared, the state not cleared), 2 a comment, 3 the line buffer must grow to
  * st.need, 4 the data buffer must grow to st.need (the line end is not consumed), 5 a
- * limit was broken. */
+ * limit was broken.
+ *
+ * On AROS Blood's thread-locals are ordinary globals, so two tasks must never be inside it at
+ * once. The app has one network task at a time; if a second one does come in, its stream
+ * fails, which oc_net answers with a reconnect. The callbacks run outside the guard. */
 #include "oc_sse.h"
 #include "bs.h"
 #include <stdlib.h>
@@ -24,6 +28,8 @@
 #define BS_NEEDGROW_LINE  3
 #define BS_NEEDGROW_DATA  4
 #define BS_LIMIT          5
+
+static int busy;   /* a task is inside Blood */
 
 /* The C's grow(), unchanged: double from 256 until the need fits. */
 static int grow(char **b, size_t *cap, size_t need)
@@ -71,14 +77,17 @@ int oc_sse_feed(oc_sse_parser *p, const char *buf, size_t n)
     size_t i = 0;
     int64_t resume = 0;
     for (;;) {
+        if (__atomic_exchange_n(&busy, 1, __ATOMIC_ACQUIRE)) { p->failed = 1; return -1; }
         int64_t r = bs_step((const uint8_t *)buf, n, (uint64_t)i,
                             (uint8_t *)p->line, p->line_cap,
                             (uint8_t *)p->data, p->data_cap,
                             (uint8_t *)p->event, sizeof p->event,
                             (uint8_t *)p->id, sizeof p->id,
                             &st, resume);
+        int trap = blood_last_trap_code();
+        __atomic_store_n(&busy, 0, __ATOMIC_RELEASE);
         resume = 0;
-        if (blood_last_trap_code() != 0) {
+        if (trap != 0) {
             sync_state(p, &st);
             p->failed = 1;
             return -1;
