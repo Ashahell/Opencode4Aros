@@ -22,7 +22,7 @@ The project requirement — the desktop stays updatable as mainline changes — 
 
 - As run (2026-12-05): the daily job found v2.4.5 (15 additive, 0 breaking, 0 bound) and stopped only on the store test's fixed case count (224; the v2.4.5 fixtures have 226, with 0 differences). After the owner's OK, `ci/upstream.sh v2.4.5` passed with the count at 226: tests, test-live (against a 2.4.4 server) and both gates (`r12=0, libpthread absent`). The check now wants at least 224 cases, so new upstream cases pass and only dropped cases (or a fixture that did not load) stop the job.
 
-### What counts as "used by the client"
+### Which API counts as used by the client
 
 `tools/apidiff/bound.txt` lists the operations and events the client uses; only a breaking change that reaches one of them stops the loop. Until 2026-12-29 it was kept by hand and had 28 entries. It now has 134 entries (60 operations, 74 events), and `tools/apidiff/boundcheck.py`, part of `make test`, fails when a client source uses one that is missing.
 
@@ -44,8 +44,8 @@ The project requirement — the desktop stays updatable as mainline changes — 
 - `OpenCode` checks the port feed at start and daily; shows release notes; downloads via the core HTTP stack; verifies SHA-512 + signature; unpacks to `OpenCode:Update/`; a tiny launcher swaps directories on next start (running binaries/libraries stay resident — never hot-swap a `.library`).
 > **Status: Outdated (2026-12-04)** — as built, the app downloads with curl on its own task, unpacks a stored LHA into `Update/` inside the program's folder (not `OpenCode:Update/`), and `OCUpdate APPLY WAIT RUN` swaps the files after the app quits; there is no separate launcher, and the previous files stay in `Previous/` for `OCUpdate ROLLBACK`. Packaging and signing are `ci/release.sh`; feeds live on GitHub Releases. See [Phase 6 Updater](phase6-updater.md).
 
-- Host compatibility: on connect, read server version; if outside `[min,max]` of the build, show "update OpenCode on host" or "update AROS client".
-  - As built (2026-12-04): the version comes from `GET /api/info`. The range is `OC_HOST_MIN`/`OC_HOST_MAX` in `app/oc_version.h`, with max excluded. An update that needs a newer host is not offered.
+- Host compatibility: on connect, read server version; if it is outside the range of the build, tell the user which side to update.
+  - As built (2026-12-04): the version comes from `GET /api/info`. The range is `OC_HOST_MIN`/`OC_HOST_MAX` in `app/oc_version.h`, with max excluded. For an older server the app says to update OpenCode on the host; for a newer one it warns that some parts may not work and points to its own update check (`MSG_HOST_OLD`, `MSG_HOST_NEW`). It connects in both cases. An update that needs a newer host is not offered.
 
 ## See Also
 
