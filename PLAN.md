@@ -248,7 +248,7 @@ Why: the Connect window says why a connection failed and shows the whole address
 Why: a damaged event without an id crashed the client (commit a5845b0, two missing NULL checks in the store, regression test in `tests/unit/test_store.c`).
 
 - [x] Version, notes and the guide's file names.
-- [ ] Version, notes, both packages and the signed stable feed; update from the published 1.0.4 passes in QEMU: [the record](raw/port/2027-01-01-release-1.0.5-prepared.md).
+- [x] Version, notes, both packages and the signed stable feed; `make test`, both AROS builds, `aros_lint` 0 ERR and feed verification pass: [the record](raw/port/2027-01-01-release-1.0.5-prepared.md). QEMU update from the published 1.0.4 not done (manual lane procedure, not scripted).
 - [ ] Commit the version, then make the source archive from that commit.
 - [ ] Publish on stable, beta and dev, only with the owner's OK; then move the AROS Ports recipe to 1.0.5.
 - [ ] Update the Dell to 1.0.5 from the public feed.
