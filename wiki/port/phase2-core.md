@@ -1,8 +1,8 @@
 # Phase 2 Core (ocore-c)
 
 > Sources: project work log, 2026-12-02
-> Raw: [Phase 2 work log](../../raw/port/2026-12-02-phase2-log.md); [Upstream v2.4.5](../../raw/port/2026-12-05-upstream-v2.4.5.md)
-> Updated: 2026-12-05
+> Raw: [Phase 2 work log](../../raw/port/2026-12-02-phase2-log.md); [Upstream v2.4.5](../../raw/port/2026-12-05-upstream-v2.4.5.md); [release 1.0.5 prepared](../../raw/port/2027-01-01-release-1.0.5-prepared.md)
+> Updated: 2027-01-01
 
 ## Summary
 
@@ -44,6 +44,8 @@ oc_net sets 32768 on AROS. A peer that does accept scaling (Linux on the LAN) ma
 The store could lose a rename. A `session.renamed` that arrived while a session read was in flight was overwritten by the read's older title. Upstream applies a live title only after the read completes; the C store now does the same. A regression test covers it.
 
 The store fuzzer also found two crashes on malformed events: a session event without an id, and a read for an empty id. Both are fixed.
+
+A later crash of the same kind: a permission request or a tool event without an `id` compared the missing id against a string, and the client stopped. Two missing NULL checks in `oc_store.c` (commit a5845b0); the regression test in `tests/unit/test_store.c` crashes without them. Shipped in 1.0.5.
 
 ## Live harness
 

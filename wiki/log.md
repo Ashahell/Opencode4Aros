@@ -723,3 +723,8 @@
 - Disposition: Update
 - Raw: raw/port/2027-01-01-release-1.0.5-on-the-dell.md
 - Updated: Phase 6 Updater
+
+## [2027-01-02] lint | 66 issues found, 3 auto-fixed
+- Disposition: Lint
+- Auto-fixed: the three 1.0.5 raw files linked in the Phase 6 article body but missing from its Raw field; the orphan `engine-on-aros-e1.md` added to the index; Phase 2 Core records the store NULL-id fix (a5845b0, shipped in 1.0.5). Phase 2 and Phase 6 index summaries refreshed.
+- Remaining: 62 fidelity suspects (pre-existing candidates, not verdicts), 0 evidence errors, 0 unreferenced raw files.
