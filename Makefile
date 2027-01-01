@@ -1,5 +1,7 @@
 # OpenCode for AROS - top-level build.
 #   make test        Linux unit + replay tests under ASan/UBSan
+#   make BLOOD=1 ... the same with the Blood modules in blood/ in place of the C diff and
+#                    parser (output in build/host-blood; plain make builds the C ones as before)
 #   make fuzz        libFuzzer targets for FUZZ_SECS seconds each (clang; bwrap for fuzz_lha)
 #   make fuzz-replay the committed fuzz corpus as a regression test (part of make test)
 #   make fuzz-merge  minimize build/host/corpus into tests/fuzz/corpus
@@ -26,6 +28,27 @@ HOSTCFLAGS := -std=gnu99 -g -O1 $(WARN)
 HOSTLIBS := -ljansson -lcrypto
 
 B        := build/host
+
+# ---------------------------------------------------------------- blood
+# BLOOD=1 builds the host programs with the Blood modules in blood/ (the diff, blood/bd.blood,
+# and the event-stream parser, blood/bs.blood) in place of the C ones; plain make builds the C
+# ones exactly as before, and no release uses Blood. app/oc_diff.c and the parser part of
+# ocore/src/oc_sse.c compile to nothing under -DOC_BLOOD; blood/glue_diff.c, blood/glue_sse.c
+# and the Blood static library provide the functions, under one lock (blood/ocb_lock.c).
+# Output goes to build/host-blood. The *_tsan programs stay C: they do not use HOSTCFLAGS.
+BLOOD_BIN ?= $(HOME)/.blood/bin/blood
+BLOOD_SRC := blood/package.blood blood/bd.blood blood/bs.blood
+ifeq ($(BLOOD),1)
+B          := build/host-blood
+HOSTCFLAGS += -DOC_BLOOD
+BLOOD_TEST := $(B)/libocbglue.a $(B)/blood/libocb.a
+BLOOD_LINK := -lm
+else
+BLOOD_TEST :=
+BLOOD_LINK :=
+endif
+BLOOD_OUT  := $(B)/blood
+
 OCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c
 GEN_SRC  := ocore/gen/oc_types.c ocore/gen/oc_api.c
 GOLDEN   := tests/ocgen/golden
@@ -55,6 +78,40 @@ gen-check:
 # ---------------------------------------------------------------- host tests
 $(B):
 	mkdir -p $@
+
+# ---------------------------------------------------------------- blood modules (BLOOD=1)
+# The header comes out of the same build as the library, so it only waits for it: two targets
+# on one rule would start two Blood builds at once under -j. Each AROS target keeps its own
+# header (blood/aros.sh), as they differ.
+$(BLOOD_OUT)/libocb.a: $(BLOOD_SRC)
+	mkdir -p $(BLOOD_OUT)
+	cd blood && BLOOD_JOBS=2 $(BLOOD_BIN) build --staticlib --emit-header $(CURDIR)/$(BLOOD_OUT)/ocb.h -o $(CURDIR)/$(BLOOD_OUT)/libocb.a
+$(BLOOD_OUT)/ocb.h: $(BLOOD_OUT)/libocb.a ;
+
+# The C side, with the same sanitizer flags as the programs that link it.
+$(B)/glue_diff.o: blood/glue_diff.c blood/ocb_lock.h app/oc_diff.h $(BLOOD_OUT)/ocb.h | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iapp -I$(BLOOD_OUT) -c $< -o $@
+
+$(B)/glue_sse.o: blood/glue_sse.c blood/ocb_lock.h ocore/include/oc_sse.h $(BLOOD_OUT)/ocb.h | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -I$(BLOOD_OUT) -c $< -o $@
+
+$(B)/ocb_lock.o: blood/ocb_lock.c blood/ocb_lock.h | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -c $< -o $@
+
+$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/ocb_lock.o
+	rm -f $@ && ar rcs $@ $^
+
+# make BLOOD=1 blood-locktest: two tasks, one in the diff and one in the parser. The second
+# program has no lock and must fail with two tasks inside Blood, or the test proves nothing.
+LOCK_SRC := blood/locktest.c blood/glue_diff.c blood/glue_sse.c blood/ocb_lock.c ocore/src/oc_sys.c
+$(B)/locktest $(B)/locktest-nolock: $(LOCK_SRC) blood/ocb_lock.h $(BLOOD_OUT)/ocb.h | $(B)
+	$(CC) $(HOSTCFLAGS) -DOCB_TEST $(if $(findstring nolock,$@),-DOCB_NO_LOCK) -Iapp -Iocore/include -Iblood -I$(BLOOD_OUT) $(LOCK_SRC) \
+	  $(BLOOD_OUT)/libocb.a -ljansson -lcurl -lpthread -lm -o $@
+
+.PHONY: blood-locktest
+blood-locktest: $(B)/locktest $(B)/locktest-nolock
+	$(B)/locktest
+	$(B)/locktest-nolock >$(B)/locktest-nolock.out; [ $$? = 20 ] && grep -q 'highest inside 2' $(B)/locktest-nolock.out && echo 'PASS locktest sees a missing lock'
 
 $(B)/test_rt: tests/unit/test_rt.c ocore/src/oc_rt.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ $(HOSTLIBS) -o $@
@@ -86,36 +143,36 @@ $(B)/ocworker: worker/ocworker.c ocore/src/oc_mproc.c ocore/src/oc_mfs.c ocore/s
 $(B)/test_store: tests/unit/test_store.c ocore/src/oc_store.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -ljansson -o $@
 
-$(B)/test_sse: tests/unit/test_sse.c ocore/src/oc_sse.c ocore/src/oc_store.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -ljansson -o $@
+$(B)/test_sse: tests/unit/test_sse.c ocore/src/oc_sse.c ocore/src/oc_store.c $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -ljansson $(BLOOD_LINK) -o $@
 
-$(B)/test_net: tests/net/test_net.c $(NET_SRC) | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Itests/unit $^ -ljansson -lcurl -lpthread -o $@
+$(B)/test_net: tests/net/test_net.c $(NET_SRC) $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Itests/unit $^ -ljansson -lcurl -lpthread $(BLOOD_LINK) -o $@
 
-$(B)/test_connect: tests/net/test_connect.c $(CORE_SRC) | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
+$(B)/test_connect: tests/net/test_connect.c $(CORE_SRC) $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
-$(B)/test_core: tests/net/test_core.c $(CORE_SRC) | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
+$(B)/test_core: tests/net/test_core.c $(CORE_SRC) $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
 WS_SRC   := ocore/src/oc_ws.c ocore/src/oc_sys.c
 
 APP_SRC  := app/oc_app.c app/oc_view.c app/oc_form.c app/oc_diff.c app/oc_rexx.c
 
-$(B)/test_app: tests/live/test_app.c $(APP_SRC) $(CORE_SRC) | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Iapp -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
+$(B)/test_app: tests/live/test_app.c $(APP_SRC) $(CORE_SRC) $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Iapp -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
-$(B)/test_undo: tests/live/test_undo.c $(APP_SRC) $(CORE_SRC) | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Iapp -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
+$(B)/test_undo: tests/live/test_undo.c $(APP_SRC) $(CORE_SRC) $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Iapp -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
 $(B)/test_big: tests/unit/test_big.c app/oc_view.c app/oc_form.c ocore/src/oc_store.c ocore/src/oc_rt.c | $(B)
 	$(CC) $(HOSTCFLAGS) -O2 -Iocore/include -Iapp -Itests/unit $^ $(HOSTLIBS) -lm -o $@
 
-$(B)/test_view: tests/unit/test_view.c app/oc_view.c app/oc_form.c ocore/src/oc_store.c ocore/src/oc_rt.c | $(B)
+$(B)/test_view: tests/unit/test_view.c app/oc_view.c app/oc_form.c ocore/src/oc_store.c ocore/src/oc_rt.c $(BLOOD_TEST) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iapp -Itests/unit $^ $(HOSTLIBS) -lm -o $@
 
-$(B)/test_diff: tests/unit/test_diff.c app/oc_diff.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iapp -Itests/unit $^ $(HOSTLIBS) -o $@
+$(B)/test_diff: tests/unit/test_diff.c app/oc_diff.c $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iapp -Itests/unit $^ $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
 $(B)/test_h2_tree: tests/unit/test_h2_tree.c h2/h2_tree.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -o $@
@@ -139,17 +196,17 @@ H2CORE   := h2/h2_ledger.c h2/h2_context.c h2/h2_diff.c h2/h2_oc.c h2/h2_tree.c 
 $(B)/test_h2_core: tests/unit/test_h2_core.c $(H2CORE) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -lm -o $@
 
-$(B)/h2run: h2/h2run.c h2/h2_srv.c h2/h2_guard.c h2/h2_util.c h2/h2_oc.c h2/h2_tree.c $(NET_SRC) ocore/src/oc_rt.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lcurl -lpthread -o $@
+$(B)/h2run: h2/h2run.c h2/h2_srv.c h2/h2_guard.c h2/h2_util.c h2/h2_oc.c h2/h2_tree.c $(NET_SRC) ocore/src/oc_rt.c $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lcurl -lpthread $(BLOOD_LINK) -o $@
 
-$(B)/test_h2_select: tests/unit/test_h2_select.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include -Itests/unit $^ $(HOSTLIBS) -lm -lcurl -lpthread -o $@
+$(B)/test_h2_select: tests/unit/test_h2_select.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include -Itests/unit $^ $(HOSTLIBS) -lm -lcurl -lpthread $(BLOOD_LINK) -o $@
 
-$(B)/h2prop: h2/h2prop.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lcurl -lpthread -o $@
+$(B)/h2prop: h2/h2prop.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lcurl -lpthread $(BLOOD_LINK) -o $@
 
-$(B)/h2seq: h2/h2seq.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lm -lcurl -lpthread -o $@
+$(B)/h2seq: h2/h2seq.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lm -lcurl -lpthread $(BLOOD_LINK) -o $@
 
 $(B)/test_h2_lib: tests/unit/test_h2_lib.c $(H2CORE) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -lm -o $@
@@ -157,8 +214,8 @@ $(B)/test_h2_lib: tests/unit/test_h2_lib.c $(H2CORE) | $(B)
 $(B)/test_h2_report: tests/unit/test_h2_report.c $(H2CORE) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -lm -o $@
 
-$(B)/h2par: h2/h2par.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lm -lcurl -lpthread -o $@
+$(B)/h2par: h2/h2par.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lm -lcurl -lpthread $(BLOOD_LINK) -o $@
 
 $(B)/test_ws: tests/net/test_ws.c $(WS_SRC) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -lcurl -lpthread -o $@
@@ -207,11 +264,11 @@ test: $(TESTS) $(B)/h2seq $(B)/test_net_tsan $(B)/test_ws_tsan $(addprefix $(B)/
 	tests/tools/h2vm_test.sh
 	ci/aros-stack.sh
 
-$(B)/oclive: tests/live/oclive.c $(CORE_SRC) | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
+$(B)/oclive: tests/live/oclive.c $(CORE_SRC) $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen $^ -ljansson -lcurl -lpthread $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
-$(B)/ocstress: tests/live/ocstress.c $(CORE_SRC) | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen $^ -ljansson -lcurl -lpthread $(HOSTLIBS) -o $@
+$(B)/ocstress: tests/live/ocstress.c $(CORE_SRC) $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen $^ -ljansson -lcurl -lpthread $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
 # make test-live: ocore against a throwaway local `opencode serve` (needs opencode on PATH)
 test-live: $(B)/test_core $(B)/oclive $(B)/test_app $(B)/test_undo $(B)/h2run
@@ -252,14 +309,17 @@ FZ_lha    := $(FZ_update)
 FZ_diff   := app/oc_diff.c
 FZ_view   := app/oc_view.c app/oc_form.c ocore/src/oc_store.c ocore/src/oc_rt.c
 FZ_mfs    := ocore/src/oc_mfs.c
+# replay_sse and replay_diff link the Blood modules under BLOOD=1, like the test programs
+FZBLOOD_sse  := $(BLOOD_TEST)
+FZBLOOD_diff := $(BLOOD_TEST)
 FZLIBS   := -lcurl -lm $(HOSTLIBS)
 FZDICT_store := -dict=tests/fuzz/store.dict
 
 .SECONDEXPANSION:
 $(B)/fuzz_%: tests/fuzz/fuzz_%.c $$(FZ_$$*) | $(B)
 	$(FUZZCC) $(FUZZFLAGS) $< $(FZ_$*) $(FZLIBS) -o $@
-$(B)/replay_%: tests/fuzz/replay.c tests/fuzz/fuzz_%.c $$(FZ_$$*) | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Iapp $< tests/fuzz/fuzz_$*.c $(FZ_$*) $(FZLIBS) -o $@
+$(B)/replay_%: tests/fuzz/replay.c tests/fuzz/fuzz_%.c $$(FZ_$$*) $$(FZBLOOD_$$*) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Iapp $< tests/fuzz/fuzz_$*.c $(FZ_$*) $(FZBLOOD_$*) $(FZLIBS) -o $@
 
 fuzz-replay: $(addprefix $(B)/replay_,$(FUZZ_T))
 	@for t in $(FUZZ_T); do ASAN_OPTIONS=detect_leaks=1 FUZZ_LHA_DIR=$(B) $(B)/replay_$$t $$t tests/fuzz/corpus/$$t || exit 1; done

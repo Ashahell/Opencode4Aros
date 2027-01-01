@@ -5,6 +5,7 @@
 #include <stdio.h>
 
 /* ------------------------------------------------------------------ parser */
+#ifndef OC_BLOOD
 void oc_sse_init(oc_sse_parser *p, void (*on_event)(void *, const char *, const char *, const char *, size_t),
                  void (*on_comment)(void *), void *ctx)
 {
@@ -97,6 +98,7 @@ void oc_sse_free(oc_sse_parser *p)
     p->line = p->data = NULL;
     p->line_cap = p->data_cap = 0;
 }
+#endif /* OC_BLOOD */
 
 /* ------------------------------------------------------------------ batches */
 static const char *js(json_t *o, const char *k) { return json_string_value(json_object_get(o, k)); }

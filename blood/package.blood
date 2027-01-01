@@ -1,0 +1,5 @@
+Package {
+    name: "ocb"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["bd_*", "bs_*"] }
+}

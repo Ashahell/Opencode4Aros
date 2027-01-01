@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef OC_BLOOD
 static int grow(oc_diff *d, int *cap)
 {
     if (d->n < *cap) return 0;
@@ -131,3 +132,4 @@ void oc_diff_free(oc_diff *d)
     free(d->buf);
     free(d);
 }
+#endif /* OC_BLOOD */
