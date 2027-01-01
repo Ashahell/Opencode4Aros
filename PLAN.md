@@ -251,7 +251,7 @@ Why: a damaged event without an id crashed the client (commit a5845b0, two missi
 - [x] Version, notes, both packages and the signed stable feed; `make test`, both AROS builds, `aros_lint` 0 ERR and feed verification pass: [the record](raw/port/2027-01-01-release-1.0.5-prepared.md). QEMU update from the published 1.0.4 not done (manual lane procedure, not scripted).
 - [x] Commit the version, then make the source archive from that commit.
 - [x] Publish on stable, beta and dev, only with the owner's OK; then move the AROS Ports recipe to 1.0.5: [the record](raw/port/2027-01-01-release-1.0.5-published.md).
-- [ ] Update the Dell to 1.0.5 from the public feed.
+- [x] Update the Dell to 1.0.5 from the public feed: [the record](raw/port/2027-01-01-release-1.0.5-on-the-dell.md).
 
 ## 9. Decisions needed from you
 
