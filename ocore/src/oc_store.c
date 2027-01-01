@@ -157,6 +157,7 @@ static void ix_drop(sess *r)
  * of a long transcript is found at once). */
 static int find_id(json_t *arr, const char *id)
 {
+    if (!id) return -1;             /* a malformed event: an item without an id */
     for (size_t i = json_array_size(arr); i-- > 0;) {
         const char *x = jstr(json_array_get(arr, i), "id");
         if (x && !strcmp(x, id)) return (int)i;
@@ -424,6 +425,7 @@ static json_t *last_part(json_t *m, const char *type, int open_reasoning)
 
 static json_t *tool_part(json_t *m, const char *id)
 {
+    if (!id) return NULL;
     json_t *c = content(m);
     for (size_t i = json_array_size(c); i-- > 0;) {
         json_t *p = json_array_get(c, i);
