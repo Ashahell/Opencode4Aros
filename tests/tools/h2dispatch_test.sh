@@ -2,6 +2,8 @@
 # h2dispatch_test.sh - h2dispatch.sh with a stub h2run and a stub server (no model): the repo is
 # never written, the run's changes come back as a patch against the staged state, ignored
 # outputs are harvested, and a sandbox that does not hold stops the run (with --vm too).
+# a push from a linked worktree runs this with GIT_DIR set to the real repo: git here must not see it
+unset $(git rev-parse --local-env-vars)
 D=$(cd "$(dirname "$0")/../.." && pwd)/tools/h2/h2dispatch.sh
 # not under /tmp: the sandbox gives the server a private /tmp, and the stub server lives here
 mkdir -p "$(dirname "$0")/../../build"; S=$(mktemp -d "$(cd "$(dirname "$0")/../.." && pwd)/build/h2dt.XXXXXX"); fails=0

@@ -6,6 +6,8 @@
 #   of it and a changed runner are refused; the lane is stopped after a boot, on the session's
 #   exit, on SIGTERM and on the wall-clock limit; the ledger gains one line per boot; the runner's
 #   make runs in the sandbox; the real ledger gains the boot's line, unless --vm-no-ledger-mirror.
+# a push from a linked worktree runs this with GIT_DIR set to the real repo: git here must not see it
+unset $(git rev-parse --local-env-vars)
 D=$(cd "$(dirname "$0")/../.." && pwd)/tools/h2/h2dispatch.sh
 mkdir -p "$(dirname "$0")/../../build"; S=$(mktemp -d "$(cd "$(dirname "$0")/../.." && pwd)/build/h2vt.XXXXXX"); fails=0
 ok() { echo "PASS $1"; }; no() { echo "FAIL $1"; fails=$((fails+1)); }
