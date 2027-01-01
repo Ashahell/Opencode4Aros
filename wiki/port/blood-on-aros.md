@@ -1,12 +1,12 @@
 # Blood on AROS
 
 > Sources: project work log, 2026-12-29; project work log, 2026-12-30; project work log, 2027-01-01
-> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md); [The event-stream parser in Blood](../../raw/port/2026-12-29-blood-sse-spike.md); [The fork on 0.0.27](../../raw/port/2026-12-30-blood-fork-0.0.27.md); [The parser inside the app](../../raw/port/2026-12-30-blood-sse-in-the-app.md); [The LASTREPLY limit](../../raw/port/2026-12-31-lastreply-limit.md); [The Blood build of the app](../../raw/port/2027-01-01-blood-build-of-the-app.md); [The Blood build on the Dell](../../raw/port/2027-01-01-blood-app-on-the-dell.md); [Blood calls AROS](../../raw/port/2027-01-01-blood-calls-aros.md); [The unpacker in Blood](../../raw/port/2027-01-01-blood-update-unpacker.md); [API types in Blood](../../raw/port/2027-01-01-blood-api-types-trial.md); [The session store in Blood](../../raw/port/2027-01-01-blood-session-store.md); [The form helpers in Blood](../../raw/port/2027-01-01-blood-form-helpers.md)
+> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md); [The event-stream parser in Blood](../../raw/port/2026-12-29-blood-sse-spike.md); [The fork on 0.0.27](../../raw/port/2026-12-30-blood-fork-0.0.27.md); [The parser inside the app](../../raw/port/2026-12-30-blood-sse-in-the-app.md); [The LASTREPLY limit](../../raw/port/2026-12-31-lastreply-limit.md); [The Blood build of the app](../../raw/port/2027-01-01-blood-build-of-the-app.md); [The Blood build on the Dell](../../raw/port/2027-01-01-blood-app-on-the-dell.md); [Blood calls AROS](../../raw/port/2027-01-01-blood-calls-aros.md); [The unpacker in Blood](../../raw/port/2027-01-01-blood-update-unpacker.md); [API types in Blood](../../raw/port/2027-01-01-blood-api-types-trial.md); [The session store in Blood](../../raw/port/2027-01-01-blood-session-store.md); [The form helpers in Blood](../../raw/port/2027-01-01-blood-form-helpers.md); [The fork on 0.0.30](../../raw/port/2027-01-01-blood-fork-0.0.30.md)
 > Updated: 2027-01-01
 
 ## Overview
 
-Blood is a compiled language in early pre-alpha. On `phase-2` and in every release the app stays in C. On branch `blood` the goal is the opposite: as complete a Blood client as possible, with as little C as possible (owner decision, 2027-01-01). That branch stays separate. A local fork of Blood, now at 0.0.27 (`~/Work/blood-aros`, branch `aros`) gained a 64-bit ABIv1 target, so Blood modules can be linked into the C app, and Blood can call AROS itself. The diff, the event-stream parser and the updater's unpacker are in Blood and match the C ones. On branch `blood`, `make BLOOD=1` and `blood/aros.sh` build the app with these modules. It works in QEMU on both targets; with the first two it also passed a short run on the Dell; the default build and the releases use no Blood. The fork (`63bb34e48`) is in a private GitHub repository, `Ashahell/blood-aros`, so others cannot build from it yet (2026-12-30).
+Blood is a compiled language in early pre-alpha. On `phase-2` and in every release the app stays in C. On branch `blood` the goal is the opposite: as complete a Blood client as possible, with as little C as possible (owner decision, 2027-01-01). That branch stays separate. A local fork of Blood, now at 0.0.30 (`~/Work/blood-aros`, branch `aros`) gained a 64-bit ABIv1 target, so Blood modules can be linked into the C app, and Blood can call AROS itself. The diff, the event-stream parser and the updater's unpacker are in Blood and match the C ones. On branch `blood`, `make BLOOD=1` and `blood/aros.sh` build the app with these modules. It works in QEMU on both targets; with the first two it also passed a short run on the Dell; the default build and the releases use no Blood. The fork (`313b4d3a3`) is in a private GitHub repository, `Ashahell/blood-aros`, so others cannot build from it yet (2027-01-01).
 
 ## Why the app stays in C
 
@@ -31,7 +31,7 @@ Five test programs pass on ABIv1 in QEMU with 1 GB and with 6 GB of memory, incl
 
 ## Using a Blood module from C
 
-1. Install Blood 0.0.27 (`blood toolchain install 0.0.27`; another version refuses the fork's source). Set `AROS_SDKROOT` to the ABIv1 SDK and run `aros/build.sh` once in the fork.
+1. Install Blood 0.0.30 (`blood toolchain install 0.0.30`; another version refuses the fork's source). Set `AROS_SDKROOT` to the ABIv1 SDK and run `aros/build.sh` once in the fork.
 2. Build with `aros/bin/aros-blood build --staticlib --emit-header prog.h -o libprog.a`.
 3. Link the C program with `libprog.a -lblood_aros -lm`.
 
@@ -140,6 +140,8 @@ The case for Blood here is memory safety, not speed. If the C parser ever needs 
 - Blood's own tests can exhaust the machine: one uncapped run reached 20 GB. Run about 100 at a time under an 8 GB limit.
 
 ## Tests of the fork
+
+On 0.0.30 (2026-12-31): generated code for 7 other targets equals stock 0.0.30, and the compiler tests run in batches pass except three that fail the same way on stock 0.0.30 (the clang warning above, and `host_tool` precedence). `aros/check.sh` passes. Not run: the QEMU VM run, the Dell, and the spikes.
 
 On 0.0.27 (2026-12-30): generated code for 7 other targets equals stock 0.0.27, and 5,603 of 5,604 compiler tests pass; the other one fails the same way on stock 0.0.27, because of the clang warning above. Both spikes still equal the C on AROS, and s16's timings there did not change.
 
