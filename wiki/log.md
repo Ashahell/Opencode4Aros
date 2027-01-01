@@ -708,3 +708,7 @@
 ## [2027-01-01] ingest | Phase 5 Machine Worker
 - Disposition: Update
 - Raw: raw/port/2027-01-01-stuck-folder-aros-shell.md
+
+## [2027-01-01] ingest | Blood on AROS
+- Disposition: Update
+- Raw: raw/port/2027-01-01-blood-build-of-the-app.md

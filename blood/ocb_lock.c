@@ -20,7 +20,7 @@ static void ocb_init(void)
     int s = __atomic_load_n(&ocb_state, __ATOMIC_ACQUIRE);
     if (s == 2) return;
     if (s == 0) {
-        int want = 1;
+        int want = 0;          /* only the first task finds 0 and initialises */
         if (__atomic_compare_exchange_n(&ocb_state, &want, 1, 0,
                                         __ATOMIC_ACQUIRE, __ATOMIC_ACQUIRE)) {
             InitSemaphore(&ocb_sem);

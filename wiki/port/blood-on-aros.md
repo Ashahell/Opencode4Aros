@@ -1,12 +1,12 @@
 # Blood on AROS
 
-> Sources: project work log, 2026-12-29; project work log, 2026-12-30
-> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md); [The event-stream parser in Blood](../../raw/port/2026-12-29-blood-sse-spike.md); [The fork on 0.0.27](../../raw/port/2026-12-30-blood-fork-0.0.27.md); [The parser inside the app](../../raw/port/2026-12-30-blood-sse-in-the-app.md); [The LASTREPLY limit](../../raw/port/2026-12-31-lastreply-limit.md)
-> Updated: 2026-12-31
+> Sources: project work log, 2026-12-29; project work log, 2026-12-30; project work log, 2027-01-01
+> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md); [The event-stream parser in Blood](../../raw/port/2026-12-29-blood-sse-spike.md); [The fork on 0.0.27](../../raw/port/2026-12-30-blood-fork-0.0.27.md); [The parser inside the app](../../raw/port/2026-12-30-blood-sse-in-the-app.md); [The LASTREPLY limit](../../raw/port/2026-12-31-lastreply-limit.md); [The Blood build of the app](../../raw/port/2027-01-01-blood-build-of-the-app.md)
+> Updated: 2027-01-01
 
 ## Overview
 
-Blood is a compiled language in early pre-alpha. A full port of this project to it was rejected: the app stays in C. Instead, a local fork of Blood, now at 0.0.27 (`~/Work/blood-aros`, branch `aros`) gained a 64-bit ABIv1 target, so a self-contained module could one day be written in Blood and linked into the C app. That works in QEMU. The diff module and the event-stream parser were written in Blood as tests and match the C ones. A test build of the app with the Blood parser works in QEMU, but the default build and the releases use no Blood. The fork (`63bb34e48`) is in a private GitHub repository, `Ashahell/blood-aros`, so others cannot build from it yet (2026-12-30).
+Blood is a compiled language in early pre-alpha. A full port of this project to it was rejected: the app stays in C. Instead, a local fork of Blood, now at 0.0.27 (`~/Work/blood-aros`, branch `aros`) gained a 64-bit ABIv1 target, so a self-contained module could one day be written in Blood and linked into the C app. That works in QEMU. The diff module and the event-stream parser were written in Blood as tests and match the C ones. On branch `blood`, `make BLOOD=1` and `blood/aros.sh` build the app with both modules, and that app works in QEMU on both targets; the default build and the releases use no Blood. The fork (`63bb34e48`) is in a private GitHub repository, `Ashahell/blood-aros`, so others cannot build from it yet (2026-12-30).
 
 ## Why the app stays in C
 
@@ -50,7 +50,7 @@ Tried so far: `oc_diff.c` (133 lines) and the parser in `oc_sse.c` (244 lines), 
 - **Slower on Linux:** 1.01 to 1.53 times. What is left is mostly the glue, which builds the row list twice; the Blood call alone takes less time than the whole C call.
 - **The first version was up to 14.58 times slower on Linux** (0.92 to 1.09 times on AROS), because the module and its glue looked for line ends one byte at a time. Library searches fixed that.
 - Numbers too big for an int: undefined in C; Blood keeps the low 32 bits and goes on.
-- Not run: the Dell, and the module inside the app.
+- Not run: the Dell. Inside the app: see the Blood build below.
 
 So speed is no reason against Blood for such a module; its pre-alpha state still is.
 
@@ -70,14 +70,25 @@ So speed is no reason against Blood for such a module; its pre-alpha state still
 - `oclive`, the stream test program, recovers from a 110 s storm of cut, refused and stalled connections: 7 and 8 reconnects, 0 failed checks.
 - It uses 1432 bytes of stack (C: 1216 and 1288) of the network task's 262144.
 - The app is 11159520 bytes instead of 10707408 on aros-x86_64.
-- `glue.c` guards the one-task limit: a second task's stream fails, which the app answers with a reconnect. With overlaps forced, 121 and 192 of 400 streams were refused and 0 were wrong.
+- The spike's `glue.c` guards the one-task limit (the Blood build below waits instead): a second task's stream fails, which the app answers with a reconnect. With overlaps forced, 121 and 192 of 400 streams were refused and 0 were wrong.
 - Not run: the Dell, a run of an hour or more, and speed inside the app.
 
 It stays a test build: users would see no difference, and releases would depend on our own Blood fork.
 
 The case for Blood here is memory safety, not speed. If the C parser ever needs to be faster, bulk search is a small change to the C.
 
+## The Blood build of the app (branch `blood`, 2027-01-01)
+
+`blood/` holds both modules as one package. `make BLOOD=1 test` runs the whole Linux suite with them, `make BLOOD=1 blood-locktest` the lock test, and `blood/aros.sh TARGET` links the AROS app after `make aros`. Plain `make` still builds the C modules. `blood/README.md` says how to add the next module.
+
+- **One lock guards every Blood call**, because the app calls the diff on its main task and the parser on its network task. The second task waits. Never hold the lock during a callback, `malloc` or `realloc`.
+- **Linux:** the full suite passes with Blood and without, 105 PASS lines each.
+- **AROS (QEMU, both targets):** the app connects, sends a prompt, shows the reply, a file and a side-by-side diff; 1 file and 29 rows with Blood and with C. The lock test passes with never more than 1 task inside Blood, and fails without the lock with 2 inside. No result was wrong even then, so the test shows the overlap, not damage.
+- Not run: the Dell, speed inside the app, and a run of an hour or more.
+
 ## Lessons
+
+- **A passing Linux suite says nothing about code that only AROS compiles.** The lock's AROS half had a wrong start value and hung every program at its first Blood call; Linux uses a pthread mutex there. Run such a part in a VM before calling it done.
 
 - ARexx `LASTREPLY` returned only about the first 4 KB of a reply (3796 bytes here), in the C app too: its result buffer was 4096 bytes. Don't use it to compare long replies. Fixed in the source 2026-12-31: LASTREPLY returns the whole reply, up to 65535 bytes, and fails with 10 above that ([Phase 4 Desktop Parity](phase4-parity.md)).
 - Before crediting Blood with a speed-up, give the C the same algorithm and time that too.
