@@ -1,7 +1,7 @@
 # Blood on AROS
 
 > Sources: project work log, 2026-12-29; project work log, 2026-12-30; project work log, 2027-01-01
-> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md); [The event-stream parser in Blood](../../raw/port/2026-12-29-blood-sse-spike.md); [The fork on 0.0.27](../../raw/port/2026-12-30-blood-fork-0.0.27.md); [The parser inside the app](../../raw/port/2026-12-30-blood-sse-in-the-app.md); [The LASTREPLY limit](../../raw/port/2026-12-31-lastreply-limit.md); [The Blood build of the app](../../raw/port/2027-01-01-blood-build-of-the-app.md); [The Blood build on the Dell](../../raw/port/2027-01-01-blood-app-on-the-dell.md); [Blood calls AROS](../../raw/port/2027-01-01-blood-calls-aros.md); [The unpacker in Blood](../../raw/port/2027-01-01-blood-update-unpacker.md)
+> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md); [The event-stream parser in Blood](../../raw/port/2026-12-29-blood-sse-spike.md); [The fork on 0.0.27](../../raw/port/2026-12-30-blood-fork-0.0.27.md); [The parser inside the app](../../raw/port/2026-12-30-blood-sse-in-the-app.md); [The LASTREPLY limit](../../raw/port/2026-12-31-lastreply-limit.md); [The Blood build of the app](../../raw/port/2027-01-01-blood-build-of-the-app.md); [The Blood build on the Dell](../../raw/port/2027-01-01-blood-app-on-the-dell.md); [Blood calls AROS](../../raw/port/2027-01-01-blood-calls-aros.md); [The unpacker in Blood](../../raw/port/2027-01-01-blood-update-unpacker.md); [API types in Blood](../../raw/port/2027-01-01-blood-api-types-trial.md)
 > Updated: 2027-01-01
 
 ## Overview
@@ -87,6 +87,14 @@ The case for Blood here is memory safety, not speed. If the C parser ever needs 
 - Copy structures that AROS owns out with `CopyMem` instead of reading through a raw pointer. Measure their offsets with the C compiler.
 - So files and windows need no C layer. Blood's own file functions still don't work on AROS.
 - Not tried: Zune, menus, scrolling, sockets, a callback on another task, the Dell.
+
+## Spike s19: API types in Blood (2027-01-01)
+
+- **The generated C is not part of the product.** `ocore/gen` is 57508 lines, but only tests use it; the released programs hold 0 of its decoders. What is left to port is the other 14425 lines of C in the app, core and worker.
+- `spikes/s19-blood-types/gen.py` writes chosen API types in Blood. They match the C types: 0 differences in 234270 and 15427 decodes on Linux, and 0 on AROS in QEMU on both targets.
+- **Generate only the types a module needs:** the whole event type adds 1457476 bytes of code with `--opt z`, against 293178 in C.
+- `std.FieldPatch<T>` with `@std.Json(omit_empty)` keeps absent, null and present apart, as the C's `has_` fields do.
+- Not supported: types that contain themselves, and unions inside unions such as `Session.Message.Info`.
 
 ## The Blood build of the app (branch `blood`, 2027-01-01)
 

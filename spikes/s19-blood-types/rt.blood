@@ -1,0 +1,55 @@
+/// What the generated types (types.blood) share: numbers as JavaScript has them, JSON kept as
+/// text, and reading a union's tag.
+namespace ot;
+
+/// A whole number. 3.0 is one too, as in JavaScript and in the C's oc_dec_int; 3.5 is not.
+@derive(Copy)
+pub struct ot.Int { pub v: i64 }
+
+/// One JSON value kept as its text, for parts of the API that have no fixed shape.
+pub struct ot.Raw { pub text: str }
+
+pub fn ot.missing() -> std.json.Bad {
+    std.json.Bad { at: 0, field: .None, expected: "a value", found: std.json.Token.Missing }
+}
+
+impl std.Json for ot.Int {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) { std.Json.to_json(x.v, mut out, mut at) }
+    fn from_json(bytes: [u8], mut at: u64) -> ot.Int fails { std.json.Bad } { std.Json.from_json_at<ot.Int>(bytes, mut at, 0)? }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> ot.Int fails { std.json.Bad } {
+        let start: u64 = at
+        try { ot.Int { v: std.Json.from_json_at<i64>(bytes, mut at, depth)? } } catch { e => {
+            at = start
+            let d: f64 = std.Json.from_json_at<f64>(bytes, mut at, depth)?
+            if !(d >= -9007199254740992.0 && d <= 9007199254740992.0) || d != d.trunc() { fail e }
+            ot.Int { v: d.to_i64() }
+        } }
+    }
+    fn absent() -> ot.Int fails { std.json.Bad } { fail ot.missing() }
+}
+
+impl std.Json for ot.Raw {
+    fn to_json(x: Self, mut out: [u8], mut at: u64) { std.json.put(mut out, mut at, x.text) }
+    fn from_json(bytes: [u8], mut at: u64) -> ot.Raw fails { std.json.Bad } { std.Json.from_json_at<ot.Raw>(bytes, mut at, 0)? }
+    fn from_json_at(bytes: [u8], mut at: u64, depth: u64) -> ot.Raw fails { std.json.Bad } {
+        ot.Raw { text: std.json.raw_value_at(bytes, mut at, depth)? }
+    }
+    fn absent() -> ot.Raw fails { std.json.Bad } { fail ot.missing() }
+}
+
+/// The string in `key` of the object at `at`.
+pub fn ot.tag_of(bytes: [u8], at: u64, key: str) -> str fails { std.json.Bad } {
+    std.json.Cursor.new(bytes[at..]).field(key)?.as_str()?
+}
+
+pub fn ot.again<T: std.Json>(src: [u8], mut out: [u8]) -> i64 {
+    try {
+        let at: u64 = 0
+        let v: T = std.json.decode_bytes<T>(src)?
+        std.Json.to_json(v, mut out, mut at)
+        at.to_i64()
+    } catch { _ => -1 }
+}
+
+@export("ot_root")
+pub fn ot.c_root(kind: i32, src: [u8], mut out: [u8]) -> i64 { ot.root(kind, src, mut out) }
