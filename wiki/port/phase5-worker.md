@@ -1,8 +1,8 @@
 # Phase 5 Machine Worker
 
-> Sources: project work log, 2026-12-04
-> Raw: [Phase 5 worker log](../../raw/port/2026-12-04-phase5-worker-log.md); [Phase 5 processes log](../../raw/port/2026-12-04-phase5-processes-log.md); [Worker stack overflow](../../raw/port/2026-12-23-worker-stack-overflow.md); [Stack fix on AROS](../../raw/port/2026-12-23-worker-stack-fix-on-aros.md); [Output file](../../raw/port/2026-12-23-worker-output-file.md); [Permanent pairing](../../raw/port/2026-12-23-dell-permanent-pairing.md); [Native gcc log](../../raw/port/2026-12-04-native-gcc-log.md); [Phase 5 exit run](../../raw/port/2026-12-04-phase5-exit-run.md); [Phase 5 rest: identity, GNU tools and autostart](../../raw/port/2026-12-04-phase5-gnu-tools-autostart.md); [Dell autostart](../../raw/port/2026-12-04-phase5-dell-autostart.md); [Dell reboot](../../raw/port/2026-12-04-phase5-dell-reboot.md)
-> Updated: 2026-12-23
+> Sources: project work log, 2026-12-04; project work log, 2027-01-01
+> Raw: [Phase 5 worker log](../../raw/port/2026-12-04-phase5-worker-log.md); [Phase 5 processes log](../../raw/port/2026-12-04-phase5-processes-log.md); [Worker stack overflow](../../raw/port/2026-12-23-worker-stack-overflow.md); [Stack fix on AROS](../../raw/port/2026-12-23-worker-stack-fix-on-aros.md); [Output file](../../raw/port/2026-12-23-worker-output-file.md); [Permanent pairing](../../raw/port/2026-12-23-dell-permanent-pairing.md); [Native gcc log](../../raw/port/2026-12-04-native-gcc-log.md); [Phase 5 exit run](../../raw/port/2026-12-04-phase5-exit-run.md); [Phase 5 rest: identity, GNU tools and autostart](../../raw/port/2026-12-04-phase5-gnu-tools-autostart.md); [Dell autostart](../../raw/port/2026-12-04-phase5-dell-autostart.md); [Dell reboot](../../raw/port/2026-12-04-phase5-dell-reboot.md); [Stuck folder](../../raw/port/2027-01-01-stuck-folder-aros-shell.md)
+> Updated: 2027-01-01
 
 ## Summary
 
@@ -52,6 +52,8 @@ A worker started straight from S:User-Startup ran but never came online. With th
 - A process made with a bare `CreateNewProc` has no C library context; the runner calls dos.library only.
 - SFS on the QEMU guest lost files written just before a `system_reset`: the worker read back as 65536 bytes. Wait about 20 s after writing before a reset.
 - The Dell's FAT disk does the same with `C:Reboot`: a delete and rename made just before it were undone, and the old worker started again. With `Wait 25` before the reboot they held. Check the installed file after the reboot, not only before.
+- A folder that stays "object is in use" after the worker in it has ended is an AROS bug, not ours: a Shell built before upstream `cd868a4738` (#2394, 2026-11-26) leaves one lock on the folder of the program that starts a command. The Dell's Shell is that old. With only that file in QEMU, a plain copy of `C:Run` and RexxMast show it too; with a newer Shell all folders delete normally. A restart clears the locks.
+- Never send a command with `|` in it to a machine through its remote agent: the Shell takes it as a pipe. On the Dell one word was `find`, which opened the Find window, and the agent hung until someone closed it.
 
 ## Results
 

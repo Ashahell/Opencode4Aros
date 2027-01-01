@@ -241,7 +241,7 @@ Why: the Connect window says why a connection failed and shows the whole address
 - [x] Commit the version, then make the source archive from that commit.
 - [x] Publish on stable, beta and dev, only with the owner's OK; then move the AROS Ports recipe to 1.0.4: [the record](raw/port/2027-01-01-release-1.0.4-published.md).
 - [x] Update the Dell to 1.0.4 from the public feed: [the record](raw/port/2027-01-01-release-1.0.4-published.md).
-- [ ] Find what keeps the folder ocworker was started from in use on the Dell (`RAM:n8`, `RAM:p4/OpenCode`); in QEMU it deletes normally.
+- [x] Find what keeps the folder ocworker was started from in use on the Dell: a lock leak in the Dell's AROS Shell, fixed upstream on 2026-11-26; no change on our side: [the record](raw/port/2027-01-01-stuck-folder-aros-shell.md).
 
 ## 9. Decisions needed from you
 
