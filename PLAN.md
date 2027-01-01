@@ -243,14 +243,14 @@ Why: the Connect window says why a connection failed and shows the whole address
 - [x] Update the Dell to 1.0.4 from the public feed: [the record](raw/port/2027-01-01-release-1.0.4-published.md).
 - [x] Find what keeps the folder ocworker was started from in use on the Dell: a lock leak in the Dell's AROS Shell, fixed upstream on 2026-11-26; no change on our side: [the record](raw/port/2027-01-01-stuck-folder-aros-shell.md).
 
-## Release 1.0.5 (prepared 2027-01-01, not published)
+## Release 1.0.5 (published 2027-01-01)
 
 Why: a damaged event without an id crashed the client (commit a5845b0, two missing NULL checks in the store, regression test in `tests/unit/test_store.c`).
 
 - [x] Version, notes and the guide's file names.
 - [x] Version, notes, both packages and the signed stable feed; `make test`, both AROS builds, `aros_lint` 0 ERR and feed verification pass: [the record](raw/port/2027-01-01-release-1.0.5-prepared.md). QEMU update from the published 1.0.4 not done (manual lane procedure, not scripted).
-- [ ] Commit the version, then make the source archive from that commit.
-- [ ] Publish on stable, beta and dev, only with the owner's OK; then move the AROS Ports recipe to 1.0.5.
+- [x] Commit the version, then make the source archive from that commit.
+- [x] Publish on stable, beta and dev, only with the owner's OK; then move the AROS Ports recipe to 1.0.5: [the record](raw/port/2027-01-01-release-1.0.5-published.md).
 - [ ] Update the Dell to 1.0.5 from the public feed.
 
 ## 9. Decisions needed from you

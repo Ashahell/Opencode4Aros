@@ -713,3 +713,8 @@
 - Disposition: Update
 - Raw: raw/port/2027-01-01-release-1.0.5-prepared.md
 - Updated: Phase 6 Updater
+
+## [2027-01-01] ingest | Phase 6 Updater and Release Pipeline
+- Disposition: Update
+- Raw: raw/port/2027-01-01-release-1.0.5-published.md
+- Updated: Phase 6 Updater
