@@ -1,7 +1,7 @@
 # Blood on AROS
 
 > Sources: project work log, 2026-12-29; project work log, 2026-12-30; project work log, 2027-01-01
-> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md); [The event-stream parser in Blood](../../raw/port/2026-12-29-blood-sse-spike.md); [The fork on 0.0.27](../../raw/port/2026-12-30-blood-fork-0.0.27.md); [The parser inside the app](../../raw/port/2026-12-30-blood-sse-in-the-app.md); [The LASTREPLY limit](../../raw/port/2026-12-31-lastreply-limit.md); [The Blood build of the app](../../raw/port/2027-01-01-blood-build-of-the-app.md); [The Blood build on the Dell](../../raw/port/2027-01-01-blood-app-on-the-dell.md); [Blood calls AROS](../../raw/port/2027-01-01-blood-calls-aros.md); [The unpacker in Blood](../../raw/port/2027-01-01-blood-update-unpacker.md); [API types in Blood](../../raw/port/2027-01-01-blood-api-types-trial.md); [The session store in Blood](../../raw/port/2027-01-01-blood-session-store.md)
+> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md); [The event-stream parser in Blood](../../raw/port/2026-12-29-blood-sse-spike.md); [The fork on 0.0.27](../../raw/port/2026-12-30-blood-fork-0.0.27.md); [The parser inside the app](../../raw/port/2026-12-30-blood-sse-in-the-app.md); [The LASTREPLY limit](../../raw/port/2026-12-31-lastreply-limit.md); [The Blood build of the app](../../raw/port/2027-01-01-blood-build-of-the-app.md); [The Blood build on the Dell](../../raw/port/2027-01-01-blood-app-on-the-dell.md); [Blood calls AROS](../../raw/port/2027-01-01-blood-calls-aros.md); [The unpacker in Blood](../../raw/port/2027-01-01-blood-update-unpacker.md); [API types in Blood](../../raw/port/2027-01-01-blood-api-types-trial.md); [The session store in Blood](../../raw/port/2027-01-01-blood-session-store.md); [The form helpers in Blood](../../raw/port/2027-01-01-blood-form-helpers.md)
 > Updated: 2027-01-01
 
 ## Overview
@@ -120,6 +120,8 @@ The case for Blood here is memory safety, not speed. If the C parser ever needs 
 - **Speed on Linux, one run:** 248 ms against 1057 ms in C for the scenarios, but 71 ms against 35 ms for 3000 messages with tool events, probably because the port leaves out the C's shortcuts for speed.
 - It found two crashes in the C store, on a permission request and a tool event without an id. Fixed in the source on both branches; release 1.0.4 has them.
 - Not run: the Dell, and speed on AROS.
+
+**The form helpers** (`bf.blood`, the whole of `app/oc_form.c`) are ported too, over `bj.blood`, and not in the app yet for the same reason: they work on a `bj.Doc`. `cd blood && blood test` passes (49 tests), including the `bf` tests, which use the same form and expected error strings as `tests/unit/test_view.c`. `bj.blood` gained `num_of`, `real`, `equal` and the `is_*` checks. Not run on AROS.
 
 ## Lessons
 

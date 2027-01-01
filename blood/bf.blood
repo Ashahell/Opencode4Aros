@@ -1,0 +1,226 @@
+/// bf - the form helpers of app/oc_form.c, over bj.Doc instead of jansson.
+/// A value is a bj node number; bj.NONE (0) is the C's NULL. The C writes the
+/// error into a buffer; check returns it as a string, "" when there is none.
+namespace bf;
+
+priv fn jstr(d: bj.Doc, o: u32, k: str) -> str { d.text(d.get(o, k)) }
+
+priv fn label(d: bj.Doc, f: u32) -> str {
+    let t: str = jstr(d, f, "title")
+    if !t.is_empty() { t } else { jstr(d, f, "key") }
+}
+
+/// Like C's %g for the numbers forms use: std.text.show prints 9.0 as "9.0".
+priv fn fmt_g(x: f64) -> str {
+    let s: str = std.text.show(x)
+    if s.ends_with(".0") { s[0..s.len() - 2].clone() } else { s }
+}
+
+priv fn whole(x: f64) -> bool {
+    x >= -9223372036854775808.0f64 && x < 9223372036854775808.0f64 && x == x.to_i64().to_f64()
+}
+
+/// Values compare as the server would: numbers by value, the rest by json_equal.
+priv fn same(d: bj.Doc, a: u32, b: u32) -> bool {
+    if d.is_num(a) && d.is_num(b) { return d.num_of(a) == d.num_of(b) }
+    d.equal(a, b)
+}
+
+pub fn defaults(mut d: bj.Doc, form: u32) -> u32 {
+    let a: u32 = d.obj()
+    let fields: u32 = d.get(form, "fields")
+    for i in 0..d.len(fields) {
+        let f: u32 = d.at(fields, i)
+        let def: u32 = d.get(f, "default")
+        if def != bj.NONE && jstr(d, f, "type") != "external" { d.set(a, jstr(d, f, "key"), def) }
+    }
+    a
+}
+
+pub fn shown(d: bj.Doc, form: u32, answer: u32, i: u64) -> bool {
+    let f: u32 = d.at(d.get(form, "fields"), i)
+    if f == bj.NONE || d.is_true(d.get(f, "hidden")) { return false }
+    let when: u32 = d.get(f, "when")
+    for k in 0..d.len(when) {
+        let w: u32 = d.at(when, k)
+        let eq: bool = same(d, d.get(answer, jstr(d, w, "key")), d.get(w, "value"))
+        if (jstr(d, w, "op") == "neq" && eq) || (jstr(d, w, "op") != "neq" && !eq) { return false }
+    }
+    true
+}
+
+priv fn num(d: bj.Doc, v: u32) -> (f64, bool) {
+    if d.is_num(v) { (d.num_of(v), true) } else { (0.0f64, false) }
+}
+
+pub fn check(d: bj.Doc, form: u32, answer: u32) -> (i64, str) {
+    let fields: u32 = d.get(form, "fields")
+    for i in 0..d.len(fields) {
+        let f: u32 = d.at(fields, i)
+        let type: str = jstr(d, f, "type")
+        if type == "external" || !shown(d, form, answer, i) { continue }
+        let v: u32 = d.get(answer, jstr(d, f, "key"))
+        let missing: bool = v == bj.NONE || d.is_null(v) || (d.is_str(v) && d.text(v).is_empty()) ||
+            (d.is_list(v) && d.len(v) == 0)
+        if missing {
+            let least: i64 = d.int_of(d.get(f, "minItems"))
+            if type == "multiselect" && least > 0 {
+                return (-1, "${label(d, f)}: pick at least ${least}")
+            }
+            if d.is_true(d.get(f, "required")) { return (-1, "${label(d, f)} is required") }
+            continue
+        }
+        if type == "number" || type == "integer" {
+            let (x, ok): (f64, bool) = num(d, v)
+            if !ok { return (-1, "${label(d, f)} must be a number") }
+            if type == "integer" && !whole(x) { return (-1, "${label(d, f)} must be a whole number") }
+            let (mn, lo): (f64, bool) = num(d, d.get(f, "minimum"))
+            let (mx, hi): (f64, bool) = num(d, d.get(f, "maximum"))
+            if lo && x < mn { return (-1, "${label(d, f)} must be at least ${fmt_g(mn)}") }
+            if hi && x > mx { return (-1, "${label(d, f)} must be at most ${fmt_g(mx)}") }
+        } else if type == "string" {
+            if !d.is_str(v) { return (-1, "${label(d, f)} must be text") }
+            let len: u64 = d.text(v).len()
+            let mn: u32 = d.get(f, "minLength")
+            let mx: u32 = d.get(f, "maxLength")
+            if mn != bj.NONE && len < d.int_of(mn).to_u64() { return (-1, "${label(d, f)} is too short") }
+            if mx != bj.NONE && len > d.int_of(mx).to_u64() { return (-1, "${label(d, f)} is too long") }
+        } else if type == "boolean" {
+            if !d.is_bool(v) { return (-1, "${label(d, f)} must be yes or no") }
+        } else if type == "multiselect" {
+            if !d.is_list(v) { return (-1, "${label(d, f)} must be a list") }
+            let cnt: u64 = d.len(v)
+            let mn: u32 = d.get(f, "minItems")
+            let mx: u32 = d.get(f, "maxItems")
+            if mn != bj.NONE && cnt < d.int_of(mn).to_u64() {
+                return (-1, "${label(d, f)}: pick at least ${d.int_of(mn)}")
+            }
+            if mx != bj.NONE && cnt > d.int_of(mx).to_u64() {
+                return (-1, "${label(d, f)}: pick at most ${d.int_of(mx)}")
+            }
+            if !d.is_true(d.get(f, "custom")) {
+                let opts: u32 = d.get(f, "options")
+                for k in 0..cnt {
+                    let x: u32 = d.at(v, k)
+                    let known: bool = false
+                    for o in 0..d.len(opts) {
+                        if d.is_str(x) && jstr(d, d.at(opts, o), "value") == d.text(x) { known = true }
+                    }
+                    if !known { return (-1, "${label(d, f)}: unknown choice") }
+                }
+            }
+        }
+    }
+    (0, "")
+}
+
+pub fn reply(mut d: bj.Doc, form: u32, answer: u32) -> u32 {
+    let out: u32 = d.obj()
+    let fields: u32 = d.get(form, "fields")
+    for i in 0..d.len(fields) {
+        let f: u32 = d.at(fields, i)
+        if jstr(d, f, "type") == "external" || !shown(d, form, answer, i) { continue }
+        let v: u32 = d.get(answer, jstr(d, f, "key"))
+        if v != bj.NONE && !d.is_null(v) { d.set(out, jstr(d, f, "key"), v) }
+    }
+    let r: u32 = d.obj()
+    d.set(r, "answer", out)
+    r
+}
+
+/// As strtod: leading white space is skipped, then a number, then only
+/// ' ' is skipped before the end. parse_f64 takes no white space and no
+/// hex, and turns overflow into inf and underflow into 0, so both are
+/// checked here, as errno and isfinite do in the C.
+pub fn parse(mut d: bj.Doc, field: u32, text: str) -> (u32, bool) {
+    if text.is_empty() { return (bj.NONE, true) }
+    let type: str = jstr(d, field, "type")
+    if type == "string" { return (d.str(text), false) }
+    if type == "number" || type == "integer" {
+        let a: u64 = 0
+        while a < text.len() && (text.byte(a) == 32 || text.byte(a) == 9 || text.byte(a) == 10 ||
+                                 text.byte(a) == 13 || text.byte(a) == 11 || text.byte(a) == 12) { a += 1 }
+        let b: u64 = text.len()
+        while b > a && text.byte(b - 1) == 32 { b -= 1 }
+        if b == a { return (bj.NONE, false) }
+        let t: str = text[a..b]
+        let x: f64 = try { std.num.parse_f64(t)? } catch { std.Malformed { .. } => return (bj.NONE, false) }
+        if x - x != 0.0f64 { return (bj.NONE, false) }
+        if x == 0.0f64 {
+            for i in 0..t.len() {
+                if t.byte(i) >= 49 && t.byte(i) <= 57 { return (bj.NONE, false) }
+            }
+        }
+        if type == "integer" {
+            if !whole(x) { return (bj.NONE, false) }
+            return (d.int(x.to_i64()), false)
+        }
+        return (d.real(x), false)
+    }
+    (bj.NONE, false)
+}
+
+priv fn show(d: bj.Doc, j: u32) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    d.print(j, mut b)
+    b.to_str() ?? "?"
+}
+
+const FORM: str = "{\"id\":\"frm_1\",\"sessionID\":\"s\",\"title\":\"Setup\",\"fields\":[{\"key\":\"name\",\"type\":\"string\",\"title\":\"Name\",\"required\":true,\"minLength\":2,\"maxLength\":5},{\"key\":\"tests\",\"type\":\"boolean\",\"default\":true},{\"key\":\"runs\",\"type\":\"integer\",\"minimum\":1,\"maximum\":9,\"when\":[{\"key\":\"tests\",\"op\":\"eq\",\"value\":true}],\"required\":true},{\"key\":\"why\",\"type\":\"string\",\"when\":[{\"key\":\"tests\",\"op\":\"neq\",\"value\":true}],\"required\":true},{\"key\":\"ratio\",\"type\":\"number\",\"default\":0.5},{\"key\":\"langs\",\"type\":\"multiselect\",\"minItems\":1,\"maxItems\":2,\"options\":[{\"value\":\"c\",\"label\":\"C\"},{\"value\":\"asm\",\"label\":\"Asm\"},{\"value\":\"rexx\",\"label\":\"ARexx\"}]},{\"key\":\"secret\",\"type\":\"string\",\"hidden\":true,\"default\":\"x\"},{\"key\":\"docs\",\"type\":\"external\",\"url\":\"https://example.org\"}]}"
+
+test "defaults, shown and check follow test_view's form" {
+    let d: bj.Doc = bj.Doc.new()
+    let f: u32 = d.parse(std.bytes.of_str(FORM)) ?? 0
+    let a: u32 = defaults(mut d, f)
+    assert show(d, a) == "{\"tests\":true,\"ratio\":0.5,\"secret\":\"x\"}"
+    assert shown(d, f, a, 2) && !shown(d, f, a, 3)
+    assert !shown(d, f, a, 6) && shown(d, f, a, 7)
+    let (rc, err): (i64, str) = check(d, f, a)
+    assert rc == -1 && err == "Name is required"
+    d.set(a, "name", d.str("x"))
+    assert check(d, f, a).1 == "Name is too short"
+    d.set(a, "name", d.str("abc"))
+    assert check(d, f, a).1 == "runs is required"
+    d.set(a, "runs", d.int(12))
+    assert check(d, f, a).1 == "runs must be at most 9"
+    d.set(a, "runs", d.real(2.5f64))
+    assert check(d, f, a).1 == "runs must be a whole number"
+    d.set(a, "runs", d.int(3))
+    assert check(d, f, a).1 == "langs: pick at least 1"
+    let langs: u32 = d.list()
+    for s in ["c", "asm", "rexx"] { d.push(langs, d.str(s)) }
+    d.set(a, "langs", langs)
+    assert check(d, f, a).1 == "langs: pick at most 2"
+    let one: u32 = d.list()
+    d.push(one, d.str("basic"))
+    d.set(a, "langs", one)
+    assert check(d, f, a).1 == "langs: unknown choice"
+    let two: u32 = d.list()
+    d.push(two, d.str("c"))
+    d.push(two, d.str("rexx"))
+    d.set(a, "langs", two)
+    assert check(d, f, a).0 == 0
+    assert show(d, reply(mut d, f, a)) == "{\"answer\":{\"name\":\"abc\",\"tests\":true,\"runs\":3,\"ratio\":0.5,\"langs\":[\"c\",\"rexx\"]}}"
+    d.set(a, "tests", d.bool(false))
+    assert check(d, f, a).1 == "why is required"
+    d.set(a, "why", d.str("slow"))
+    let r: u32 = reply(mut d, f, a)
+    assert d.get(d.get(r, "answer"), "runs") == bj.NONE && d.get(d.get(r, "answer"), "why") != bj.NONE
+}
+
+test "parse takes text like the C strtod" {
+    let d: bj.Doc = bj.Doc.new()
+    let f: u32 = d.parse(std.bytes.of_str(FORM)) ?? 0
+    let fields: u32 = d.get(f, "fields")
+    let (v, empty): (u32, bool) = parse(mut d, d.at(fields, 2), "7")
+    assert d.is_num(v) && d.int_of(v) == 7 && !empty
+    assert parse(mut d, d.at(fields, 2), "7.5").0 == bj.NONE
+    assert parse(mut d, d.at(fields, 2), "7x").0 == bj.NONE
+    let (_, e0): (u32, bool) = parse(mut d, d.at(fields, 2), "")
+    assert e0
+    let (w, _): (u32, bool) = parse(mut d, d.at(fields, 4), " 0.25 ")
+    assert d.num_of(w) == 0.25f64
+    let (s, _): (u32, bool) = parse(mut d, d.at(fields, 0), "hi")
+    assert d.is_str(s) && d.text(s) == "hi"
+    assert parse(mut d, d.at(fields, 1), "yes").0 == bj.NONE
+}

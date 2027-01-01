@@ -83,6 +83,9 @@ pub fn Doc.is_obj(d: Doc, j: u32) -> bool { d.kind(j) == .Obj }
 pub fn Doc.is_list(d: Doc, j: u32) -> bool { d.kind(j) == .List }
 pub fn Doc.is_str(d: Doc, j: u32) -> bool { d.kind(j) == .Str }
 pub fn Doc.is_true(d: Doc, j: u32) -> bool { d.kind(j) == .True }
+pub fn Doc.is_num(d: Doc, j: u32) -> bool { d.kind(j) == .Num }
+pub fn Doc.is_bool(d: Doc, j: u32) -> bool { d.kind(j) == .True || d.kind(j) == .False }
+pub fn Doc.is_null(d: Doc, j: u32) -> bool { d.kind(j) == .Null }
 
 priv fn slot(d: Doc, o: u32, key: str) -> Option<u64> {
     let keys: [str] = d.nodes[o.to_u64()].keys.view_of()
@@ -101,6 +104,41 @@ pub fn Doc.text(d: Doc, j: u32) -> str {
 }
 pub fn Doc.text_is(d: Doc, j: u32, s: str) -> bool {
     d.is_str(j) && d.nodes[j.to_u64()].text.view_of() == std.bytes.of_str(s)
+}
+/// A real number, 0 for anything else, as json_number_value.
+pub fn Doc.num_of(d: Doc, j: u32) -> f64 {
+    if d.kind(j) != .Num { return 0.0f64 }
+    let t: str = d.nodes[j.to_u64()].text.to_str() ?? ""
+    std.num.parse_f64(t) ?? 0.0f64
+}
+/// A real number node, as json_real. The text is std.text.show, so 9.0 prints "9.0".
+pub fn Doc.real(mut d: Doc, v: f64) -> u32 {
+    let j: u32 = add(mut d, .Num)
+    d.nodes[j.to_u64()].text.push_str(std.text.show(v))
+    j
+}
+/// Like json_equal: numbers by value, objects by key, the rest by kind and text.
+pub fn Doc.equal(d: Doc, a: u32, b: u32) -> bool {
+    if a == b { return true }
+    if d.kind(a) != d.kind(b) { return false }
+    match d.kind(a) {
+        .Num => d.num_of(a) == d.num_of(b),
+        .Str => d.text(a) == d.text(b),
+        .List => {
+            if d.len(a) != d.len(b) { return false }
+            for i in 0..d.len(a) { if !d.equal(d.at(a, i), d.at(b, i)) { return false } }
+            true
+        }
+        .Obj => {
+            if d.len(a) != d.len(b) { return false }
+            for i in 0..d.len(a) {
+                let v: u32 = d.get(b, d.key_at(a, i))
+                if v == bj.NONE || !d.equal(d.at(a, i), v) { return false }
+            }
+            true
+        }
+        _ => true,
+    }
 }
 /// A whole number, 0 for anything else, as json_integer_value.
 pub fn Doc.int_of(d: Doc, j: u32) -> i64 {
@@ -315,6 +353,17 @@ test "a shared node is shared, a copy is not, and sweep keeps only what is reach
     assert d.live() == 3 && show(d, b) == "{\"x\":{\"s\":\"12\"}}"
     let again: u32 = d.str("new")
     assert d.live() == 4 && d.text_is(again, "new") && d.len(again) == 0
+}
+
+test "numbers compare by value, objects by key, real prints like show" {
+    let d: Doc = Doc.new()
+    let a: u32 = d.parse(b"{\"x\":2.50,\"y\":[1,2],\"z\":true}") ?? 0
+    let b: u32 = d.parse(b"{\"y\":[1,2],\"x\":2.5,\"z\":true}") ?? 0
+    assert d.equal(a, b) && !d.equal(a, d.parse(b"{\"x\":2.51,\"y\":[1,2],\"z\":true}") ?? 0)
+    assert d.num_of(d.get(a, "x")) == 2.5f64 && !d.is_num(d.get(a, "z")) && d.is_bool(d.get(a, "z"))
+    let r: u32 = d.real(0.25f64)
+    assert show(d, r) == "0.25" && d.is_num(r)
+    assert d.equal(bj.NONE, bj.NONE) && !d.equal(bj.NONE, d.null())
 }
 
 test "bad text is refused" {
