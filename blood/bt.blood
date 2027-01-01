@@ -1,0 +1,1852 @@
+/// bt.blood - the session store, a Blood port of ocore/src/oc_store.c (the C port of upstream
+/// cli-rs opencode-store). It keeps the sessions, messages, tools, forms and catalogs the client
+/// shows, folds the server's events into them, and says what to read from the server.
+///
+/// A value is a bj node number (u32); bj.NONE (0) is the C's NULL. The store owns one bj.Doc:
+/// every node it keeps is listed by roots() so a sweep between calls frees nothing it holds. The
+/// C's lookup index (sess.ix), the live-tool window (lw) and the part counter (pc) only make the C
+/// fast, so they are left out: find_id scans from the end, has_live_tool scans from the start and
+/// count_parts counts fresh. The results are the same.
+///
+/// Shared values: like the C (json_object_set / json_array_append), the event's own values go into
+/// messages and lists without a copy, so a later edit shows in both places; duplicate() is used
+/// only where the C says json_deep_copy. Deltas go through the hot run below.
+namespace bt
+
+// ---- reads the store asks for (enum oc_store_read) ----
+pub const READ_SESSION: i64 = 1
+pub const READ_MESSAGES: i64 = 2
+pub const READ_MESSAGE: i64 = 3
+pub const READ_PENDING: i64 = 4
+pub const READ_PERMISSIONS: i64 = 5
+pub const READ_FORMS: i64 = 6
+pub const READ_GLOBAL_FORMS: i64 = 7
+pub const READ_ACTIVE: i64 = 8
+pub const READ_PROJECTS: i64 = 9
+pub const READ_CATALOG: i64 = 10
+
+pub const CAT_COUNT: u64 = 15
+const MESSAGE_PAGE: u64 = 20
+const REPLAY_LIMIT: u64 = 256
+const LOG_SIZE: u64 = 256
+const QUERY_MAX: u64 = 4
+
+// ---- what changed (enum oc_store_touch) ----
+pub const TOUCH_SESSION: u64 = 1
+pub const TOUCH_MESSAGES: u64 = 2
+pub const TOUCH_PENDING: u64 = 4
+pub const TOUCH_PERMS: u64 = 8
+pub const TOUCH_FORMS: u64 = 16
+pub const TOUCH_STATUS: u64 = 32
+pub const TOUCH_PROJECTS: u64 = 64
+pub const TOUCH_LOCATION: u64 = 128
+pub const TOUCH_ALL: u64 = 255
+
+/// One query pair of a request; q is kept sorted by key, at most QUERY_MAX.
+pub struct Query {
+    pub k: str
+    pub v: str
+}
+
+/// A read the store asks for. method is always "GET" and is not kept.
+pub struct Req {
+    pub kind: i64
+    pub catalog: i64
+    pub token: u64
+    pub session: str     // cut to 95 bytes (C char[96])
+    pub message: str     // cut to 95 bytes (C char[96])
+    pub path: str        // cut to 255 bytes (C char[256])
+    pub q: Vec<Query>
+}
+
+/// One change-log entry.
+pub struct Change {
+    pub rev: u64
+    pub what: u64
+    pub session: str     // "" when not about one session; cut to 95 bytes
+}
+
+/// One session. ix / ix_of / ix_n / lw are left out (speed only).
+priv struct Sess {
+    id: str
+    info: u32            // SessionInfo or NONE
+    transcript: u32      // array or NONE until read or written
+    pending: u32
+    perms: u32
+    forms: u32
+    replay: u32          // events that overtook the head read in flight, or NONE
+    more: bool
+    running: bool
+    missing: bool
+    stale: bool
+    info_reads: u64
+    head_reads: u64
+    head_token: u64
+    rename: Option<str>  // a title that overtook an info read; None = unset
+}
+
+priv fn new_sess(id: str) -> Sess {
+    Sess {
+        id: id.clone(),
+        info: bj.NONE, transcript: bj.NONE, pending: bj.NONE, perms: bj.NONE, forms: bj.NONE,
+        replay: bj.NONE, more: false, running: false, missing: false, stale: false,
+        info_reads: 0, head_reads: 0, head_token: 0, rename: .None,
+    }
+}
+
+/// The store. It owns the bj.Doc that holds every JSON value.
+pub struct Store {
+    pub doc: bj.Doc
+    priv dir: str
+    priv ss: Vec<Sess>
+    priv index: Map<str, u64>     // id -> position in ss (lookup only, never iterated)
+    priv infos: u32               // object id -> SessionInfo, in arrival order
+    priv projects: u32            // id -> Project, NONE until read
+    priv cat: Vec<u32>            // one slot per catalog, NONE until read
+    priv cat_reads: Vec<u64>      // reads in flight per catalog
+    priv global_forms: u32
+    priv connected: bool
+    priv replaying: bool
+    priv q: Vec<Req>
+    priv token: u64
+    priv rev: u64
+    priv log: Vec<Change>         // ring of at most LOG_SIZE, oldest at log_head
+    priv log_head: u64
+    priv hot_obj: u32             // the object a delta run is appending to, NONE when idle
+    priv hot_key: str
+    priv hot_node: u32            // the new string node the run builds
+}
+
+// ---- json helpers (the C's jstr / jget / jset) ----
+
+/// The C's jstr: the string value of o.k, "" for a missing member or one that is no string.
+priv fn jstr(d: bj.Doc, o: u32, k: str) -> str { d.text(d.get(o, k)) }
+
+/// True when o.k is a string (the C's jstr(o,k) != NULL). Distinguishes a missing member from "".
+priv fn has_str(d: bj.Doc, o: u32, k: str) -> bool { d.is_str(d.get(o, k)) }
+
+/// o.k as a string when it is one, none otherwise.
+priv fn jstr_opt(d: bj.Doc, o: u32, k: str) -> Option<str> {
+    let v: u32 = d.get(o, k)
+    if d.is_str(v) { .Some(d.text(v)) } else { .None }
+}
+
+/// The C's jset: does nothing when v is NONE or o is no object.
+priv fn jset(mut d: bj.Doc, o: u32, k: str, v: u32) { d.set(o, k, v) }
+
+/// The C's jget.
+priv fn jget(d: bj.Doc, o: u32, k: str) -> u32 { d.get(o, k) }
+
+/// The C's json_array_size: 0 for anything that is not a list.
+priv fn alen(d: bj.Doc, j: u32) -> u64 { if d.is_list(j) { d.len(j) } else { 0 } }
+
+/// Truncate s to at most limit bytes. C's snprintf would cut here mid-character and keep the
+/// partial bytes; this drops the broken character instead, as a str is always valid text. That is the
+/// one known difference from the C store: it takes a session id over 95 bytes that is not ASCII.
+priv fn cut(s: str, limit: u64) -> str {
+    if s.len() <= limit { return s.clone() }
+    let n: u64 = limit
+    while n > 0 && n < s.len() && (s.byte(n) & 0xC0) == 0x80 { n -= 1 }
+    s[0..n].clone()
+}
+
+// ---- catalog names and paths ----
+priv fn cat_path(c: u64) -> str {
+    match c {
+        0 => "/api/location",
+        1 => "/api/vcs",
+        2 => "/api/experimental/usage/limits",
+        3 => "/api/agent",
+        4 => "/api/command",
+        5 => "/api/config",
+        6 => "/api/integration",
+        7 => "/api/mcp",
+        8 => "/api/mcp/resource",
+        9 => "/api/model",
+        10 => "/api/provider",
+        11 => "/api/reference",
+        12 => "/api/skill",
+        13 => "/api/shell",
+        14 => "/api/websearch/provider",
+        _ => ""
+    }
+}
+
+pub fn catalog_name(c: u64) -> str {
+    match c {
+        0 => "info", 1 => "vcs", 2 => "usageLimits", 3 => "agent", 4 => "command",
+        5 => "config", 6 => "integration", 7 => "mcpServer", 8 => "mcpResource", 9 => "model",
+        10 => "provider", 11 => "reference", 12 => "skill", 13 => "shell", 14 => "websearch",
+        _ => ""
+    }
+}
+
+// ---- life ----
+pub fn Store.new(dir: str) -> Store {
+    let d: bj.Doc = bj.Doc.new()
+    let infos: u32 = d.obj()
+    Store {
+        doc: d,
+        dir: dir.clone(),
+        ss: [],
+        index: Map.new(),
+        infos,
+        projects: bj.NONE,
+        cat: Vec.filled(CAT_COUNT, bj.NONE),
+        cat_reads: Vec.filled(CAT_COUNT, 0),
+        global_forms: bj.NONE,
+        connected: false,
+        replaying: false,
+        q: [],
+        token: 0,
+        rev: 0,
+        log: [],
+        log_head: 0,
+        hot_obj: bj.NONE,
+        hot_key: "",
+        hot_node: bj.NONE,
+    }
+}
+
+/// Every node the store keeps, for a sweep between two calls. The request queue holds no nodes.
+pub fn Store.roots(s: Store) -> Vec<u32> {
+    let out: Vec<u32> = []
+    out.push(s.infos)
+    if s.projects != bj.NONE { out.push(s.projects) }
+    for c in 0..s.cat.len() { if s.cat[c] != bj.NONE { out.push(s.cat[c]) } }
+    if s.global_forms != bj.NONE { out.push(s.global_forms) }
+    for p in 0..s.ss.len() {
+        let r = s.ss[p]
+        for h in [r.info, r.transcript, r.pending, r.perms, r.forms, r.replay] {
+            if h != bj.NONE { out.push(h) }
+        }
+    }
+    if s.hot_obj != bj.NONE { out.push(s.hot_obj) }
+    if s.hot_node != bj.NONE { out.push(s.hot_node) }
+    out
+}
+
+// ---- sessions ----
+priv fn find_pos(s: Store, id: str) -> i64 {
+    match s.index.lookup(id) { .Some(p) => p.to_i64(), .None => -1 }
+}
+
+/// find() on a sessionID value: -1 when the value is no string (the C's find(s, NULL)).
+priv fn find_h(s: Store, sidv: u32) -> i64 {
+    if !s.doc.is_str(sidv) { return -1 }
+    find_pos(s, s.doc.text(sidv))
+}
+
+priv fn entry(mut s: Store, id: str) -> u64 {
+    match s.index.lookup(id) {
+        .Some(p) => p,
+        .None => {
+            let p: u64 = s.ss.len()
+            s.ss.push(new_sess(id))
+            s.index.insert(id.clone(), p)
+            p
+        }
+    }
+}
+
+priv fn is_missing_h(s: Store, sidv: u32) -> bool {
+    let pos: i64 = find_h(s, sidv)
+    pos >= 0 && s.ss[pos.to_u64()].missing
+}
+
+/// "evt_9010" -> "msg_9010" (messages.rs from_event); the id is cut to 127 bytes (C char[128]).
+priv fn from_event(mut d: bj.Doc, ev: u32) -> u32 {
+    let idv: u32 = d.get(ev, "id")
+    if !d.is_str(idv) { return d.str("msg_") }
+    let id: str = d.text(idv)
+    let u: Option<u64> = std.text.find_sub_in(id, 0, id.len(), "_")
+    let tail: str = match u {
+        .Some(i) => id[i + 1..id.len()].clone(),
+        .None => id.clone(),
+    }
+    d.str(cut("msg_${tail}", 127))
+}
+
+// ---- the change log ----
+priv fn touch(mut s: Store, what: u64, session: str) {
+    s.rev += 1
+    let sess: str = cut(session, 95)
+    if s.log.len() > 0 {
+        let last: u64 = (s.log_head + s.log.len() - 1) % LOG_SIZE
+        let prev: Change = s.log.get_cloned(last) ?? Change { rev: 0, what: 0, session: "" }
+        if prev.rev == s.rev - 1 && prev.what == what && prev.session == sess {
+            s.log[last] = Change { rev: s.rev, what, session: prev.session }
+            return
+        }
+    }
+    if s.log.len() < LOG_SIZE {
+        s.log.push(Change { rev: s.rev, what, session: sess })
+    } else {
+        s.log[s.log_head] = Change { rev: s.rev, what, session: sess }
+        s.log_head = (s.log_head + 1) % LOG_SIZE
+    }
+}
+
+pub fn Store.revision(s: Store) -> u64 { s.rev }
+
+/// The changes after rev, oldest first, and whether rev is older than the log (-1).
+pub fn Store.changes_since(s: Store, rev: u64) -> (i64, Vec<Change>) {
+    let n: u64 = s.log.len()
+    if n == LOG_SIZE {
+        let oldest: Change = s.log.get_cloned(s.log_head) ?? Change { rev: 0, what: 0, session: "" }
+        if rev + 1 < oldest.rev { return (-1, []) }
+    }
+    let out: Vec<Change> = []
+    for i in 0..n {
+        let c: Change = s.log.get_cloned((s.log_head + i) % LOG_SIZE) ?? Change { rev: 0, what: 0, session: "" }
+        if c.rev > rev { out.push(c) }
+    }
+    (0, out)
+}
+
+// ---- requests ----
+/// Appends a request to the queue; none while events are being replayed (the C's queue NULL).
+priv fn queue(mut s: Store, kind: i64, session: str, catalog: i64) -> Option<u64> {
+    if s.replaying { return .None }
+    s.token += 1
+    let idx: u64 = s.q.len()
+    s.q.push(Req { kind, catalog, token: s.token, session: cut(session, 95), message: "", path: "", q: [] })
+    .Some(idx)
+}
+
+/// Adds a query pair, kept sorted by key, at most QUERY_MAX (the C's query()).
+priv fn add_query(mut r: Req, k: str, v: str) {
+    if r.q.len() >= QUERY_MAX { return }
+    r.q.push(Query { k: k.clone(), v: cut(v, 255) })
+    // insertion sort by key, matching the C's while-shift; owned copies keep the views aside
+    let i: u64 = r.q.len() - 1
+    while i > 0 {
+        let prev: Query = r.q.get_cloned(i - 1) ?? Query { k: "", v: "" }
+        let cur: Query = r.q.get_cloned(i) ?? Query { k: "", v: "" }
+        if !str_gt(prev.k, cur.k) { break }
+        r.q[i - 1] = cur
+        r.q[i] = prev
+        i -= 1
+    }
+}
+
+/// strcmp(a, b) > 0, byte by byte.
+priv fn str_gt(a: str, b: str) -> bool {
+    let n: u64 = if a.len() > b.len() { b.len() } else { a.len() }
+    for i in 0..n {
+        let x: u8 = a.byte(i)
+        let y: u8 = b.byte(i)
+        if x != y { return x > y }
+    }
+    a.len() > b.len()
+}
+
+priv fn read_session(mut s: Store, id: str) {
+    match queue(mut s, READ_SESSION, id, 0) {
+        .Some(idx) => {
+            s.q[idx].path = cut("/api/session/${id}", 255)
+            let pos: u64 = entry(mut s, id)
+            s.ss[pos].info_reads += 1
+        }
+        .None => {}
+    }
+}
+
+priv fn read_head(mut s: Store, id: str) {
+    match queue(mut s, READ_MESSAGES, id, 0) {
+        .Some(idx) => {
+            s.q[idx].path = cut("/api/session/${id}/message", 255)
+            add_query(mut s.q[idx], "limit", "20")
+            add_query(mut s.q[idx], "order", "desc")
+            let pos: u64 = entry(mut s, id)
+            s.ss[pos].head_reads += 1
+            s.ss[pos].head_token = s.token
+            s.ss[pos].replay = s.doc.list()
+        }
+        .None => {}
+    }
+}
+
+priv fn read_catalog(mut s: Store, c: u64) {
+    match queue(mut s, READ_CATALOG, "", c.to_i64()) {
+        .Some(idx) => {
+            s.q[idx].path = cut(cat_path(c), 255)
+            let dir: str = s.dir.clone()
+            add_query(mut s.q[idx], "location[directory]", dir)
+            s.cat_reads[c] += 1
+        }
+        .None => {}
+    }
+}
+
+/// A catalog is read again only when something has read it before.
+priv fn refresh(mut s: Store, c: u64) {
+    if s.cat[c] != bj.NONE || s.cat_reads[c] != 0 { read_catalog(mut s, c) }
+}
+
+/// A plain read: the path is already built by the caller, message NONE leaves the message empty.
+priv fn read_plain(mut s: Store, kind: i64, session: str, path: str, message: Option<str>) {
+    match queue(mut s, kind, session, 0) {
+        .Some(idx) => {
+            s.q[idx].path = cut(path, 255)
+            if message != .None { s.q[idx].message = cut(message ?? "", 95) }
+        }
+        .None => {}
+    }
+}
+
+pub fn Store.take_request(mut s: Store) -> Option<Req> {
+    if s.q.is_empty() { return .None }
+    .Some(s.q.remove(0) ?? Req { kind: 0, catalog: 0, token: 0, session: "", message: "", path: "", q: [] })
+}
+
+/// "GET /api/x?k=v" (not escaped; for logs and tests). The C buffer is 1400 bytes, so the line is
+/// cut to 1399.
+pub fn Store.req_line(s: Store, rq: Req) -> str {
+    let out: str = "GET ${rq.path}"
+    for i in 0..rq.q.len() {
+        out.push(if i == 0 { "?" } else { "&" })
+        out.push("${rq.q[i].k}=${rq.q[i].v}")
+    }
+    cut(out, 1399)
+}
+
+priv fn hex_digit(v: u8) -> u8 { "0123456789ABCDEF".byte(v.to_u64()) }
+
+/// Percent-encodes one segment like the C's esc(): unreserved are AZaz09 and -_.~ (plus / when
+/// keep_slash), everything else becomes %XX with uppercase hex. The loop stops while k + 4 < n, so
+/// an escape always fits; it returns the number of bytes written.
+priv fn esc_into(mut out: std.bytes.Bytes, s: str, keep_slash: bool, n: u64) -> u64 {
+    let k: u64 = 0
+    for i in 0..s.len() {
+        if k + 4 >= n { break }
+        let c: u8 = s.byte(i)
+        let plain: bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+            c == '-' || c == '_' || c == '.' || c == '~' || (keep_slash && c == '/')
+        if plain {
+            out.push_byte(c)
+        } else {
+            out.push_byte('%')
+            out.push_byte(hex_digit(c >> 4))
+            out.push_byte(hex_digit(c & 15))
+            k += 2
+        }
+        k += 1
+    }
+    k
+}
+
+/// "/api/x?k=v" with path segments and query escaped, for the transport. The C buffer is 1400
+/// bytes; each esc() call is bounded by the space left.
+pub fn Store.req_url(s: Store, rq: Req) -> str {
+    let n: u64 = 1400
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    let k: u64 = esc_into(mut out, rq.path, true, n)
+    for i in 0..rq.q.len() {
+        if k + 2 >= n { break }
+        out.push_byte(if i == 0 { '?' } else { '&' })
+        k += 1
+        k += esc_into(mut out, rq.q[i].k, false, n - k)
+        if k + 1 < n { out.push_byte('='); k += 1 }
+        k += esc_into(mut out, rq.q[i].v, false, n - k)
+    }
+    out.to_str() ?? ""
+}
+
+// ---- transcripts and messages ----
+
+/// Ids are unique in each list; search from the end, where events land. None id -> -1.
+priv fn find_id(d: bj.Doc, arr: u32, id: Option<str>) -> i64 {
+    match id {
+        .None => -1,
+        .Some(target) => {
+            let n: u64 = alen(d, arr)
+            let i: i64 = n.to_i64() - 1
+            while i >= 0 {
+                let item: u32 = d.at(arr, i.to_u64())
+                if has_str(d, item, "id") && d.text(d.get(item, "id")) == target { return i }
+                i -= 1
+            }
+            -1
+        }
+    }
+}
+
+priv fn tappend(mut d: bj.Doc, r_transcript: u32, row: u32) -> u32 { d.push(r_transcript, row); r_transcript }
+
+/// Appends unless present (insertMessage); a missing session shows nothing.
+priv fn insert_message(mut s: Store, session: str, row: u32) {
+    if !is_missing_str(s, session) {
+        let pos: u64 = entry(mut s, session)
+        if s.ss[pos].transcript == bj.NONE { s.ss[pos].transcript = s.doc.list() }
+        let tr: u32 = s.ss[pos].transcript
+        let idv: u32 = s.doc.get(row, "id")
+        let id: Option<str> = if s.doc.is_str(idv) { .Some(s.doc.text(idv)) } else { .None }
+        if find_id(s.doc, tr, id) < 0 {
+            s.doc.push(tr, row)
+            touch(mut s, TOUCH_MESSAGES, session)
+        }
+    }
+}
+
+priv fn is_missing_str(s: Store, id: str) -> bool {
+    let pos: i64 = find_pos(s, id)
+    pos >= 0 && s.ss[pos.to_u64()].missing
+}
+
+/// The message with id in a session's transcript, or NONE. idv may be no string (the C's NULL).
+priv fn message(s: Store, sidv: u32, idv: u32) -> u32 {
+    if !s.doc.is_str(sidv) { return bj.NONE }
+    let pos: i64 = find_pos(s, s.doc.text(sidv))
+    if pos < 0 { return bj.NONE }
+    let tr: u32 = s.ss[pos.to_u64()].transcript
+    if tr == bj.NONE || !s.doc.is_str(idv) { return bj.NONE }
+    let i: i64 = find_id(s.doc, tr, .Some(s.doc.text(idv)))
+    if i < 0 { return bj.NONE }
+    s.doc.at(tr, i.to_u64())
+}
+
+/// The assistant message an event edits; NONE when it is not loaded.
+priv fn assistant(mut s: Store, dd: u32) -> u32 {
+    let m: u32 = message(s, s.doc.get(dd, "sessionID"), s.doc.get(dd, "assistantMessageID"))
+    if m == bj.NONE { return bj.NONE }
+    if !has_str(s.doc, m, "type") || s.doc.text(s.doc.get(m, "type")) != "assistant" { return bj.NONE }
+    let sid: str = jstr(s.doc, dd, "sessionID")
+    touch(mut s, TOUCH_MESSAGES, sid)
+    m
+}
+
+/// The content array of a message, made when absent (the C's content()).
+priv fn content(mut d: bj.Doc, m: u32) -> u32 {
+    let c: u32 = d.get(m, "content")
+    if !d.is_list(c) {
+        let nc: u32 = d.list()
+        d.set(m, "content", nc)
+        return nc
+    }
+    c
+}
+
+/// The last part of m with the given type; when open_reasoning, reasoning parts that have a
+/// time.completed are skipped (the C's last_part()).
+priv fn last_part(mut d: bj.Doc, m: u32, ptype: str, open_reasoning: bool) -> u32 {
+    let c: u32 = content(mut d, m)
+    let i: i64 = alen(d, c).to_i64() - 1
+    while i >= 0 {
+        let p: u32 = d.at(c, i.to_u64())
+        if has_str(d, p, "type") && d.text(d.get(p, "type")) == ptype {
+            if open_reasoning {
+                let tm: u32 = d.get(p, "time")
+                if d.get(tm, "completed") != bj.NONE { i -= 1; continue }
+            }
+            return p
+        }
+        i -= 1
+    }
+    bj.NONE
+}
+
+/// The tool part of m with the given id, or NONE. Like the C, it goes through content(), so a
+/// message without a content array gets an empty one.
+priv fn tool_part(mut d: bj.Doc, m: u32, idv: u32) -> u32 {
+    if !d.is_str(idv) { return bj.NONE }
+    let id: str = d.text(idv)
+    let c: u32 = content(mut d, m)
+    let i: i64 = alen(d, c).to_i64() - 1
+    while i >= 0 {
+        let p: u32 = d.at(c, i.to_u64())
+        if has_str(d, p, "type") && d.text(d.get(p, "type")) == "tool" && has_str(d, p, "id") && d.text(d.get(p, "id")) == id {
+            return p
+        }
+        i -= 1
+    }
+    bj.NONE
+}
+
+/// How many text or reasoning parts m has (the C's count_parts, without the cache).
+priv fn count_parts(mut d: bj.Doc, m: u32, ptype: str) -> u64 {
+    let c: u32 = content(mut d, m)
+    let n: u64 = 0
+    for i in 0..alen(d, c) {
+        let p: u32 = d.at(c, i)
+        if has_str(d, p, "type") && d.text(d.get(p, "type")) == ptype { n += 1 }
+    }
+    n
+}
+
+/// The time object of o, made when absent (the C's time_of()).
+priv fn time_of(mut d: bj.Doc, o: u32) -> u32 {
+    let t: u32 = d.get(o, "time")
+    if !d.is_obj(t) {
+        let nt: u32 = d.obj()
+        d.set(o, "time", nt)
+        return nt
+    }
+    t
+}
+
+/// The last assistant message that has not completed.
+priv fn active_assistant(d: bj.Doc, t: u32) -> u32 {
+    let i: i64 = alen(d, t).to_i64() - 1
+    while i >= 0 {
+        let m: u32 = d.at(t, i.to_u64())
+        if has_str(d, m, "type") && d.text(d.get(m, "type")) == "assistant" {
+            let tm: u32 = d.get(m, "time")
+            if d.get(tm, "completed") == bj.NONE { return m }
+        }
+        i -= 1
+    }
+    bj.NONE
+}
+
+priv fn live_tool_in(d: bj.Doc, m: u32) -> bool {
+    if !has_str(d, m, "type") || d.text(d.get(m, "type")) != "assistant" { return false }
+    let c: u32 = d.get(m, "content")
+    for i in 0..alen(d, c) {
+        let p: u32 = d.at(c, i)
+        if has_str(d, p, "type") && d.text(d.get(p, "type")) == "tool" {
+            let st: u32 = d.get(p, "state")
+            if has_str(d, st, "status") {
+                let status: str = d.text(d.get(st, "status"))
+                if status == "streaming" || status == "running" { return true }
+            }
+        }
+    }
+    false
+}
+
+/// Any loaded assistant message with a streaming or running tool (the C's has_live_tool, without lw).
+priv fn has_live_tool(s: Store, session: str) -> bool {
+    let pos: i64 = find_pos(s, session)
+    if pos < 0 { return false }
+    let tr: u32 = s.ss[pos.to_u64()].transcript
+    if tr == bj.NONE { return false }
+    for i in 0..alen(s.doc, tr) {
+        if live_tool_in(s.doc, s.doc.at(tr, i)) { return true }
+    }
+    false
+}
+
+/// A new row: {id, type, time:{created}}. id or created NONE leaves the member out.
+priv fn row(mut d: bj.Doc, rtype: str, id: u32, created: u32) -> u32 {
+    let r: u32 = d.obj()
+    d.set(r, "id", id)
+    d.set(r, "type", d.str(rtype))
+    let t: u32 = d.obj()
+    d.set(t, "created", created)
+    d.set(r, "time", t)
+    r
+}
+
+/// A user inbox item shows as a user row (inboxRow), or NONE when it is not a user item.
+priv fn inbox_row(mut d: bj.Doc, item: u32) -> u32 {
+    if !has_str(d, item, "type") || d.text(d.get(item, "type")) != "user" { return bj.NONE }
+    let tm: u32 = d.get(item, "time")
+    let r: u32 = row(mut d, "user", d.get(item, "id"), d.get(tm, "created"))
+    let payload: u32 = d.get(item, "payload")
+    jset(mut d, r, "text", d.get(payload, "text"))
+    jset(mut d, r, "files", d.get(payload, "files"))
+    r
+}
+
+/// Pending user items not on the page show after it (project_pending).
+priv fn project_pending(mut s: Store, pos: u64) {
+    let pend: u32 = s.ss[pos].pending
+    let tr: u32 = s.ss[pos].transcript
+    if pend == bj.NONE || tr == bj.NONE { return }
+    for i in 0..alen(s.doc, pend) {
+        let item: u32 = s.doc.at(pend, i)
+        let ur: u32 = inbox_row(mut s.doc, item)
+        if ur == bj.NONE { continue }
+        let idv: u32 = s.doc.get(item, "id")
+        let id: Option<str> = if s.doc.is_str(idv) { .Some(s.doc.text(idv)) } else { .None }
+        if find_id(s.doc, tr, id) < 0 { s.doc.push(tr, ur) }
+    }
+}
+
+// ---- the hot delta run ----
+/// flush_hot: in this design the accumulated string node is already set into the object on the
+/// first append, so flushing only ends the run's tracking.
+priv fn flush_hot(mut s: Store) {
+    s.hot_obj = bj.NONE
+    s.hot_key = ""
+    s.hot_node = bj.NONE
+}
+
+/// Appends text to the string obj[key] through the hot run. The first append of a run makes a new
+/// string node (duplicate, then set); later appends to the same obj and key append in place, which
+/// keeps a long answer fast. An empty delta does nothing.
+priv fn append_string(mut s: Store, obj: u32, key: str, text: str) {
+    if text.is_empty() { return }
+    if s.hot_obj == obj && s.hot_key == key {
+        s.doc.append(s.hot_node, text)
+        return
+    }
+    flush_hot(mut s)
+    let cur: u32 = s.doc.get(obj, key)
+    let node: u32 = if s.doc.is_str(cur) { s.doc.duplicate(cur) } else { s.doc.str("") }
+    s.doc.set(obj, key, node)
+    s.doc.append(node, text)
+    s.hot_obj = obj
+    s.hot_key = key.clone()
+    s.hot_node = node
+}
+
+// ---- events ----
+priv fn set_info(mut s: Store, pos: u64, info: u32) {
+    let id: str = s.ss[pos].id.clone()
+    if s.ss[pos].info == info { return }
+    s.ss[pos].info = info
+    if info != bj.NONE {
+        s.doc.set(s.infos, id, info)
+    } else {
+        s.doc.del(s.infos, id)
+    }
+    touch(mut s, TOUCH_SESSION, id)
+}
+
+priv fn edit_info(mut s: Store, sidv: u32) -> u32 {
+    if !s.doc.is_str(sidv) { return bj.NONE }
+    let id: str = s.doc.text(sidv)
+    let pos: i64 = find_pos(s, id)
+    if pos < 0 { return bj.NONE }
+    let info: u32 = s.ss[pos.to_u64()].info
+    if info == bj.NONE { return bj.NONE }
+    touch(mut s, TOUCH_SESSION, id)
+    info
+}
+
+priv fn revalidate(mut s: Store, sidv: u32) {
+    if !s.doc.is_str(sidv) { return }
+    let id: str = s.doc.text(sidv)
+    let pos: i64 = find_pos(s, id)
+    if pos >= 0 && (s.ss[pos.to_u64()].info != bj.NONE || s.ss[pos.to_u64()].info_reads != 0) {
+        read_session(mut s, id)
+    }
+}
+
+priv fn mark_deleted(mut s: Store, id: str) {
+    let pos: u64 = entry(mut s, id)
+    s.ss[pos].missing = true
+    set_info(mut s, pos, bj.NONE)
+    s.ss[pos].transcript = bj.NONE
+    s.ss[pos].pending = bj.NONE
+    s.ss[pos].perms = bj.NONE
+    s.ss[pos].forms = bj.NONE
+    s.ss[pos].more = false
+    s.ss[pos].running = false
+    touch(mut s, TOUCH_ALL, id)
+}
+
+priv fn on_step_started(mut s: Store, ev: u32, dd: u32) {
+    let sidv: u32 = s.doc.get(dd, "sessionID")
+    if is_missing_h(s, sidv) { return }
+    let sid: str = jstr(s.doc, dd, "sessionID")
+    let pos: u64 = entry(mut s, sid)
+    if s.ss[pos].transcript == bj.NONE { s.ss[pos].transcript = s.doc.list() }
+    let t: u32 = s.ss[pos].transcript
+    let m: u32 = message(s, sidv, s.doc.get(dd, "assistantMessageID"))
+    if m != bj.NONE && has_str(s.doc, m, "type") && s.doc.text(s.doc.get(m, "type")) == "assistant" {
+        jset(mut s.doc, m, "agent", s.doc.get(dd, "agent"))
+        jset(mut s.doc, m, "model", s.doc.get(dd, "model"))
+        for k in ["retry", "error", "finish", "rawFinish", "native"] { s.doc.del(m, k) }
+        let tm: u32 = s.doc.obj()
+        s.doc.set(tm, "created", s.doc.get(dd, "started"))
+        s.doc.set(m, "time", tm)
+        let snap: u32 = s.doc.get(dd, "snapshot")
+        if snap != bj.NONE {
+            let sn: u32 = s.doc.get(m, "snapshot")
+            if !s.doc.is_obj(sn) { sn = s.doc.obj(); s.doc.set(m, "snapshot", sn) }
+            s.doc.set(sn, "start", snap)
+        }
+        touch(mut s, TOUCH_MESSAGES, sid)
+        return
+    }
+    let cur: u32 = active_assistant(s.doc, t)
+    if cur != bj.NONE {
+        s.doc.del(cur, "retry")
+        let tm: u32 = time_of(mut s.doc, cur)
+        s.doc.set(tm, "completed", s.doc.get(ev, "created"))
+    }
+    let a: u32 = row(mut s.doc, "assistant", s.doc.get(dd, "assistantMessageID"), s.doc.get(dd, "started"))
+    jset(mut s.doc, a, "agent", s.doc.get(dd, "agent"))
+    jset(mut s.doc, a, "model", s.doc.get(dd, "model"))
+    jset(mut s.doc, a, "metadata", s.doc.get(ev, "metadata"))
+    s.doc.set(a, "content", s.doc.list())
+    let snap: u32 = s.doc.get(dd, "snapshot")
+    if snap != bj.NONE {
+        let sn: u32 = s.doc.obj()
+        s.doc.set(sn, "start", snap)
+        s.doc.set(a, "snapshot", sn)
+    }
+    insert_message(mut s, sid, a)
+}
+
+priv fn on_step_ended(mut s: Store, ev: u32, dd: u32, failed: bool) {
+    let m: u32 = assistant(mut s, dd)
+    if m == bj.NONE { return }
+    let tm: u32 = time_of(mut s.doc, m)
+    s.doc.set(tm, "completed", s.doc.get(ev, "created"))
+    if failed {
+        let f: u32 = s.doc.get(dd, "finish")
+        s.doc.set(m, "finish", if f != bj.NONE { f } else { s.doc.str("error") })
+        jset(mut s.doc, m, "error", s.doc.get(dd, "error"))
+        s.doc.del(m, "retry")
+        if s.doc.get(dd, "cost") != bj.NONE && s.doc.get(dd, "tokens") != bj.NONE {
+            jset(mut s.doc, m, "cost", s.doc.get(dd, "cost"))
+            jset(mut s.doc, m, "tokens", s.doc.get(dd, "tokens"))
+        }
+    } else {
+        jset(mut s.doc, m, "finish", s.doc.get(dd, "finish"))
+        jset(mut s.doc, m, "cost", s.doc.get(dd, "cost"))
+        jset(mut s.doc, m, "tokens", s.doc.get(dd, "tokens"))
+        let snap: u32 = s.doc.get(dd, "snapshot")
+        if snap != bj.NONE {
+            let sn: u32 = s.doc.get(m, "snapshot")
+            if !s.doc.is_obj(sn) { sn = s.doc.obj(); s.doc.set(m, "snapshot", sn) }
+            s.doc.set(sn, "end", snap)
+        }
+    }
+    if s.doc.get(dd, "rawFinish") != bj.NONE { jset(mut s.doc, m, "rawFinish", s.doc.get(dd, "rawFinish")) } else { s.doc.del(m, "rawFinish") }
+    if s.doc.get(dd, "native") != bj.NONE { jset(mut s.doc, m, "native", s.doc.get(dd, "native")) } else { s.doc.del(m, "native") }
+}
+
+priv fn on_tool_done(mut s: Store, ev: u32, dd: u32, failed: bool) {
+    let m: u32 = assistant(mut s, dd)
+    let p: u32 = if m != bj.NONE { tool_part(mut s.doc, m, s.doc.get(dd, "id")) } else { bj.NONE }
+    if p == bj.NONE { return }
+    let st: u32 = s.doc.get(p, "state")
+    if !has_str(s.doc, st, "status") { return }
+    let status: str = s.doc.text(s.doc.get(st, "status"))
+    let input: u32 = bj.NONE
+    if status == "running" {
+        input = s.doc.get(st, "input")
+    } else if failed && status == "streaming" {
+        input = s.doc.obj()
+    } else {
+        return
+    }
+    let ns: u32 = s.doc.obj()
+    s.doc.set(ns, "status", s.doc.str(if failed { "error" } else { "completed" }))
+    if failed { jset(mut s.doc, ns, "error", s.doc.get(dd, "error")) }
+    s.doc.set(ns, "input", if input != bj.NONE { input } else { s.doc.null() })
+    jset(mut s.doc, ns, "metadata", s.doc.get(dd, "metadata"))
+    jset(mut s.doc, ns, "content", s.doc.get(dd, "content"))
+    s.doc.set(p, "state", ns)
+    let executed: bool = s.doc.is_true(s.doc.get(dd, "executed")) || s.doc.is_true(s.doc.get(p, "executed"))
+    s.doc.set(p, "executed", s.doc.bool(executed))
+    let nat: u32 = s.doc.get(dd, "native")
+    if nat != bj.NONE {
+        let n: u32 = s.doc.get(p, "native")
+        if s.doc.is_obj(n) && s.doc.is_obj(nat) {
+            // json_object_update: merge nat's members into n, in place
+            for i in 0..s.doc.len(nat) {
+                let k: str = s.doc.key_at(nat, i)
+                s.doc.set(n, k, s.doc.at(nat, i))
+            }
+        } else {
+            s.doc.set(p, "native", nat)
+        }
+    }
+    let tm: u32 = time_of(mut s.doc, p)
+    s.doc.set(tm, "completed", s.doc.get(ev, "created"))
+}
+
+priv fn running_compaction(d: bj.Doc, t: u32) -> i64 {
+    let i: i64 = alen(d, t).to_i64() - 1
+    while i >= 0 {
+        let m: u32 = d.at(t, i.to_u64())
+        if has_str(d, m, "type") && d.text(d.get(m, "type")) == "compaction" &&
+            has_str(d, m, "status") && d.text(d.get(m, "status")) == "running" {
+            return i
+        }
+        i -= 1
+    }
+    -1
+}
+
+priv fn on_compaction_end(mut s: Store, ev: u32, dd: u32, failed: bool) {
+    let sidv: u32 = s.doc.get(dd, "sessionID")
+    let pos: i64 = find_h(s, sidv)
+    let i: i64 = -1
+    if pos >= 0 && s.ss[pos.to_u64()].transcript != bj.NONE {
+        i = running_compaction(s.doc, s.ss[pos.to_u64()].transcript)
+    }
+    if i >= 0 {
+        let m: u32 = s.doc.at(s.ss[pos.to_u64()].transcript, i.to_u64())
+        flush_hot(mut s)
+        s.doc.set(m, "status", s.doc.str(if failed { "failed" } else { "completed" }))
+        if failed {
+            jset(mut s.doc, m, "error", s.doc.get(dd, "error"))
+            s.doc.del(m, "summary")
+        } else {
+            jset(mut s.doc, m, "summary", s.doc.get(dd, "text"))
+            jset(mut s.doc, m, "cost", s.doc.get(dd, "cost"))
+            jset(mut s.doc, m, "tokens", s.doc.get(dd, "tokens"))
+        }
+        touch(mut s, TOUCH_MESSAGES, jstr(s.doc, dd, "sessionID"))
+        return
+    }
+    let c: u32 = row(mut s.doc, "compaction", from_event(mut s.doc, ev), s.doc.get(ev, "created"))
+    s.doc.set(c, "status", s.doc.str(if failed { "failed" } else { "completed" }))
+    jset(mut s.doc, c, "reason", s.doc.get(dd, "reason"))
+    if failed {
+        jset(mut s.doc, c, "error", s.doc.get(dd, "error"))
+    } else {
+        jset(mut s.doc, c, "summary", s.doc.get(dd, "text"))
+        jset(mut s.doc, c, "cost", s.doc.get(dd, "cost"))
+        jset(mut s.doc, c, "tokens", s.doc.get(dd, "tokens"))
+    }
+    insert_message(mut s, jstr(s.doc, dd, "sessionID"), c)
+}
+
+priv fn on_execution_ended(mut s: Store, ev: u32, dd: u32, outcome: str) {
+    let sid: str = jstr(s.doc, dd, "sessionID")
+    let pos: u64 = entry(mut s, sid)
+    if s.ss[pos].running { s.ss[pos].running = false; touch(mut s, TOUCH_STATUS, sid) }
+    let tr: u32 = s.ss[pos].transcript
+    let cur: u32 = if tr != bj.NONE { active_assistant(s.doc, tr) } else { bj.NONE }
+    if cur != bj.NONE && s.doc.get(cur, "retry") != bj.NONE {
+        s.doc.del(cur, "retry")
+        touch(mut s, TOUCH_MESSAGES, sid)
+    }
+    if outcome == "interrupted" && has_str(s.doc, dd, "reason") && s.doc.text(s.doc.get(dd, "reason")) == "shutdown" { return }
+    let idle: u32 = row(mut s.doc, "idle", from_event(mut s.doc, ev), s.doc.get(ev, "created"))
+    s.doc.set(idle, "outcome", s.doc.str(outcome))
+    if outcome == "failed" { jset(mut s.doc, idle, "error", s.doc.get(dd, "error")) }
+    insert_message(mut s, sid, idle)
+    if has_live_tool(s, sid) { read_head(mut s, sid) }
+    revalidate(mut s, s.doc.get(dd, "sessionID"))
+}
+
+priv fn remove_from(mut s: Store, arr: u32, idv: u32, what: u64, session: str) {
+    let id: Option<str> = if s.doc.is_str(idv) { .Some(s.doc.text(idv)) } else { .None }
+    let i: i64 = if arr != bj.NONE { find_id(s.doc, arr, id) } else { -1 }
+    if i < 0 { return }
+    s.doc.remove(arr, i.to_u64())
+    touch(mut s, what, session)
+}
+
+priv fn own_location(s: Store, ev: u32) -> bool {
+    let loc: u32 = s.doc.get(ev, "location")
+    let dv: u32 = s.doc.get(loc, "directory")
+    // C: d = jstr(location, "directory"); return !d || !strcmp(d, dir). jstr is NULL for a
+    // missing member or one that is no string (own); an empty-string directory is compared.
+    if !s.doc.is_str(dv) { return true }
+    s.doc.text(dv) == s.dir
+}
+
+priv fn catalog_event(mut s: Store, etype: str, ev: u32, dd: u32) {
+    if !own_location(s, ev) { return }
+    let simple: Option<u64> = match etype {
+        "provider.updated" => .Some(10), "model.updated" => .Some(9), "agent.updated" => .Some(3),
+        "command.updated" => .Some(4), "skill.updated" => .Some(12), "reference.updated" => .Some(11),
+        "vcs.branch.updated" => .Some(1), "mcp.status.changed" => .Some(7),
+        "mcp.resources.changed" => .Some(8), "websearch.updated" => .Some(14),
+        _ => .None,
+    }
+    if simple != .None { refresh(mut s, simple ?? 0); return }
+    if etype == "credential.updated" {
+        refresh(mut s, 2)
+        refresh(mut s, 6)
+    } else if etype == "integration.updated" {
+        refresh(mut s, 2); refresh(mut s, 6); refresh(mut s, 9); refresh(mut s, 10)
+    } else if etype == "credential.switched" {
+        refresh(mut s, 2)
+        // the switched credential leads its integration's connections at once
+        let integ: u32 = s.cat[6]
+        let integ_id: Option<str> = jstr_opt(s.doc, dd, "integrationID")
+        let cred_id: Option<str> = jstr_opt(s.doc, dd, "credentialID")
+        for i in 0..alen(s.doc, integ) {
+            let inn: u32 = s.doc.at(integ, i)
+            match integ_id {
+                .None => continue,
+                .Some(iid) => {
+                    if !has_str(s.doc, inn, "id") || s.doc.text(s.doc.get(inn, "id")) != iid { continue }
+                    let conns: u32 = s.doc.get(inn, "connections")
+                    // C: if (j && ...) — j is the index, so a connection already at the front
+                    // (index 0) is neither moved nor touched.
+                    for j in 1..alen(s.doc, conns) {
+                        let cnode: u32 = s.doc.at(conns, j)
+                        match cred_id {
+                            .None => {},
+                            .Some(cid) => {
+                                if has_str(s.doc, cnode, "id") && s.doc.text(s.doc.get(cnode, "id")) == cid {
+                                    s.doc.to_front(conns, j)
+                                    touch(mut s, TOUCH_LOCATION, "")
+                                    break
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        refresh(mut s, 9); refresh(mut s, 10)
+    } else if etype == "config.updated" {
+        refresh(mut s, 5); refresh(mut s, 14)
+    } else if etype == "shell.created" {
+        let info: u32 = s.doc.get(dd, "info")
+        if info == bj.NONE || !has_str(s.doc, info, "id") { return }
+        let sh: u32 = s.cat[13]
+        if sh == bj.NONE { sh = s.doc.list(); s.cat[13] = sh }
+        let idv: u32 = s.doc.get(info, "id")
+        if find_id(s.doc, sh, .Some(s.doc.text(idv))) < 0 {
+            s.doc.push(sh, info)
+            touch(mut s, TOUCH_LOCATION, "")
+        }
+    } else if etype == "shell.exited" || etype == "shell.deleted" {
+        remove_from(mut s, s.cat[13], s.doc.get(dd, "id"), TOUCH_LOCATION, "")
+    } else if etype == "form.created" {
+        let form: u32 = s.doc.get(dd, "form")
+        let ownerv: u32 = s.doc.get(form, "sessionID")
+        if !s.doc.is_str(ownerv) { return }
+        let owner: str = s.doc.text(ownerv)
+        let list: u32 = bj.NONE
+        if owner == "global" {
+            list = s.global_forms
+        } else {
+            if is_missing_str(s, owner) { return }
+            let pos: u64 = entry(mut s, owner)
+            list = s.ss[pos].forms
+        }
+        if list == bj.NONE { list = s.doc.list() }
+        let idv: u32 = s.doc.get(form, "id")
+        let fid: Option<str> = if s.doc.is_str(idv) { .Some(s.doc.text(idv)) } else { .None }
+        if find_id(s.doc, list, fid) < 0 {
+            s.doc.push(list, form)
+            touch(mut s, TOUCH_FORMS, if owner == "global" { "" } else { owner })
+        }
+        // write the list back where it lives
+        if owner == "global" {
+            s.global_forms = list
+        } else {
+            let pos: u64 = entry(mut s, owner)
+            s.ss[pos].forms = list
+        }
+    }
+}
+
+/// Folds one event. Unknown event types are ignored. (The C's oc_store_apply: keeps an event that
+/// overtook a head read for the page, then applies it.)
+pub fn Store.apply(mut s: Store, ev: u32) {
+    if !s.doc.is_obj(ev) { return }
+    let dd: u32 = s.doc.get(ev, "data")
+    let session: Option<str> = jstr_opt(s.doc, dd, "sessionID")
+    let typev: u32 = s.doc.get(ev, "type")
+    let etype: Option<str> = if s.doc.is_str(typev) { .Some(s.doc.text(typev)) } else { .None }
+    match (session, etype) {
+        (.Some(sess), .Some(t)) => {
+            if t.starts_with("session.") {
+                let pos: i64 = find_pos(s, sess)
+                if pos >= 0 {
+                    let hr: u64 = s.ss[pos.to_u64()].head_reads
+                    let rp: u32 = s.ss[pos.to_u64()].replay
+                    if hr != 0 && rp != bj.NONE && alen(s.doc, rp) < REPLAY_LIMIT {
+                        s.doc.push(rp, ev)
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+    apply(mut s, ev)
+}
+
+priv fn apply(mut s: Store, ev: u32) {
+    let typev: u32 = s.doc.get(ev, "type")
+    if !s.doc.is_str(typev) { return }
+    let etype: str = s.doc.text(typev)
+    let dd: u32 = s.doc.get(ev, "data")
+    let sidv: u32 = s.doc.get(dd, "sessionID")
+    if etype.starts_with("session.") {
+        if !s.doc.is_str(sidv) || s.doc.text(sidv).is_empty() { return }
+    }
+    let delta: bool = etype.contains(".delta")
+    if !delta { flush_hot(mut s) }
+    let sid: str = jstr(s.doc, dd, "sessionID")
+
+    if etype == "server.connected" {
+        if !s.connected {
+            read_catalog(mut s, 0)
+            read_plain(mut s, READ_PROJECTS, "", "/api/project", .None)
+            read_catalog(mut s, 1)
+        } else {
+            read_catalog(mut s, 0)
+            // what the old stream left is stale; the views read again what they show
+            for p in 0..s.ss.len() { s.ss[p].stale = true }
+            touch(mut s, TOUCH_ALL, "")
+        }
+        read_plain(mut s, READ_ACTIVE, "", "/api/session/active", .None)
+        s.connected = true
+    } else if etype == "session.created" {
+        let info: u32 = s.doc.get(dd, "info")
+        let pos: u64 = entry(mut s, sid)
+        s.ss[pos].missing = false
+        if info != bj.NONE { set_info(mut s, pos, info) }
+        if s.ss[pos].transcript == bj.NONE { s.ss[pos].transcript = s.doc.list() }
+        read_session(mut s, sid)
+    } else if etype == "session.deleted" {
+        mark_deleted(mut s, sid)
+    } else if etype == "session.usage.updated" {
+        let i: u32 = edit_info(mut s, sidv)
+        if i != bj.NONE {
+            jset(mut s.doc, i, "cost", s.doc.get(dd, "cost"))
+            jset(mut s.doc, i, "tokens", s.doc.get(dd, "tokens"))
+        }
+    } else if etype == "session.agent.selected" {
+        let i: u32 = edit_info(mut s, sidv)
+        let prev: u32 = if i != bj.NONE { s.doc.get(i, "agent") } else { bj.NONE }
+        if i != bj.NONE { jset(mut s.doc, i, "agent", s.doc.get(dd, "agent")) }
+        let r: u32 = row(mut s.doc, "agent-switched", from_event(mut s.doc, ev), s.doc.get(ev, "created"))
+        jset(mut s.doc, r, "agent", s.doc.get(dd, "agent"))
+        if prev != bj.NONE { s.doc.set(r, "previous", prev) }
+        insert_message(mut s, sid, r)
+    } else if etype == "session.model.selected" {
+        let i: u32 = edit_info(mut s, sidv)
+        // previous is the old model, taken before the update
+        let prev: u32 = s.doc.get(dd, "previous")
+        if prev == bj.NONE && i != bj.NONE { prev = s.doc.get(i, "model") }
+        if i != bj.NONE { jset(mut s.doc, i, "model", s.doc.get(dd, "model")) }
+        let pos: i64 = find_pos(s, sid)
+        if pos < 0 || (s.ss[pos.to_u64()].transcript == bj.NONE && s.ss[pos.to_u64()].head_reads == 0) || s.ss[pos.to_u64()].missing {
+            return
+        }
+        let r: u32 = row(mut s.doc, "model-switched", from_event(mut s.doc, ev), s.doc.get(ev, "created"))
+        jset(mut s.doc, r, "model", s.doc.get(dd, "model"))
+        jset(mut s.doc, r, "previous", prev)
+        let mid: str = cut(jstr(s.doc, r, "id"), 95)
+        insert_message(mut s, sid, r)
+        read_plain(mut s, READ_MESSAGE, sid, "/api/session/${sid}/message/${mid}", .Some(mid))
+    } else if etype == "session.moved" {
+        let i: u32 = edit_info(mut s, sidv)
+        if i == bj.NONE { return }
+        let prev: u32 = s.doc.obj()
+        jset(mut s.doc, prev, "location", s.doc.get(i, "location"))
+        jset(mut s.doc, prev, "projectID", s.doc.get(i, "projectID"))
+        jset(mut s.doc, prev, "subpath", s.doc.get(i, "subpath"))
+        let loc: u32 = s.doc.obj()
+        jset(mut s.doc, loc, "directory", s.doc.get(s.doc.get(dd, "location"), "directory"))
+        s.doc.set(i, "location", loc)
+        jset(mut s.doc, i, "projectID", s.doc.get(dd, "projectID"))
+        if s.doc.get(dd, "subpath") != bj.NONE { jset(mut s.doc, i, "subpath", s.doc.get(dd, "subpath")) } else { s.doc.del(i, "subpath") }
+        let r: u32 = row(mut s.doc, "location-switched", from_event(mut s.doc, ev), s.doc.get(ev, "created"))
+        jset(mut s.doc, r, "projectID", s.doc.get(dd, "projectID"))
+        jset(mut s.doc, r, "subpath", s.doc.get(dd, "subpath"))
+        s.doc.set(r, "location", loc)
+        s.doc.set(r, "previous", prev)
+        insert_message(mut s, sid, r)
+    } else if etype == "session.renamed" {
+        let i: u32 = edit_info(mut s, sidv)
+        if i != bj.NONE { jset(mut s.doc, i, "title", s.doc.get(dd, "title")) }
+        if !is_missing_str(s, sid) {
+            let pos: u64 = entry(mut s, sid)
+            if i == bj.NONE || s.ss[pos].info_reads != 0 {
+                let t: str = jstr(s.doc, dd, "title")
+                s.ss[pos].rename = .Some(t)
+            }
+            if i == bj.NONE { read_session(mut s, sid) }
+        }
+    } else if etype == "session.permissions" {
+        let i: u32 = edit_info(mut s, sidv)
+        if i != bj.NONE { jset(mut s.doc, i, "permissions", s.doc.get(dd, "permissions")) }
+    } else if etype == "session.metadata.updated" {
+        let i: u32 = edit_info(mut s, sidv)
+        if i != bj.NONE { jset(mut s.doc, i, "metadata", s.doc.get(dd, "metadata")) }
+    } else if etype == "session.archived" {
+        let i: u32 = edit_info(mut s, sidv)
+        if i != bj.NONE { let tm: u32 = time_of(mut s.doc, i); s.doc.set(tm, "archived", s.doc.get(ev, "created")) }
+    } else if etype == "session.unarchived" {
+        let i: u32 = edit_info(mut s, sidv)
+        if i != bj.NONE { let tm: u32 = time_of(mut s.doc, i); s.doc.del(tm, "archived") }
+    } else if etype == "session.revert.staged" {
+        let i: u32 = edit_info(mut s, sidv)
+        if i != bj.NONE { jset(mut s.doc, i, "revert", s.doc.get(dd, "revert")) }
+    } else if etype == "session.revert.cleared" {
+        let i: u32 = edit_info(mut s, sidv)
+        if i != bj.NONE { s.doc.del(i, "revert") }
+    } else if etype == "session.revert.committed" {
+        let i: u32 = edit_info(mut s, sidv)
+        if i != bj.NONE { s.doc.del(i, "revert") }
+        let to: Option<str> = jstr_opt(s.doc, dd, "to")
+        let pos: u64 = entry(mut s, sid)
+        if to != .None {
+            let pend: u32 = s.ss[pos].pending
+            if pend != bj.NONE && alen(s.doc, pend) != 0 {
+                let tostr: str = to ?? ""
+                let k: i64 = alen(s.doc, pend).to_i64() - 1
+                while k >= 0 {
+                    let idv: u32 = s.doc.get(s.doc.at(pend, k.to_u64()), "id")
+                    if s.doc.is_str(idv) && s.doc.text(idv) >= tostr {
+                        s.doc.remove(pend, k.to_u64())
+                    }
+                    k -= 1
+                }
+                touch(mut s, TOUCH_PENDING, sid)
+                read_plain(mut s, READ_PENDING, sid, "/api/session/${sid}/inbox", .None)
+            }
+        }
+        if to != .None && s.ss[pos].transcript != bj.NONE {
+            let tr: u32 = s.ss[pos].transcript
+            let tostr: str = to ?? ""
+            let n: u64 = alen(s.doc, tr)
+            let k: u64 = 0
+            while k < n {
+                let idv: u32 = s.doc.get(s.doc.at(tr, k), "id")
+                if s.doc.is_str(idv) && s.doc.text(idv) >= tostr { break }
+                k += 1
+            }
+            while alen(s.doc, tr) > k { s.doc.remove(tr, k) }
+            touch(mut s, TOUCH_MESSAGES, sid)
+        }
+    } else if etype == "session.viewed" {
+        revalidate(mut s, sidv)
+    } else if etype == "session.inbox.enqueued" {
+        if is_missing_h(s, sidv) { return }
+        let pos: u64 = entry(mut s, sid)
+        let it: u32 = s.doc.get(dd, "item")
+        let item: u32 = s.doc.obj()
+        jset(mut s.doc, item, "id", s.doc.get(dd, "inboxID"))
+        s.doc.set(item, "sessionID", s.doc.str(sid))
+        let t: u32 = s.doc.obj()
+        s.doc.set(t, "created", s.doc.get(ev, "created"))
+        s.doc.set(item, "time", t)
+        if s.doc.is_obj(it) {
+            for i2 in 0..s.doc.len(it) {
+                let k: str = s.doc.key_at(it, i2)
+                jset(mut s.doc, item, k, s.doc.at(it, i2))
+            }
+        }
+        if s.ss[pos].pending == bj.NONE { s.ss[pos].pending = s.doc.list() }
+        let pend: u32 = s.ss[pos].pending
+        if find_id(s.doc, pend, jstr_opt(s.doc, item, "id")) < 0 { s.doc.push(pend, item) }
+        touch(mut s, TOUCH_PENDING, sid)
+        let ur: u32 = inbox_row(mut s.doc, item)
+        if ur != bj.NONE { insert_message(mut s, sid, ur) }
+    } else if etype == "session.inbox.delivered" {
+        let pos: i64 = find_h(s, sidv)
+        if pos < 0 { return }
+        remove_from(mut s, s.ss[pos.to_u64()].pending, s.doc.get(dd, "inboxID"), TOUCH_PENDING, sid)
+        let m: u32 = message(s, sidv, s.doc.get(dd, "inboxID"))
+        if m != bj.NONE {
+            let tm: u32 = time_of(mut s.doc, m)
+            s.doc.set(tm, "created", s.doc.get(ev, "created"))
+            touch(mut s, TOUCH_MESSAGES, sid)
+        }
+    } else if etype == "session.inbox.cancelled" {
+        let pos: i64 = find_h(s, sidv)
+        if pos < 0 { return }
+        remove_from(mut s, s.ss[pos.to_u64()].pending, s.doc.get(dd, "inboxID"), TOUCH_PENDING, sid)
+        remove_from(mut s, s.ss[pos.to_u64()].transcript, s.doc.get(dd, "inboxID"), TOUCH_MESSAGES, sid)
+    } else if etype == "session.inbox.delivery.changed" {
+        let pos: i64 = find_h(s, sidv)
+        let i: i64 = -1
+        if pos >= 0 && s.ss[pos.to_u64()].pending != bj.NONE {
+            i = find_id(s.doc, s.ss[pos.to_u64()].pending, jstr_opt(s.doc, dd, "inboxID"))
+        }
+        if i >= 0 {
+            jset(mut s.doc, s.doc.at(s.ss[pos.to_u64()].pending, i.to_u64()), "delivery", s.doc.get(dd, "delivery"))
+            touch(mut s, TOUCH_PENDING, sid)
+        }
+    } else if etype == "session.instructions.updated" {
+        if s.doc.get(dd, "text") == bj.NONE { return }
+        // C: char desc[512] = "Instructions updated: " then strncat of the delta keys, cut at 511
+        let desc: str = "Instructions updated: "
+        let delt: u32 = s.doc.get(dd, "delta")
+        let first: bool = true
+        if s.doc.is_obj(delt) {
+            for i2 in 0..s.doc.len(delt) {
+                if !first { desc.push(", ") }
+                desc.push(s.doc.key_at(delt, i2))
+                first = false
+            }
+        }
+        let r: u32 = row(mut s.doc, "system", from_event(mut s.doc, ev), s.doc.get(ev, "created"))
+        jset(mut s.doc, r, "text", s.doc.get(dd, "text"))
+        s.doc.set(r, "description", s.doc.str(cut(desc, 511)))
+        jset(mut s.doc, r, "metadata", s.doc.get(ev, "metadata"))
+        insert_message(mut s, sid, r)
+    } else if etype == "session.synthetic" {
+        let r: u32 = row(mut s.doc, "synthetic", from_event(mut s.doc, ev), s.doc.get(ev, "created"))
+        jset(mut s.doc, r, "text", s.doc.get(dd, "text"))
+        jset(mut s.doc, r, "description", s.doc.get(dd, "description"))
+        jset(mut s.doc, r, "metadata", s.doc.get(dd, "metadata"))
+        insert_message(mut s, sid, r)
+    } else if etype == "session.shell.started" {
+        let sh: u32 = s.doc.get(dd, "shell")
+        let r: u32 = row(mut s.doc, "shell", from_event(mut s.doc, ev), s.doc.get(ev, "created"))
+        jset(mut s.doc, r, "shellID", s.doc.get(sh, "id"))
+        jset(mut s.doc, r, "command", s.doc.get(sh, "command"))
+        jset(mut s.doc, r, "status", s.doc.get(sh, "status"))
+        jset(mut s.doc, r, "exit", s.doc.get(sh, "exit"))
+        if s.doc.is_true(s.doc.get(s.doc.get(sh, "metadata"), "background")) {
+            let md: u32 = s.doc.obj()
+            s.doc.set(md, "background", s.doc.bool(true))
+            s.doc.set(r, "metadata", md)
+        }
+        insert_message(mut s, sid, r)
+    } else if etype == "session.shell.ended" {
+        let pos: i64 = find_h(s, sidv)
+        let sh: u32 = s.doc.get(dd, "shell")
+        if pos < 0 || s.ss[pos.to_u64()].transcript == bj.NONE || !has_str(s.doc, sh, "id") { return }
+        let tr: u32 = s.ss[pos.to_u64()].transcript
+        let shid: str = s.doc.text(s.doc.get(sh, "id"))
+        let k: i64 = alen(s.doc, tr).to_i64() - 1
+        while k >= 0 {
+            let m: u32 = s.doc.at(tr, k.to_u64())
+            if has_str(s.doc, m, "type") && s.doc.text(s.doc.get(m, "type")) == "shell" &&
+                has_str(s.doc, m, "shellID") && s.doc.text(s.doc.get(m, "shellID")) == shid {
+                jset(mut s.doc, m, "status", s.doc.get(sh, "status"))
+                if s.doc.get(sh, "exit") != bj.NONE { jset(mut s.doc, m, "exit", s.doc.get(sh, "exit")) } else { s.doc.del(m, "exit") }
+                jset(mut s.doc, m, "output", s.doc.get(dd, "output"))
+                let tm: u32 = time_of(mut s.doc, m)
+                s.doc.set(tm, "completed", s.doc.get(ev, "created"))
+                touch(mut s, TOUCH_MESSAGES, sid)
+                break
+            }
+            k -= 1
+        }
+    } else if etype == "session.step.started" {
+        on_step_started(mut s, ev, dd)
+    } else if etype == "session.step.first-token" {
+        let m: u32 = assistant(mut s, dd)
+        if m != bj.NONE { let tm: u32 = time_of(mut s.doc, m); s.doc.set(tm, "firstToken", s.doc.get(ev, "created")) }
+    } else if etype == "session.step.streamed" {
+        let m: u32 = assistant(mut s, dd)
+        if m != bj.NONE { let tm: u32 = time_of(mut s.doc, m); s.doc.set(tm, "streamed", s.doc.get(ev, "created")) }
+    } else if etype == "session.step.ended" {
+        on_step_ended(mut s, ev, dd, false)
+    } else if etype == "session.step.failed" {
+        on_step_ended(mut s, ev, dd, true)
+        let et: str = jstr(s.doc, s.doc.get(dd, "error"), "type")
+        if (et == "provider.budget-limit" || et == "provider.model-budget-limit") && own_location(s, ev) {
+            refresh(mut s, 2)
+        }
+    } else if etype == "session.text.started" || etype == "session.reasoning.started" {
+        let text: bool = etype.byte(8) == 't'
+        let m: u32 = assistant(mut s, dd)
+        if m == bj.NONE { return }
+        if count_parts(mut s.doc, m, if text { "text" } else { "reasoning" }).to_i64() > s.doc.int_of(s.doc.get(dd, "ordinal")) { return }
+        let p: u32 = s.doc.obj()
+        s.doc.set(p, "type", s.doc.str(if text { "text" } else { "reasoning" }))
+        s.doc.set(p, "text", s.doc.str(""))
+        if !text {
+            jset(mut s.doc, p, "native", s.doc.get(dd, "native"))
+            let t: u32 = s.doc.obj()
+            s.doc.set(t, "created", s.doc.get(ev, "created"))
+            s.doc.set(p, "time", t)
+        }
+        s.doc.push(content(mut s.doc, m), p)
+    } else if etype == "session.text.ended" {
+        let m: u32 = assistant(mut s, dd)
+        let p: u32 = if m != bj.NONE { last_part(mut s.doc, m, "text", false) } else { bj.NONE }
+        if p != bj.NONE { jset(mut s.doc, p, "text", s.doc.get(dd, "text")) }
+    } else if etype == "session.reasoning.ended" {
+        let m: u32 = assistant(mut s, dd)
+        let p: u32 = if m != bj.NONE { last_part(mut s.doc, m, "reasoning", true) } else { bj.NONE }
+        if p == bj.NONE { return }
+        jset(mut s.doc, p, "text", s.doc.get(dd, "text"))
+        let tm: u32 = time_of(mut s.doc, p)
+        s.doc.set(tm, "completed", s.doc.get(ev, "created"))
+        if s.doc.get(tm, "created") == bj.NONE { s.doc.set(tm, "created", s.doc.get(ev, "created")) }
+        if s.doc.get(dd, "native") != bj.NONE { jset(mut s.doc, p, "native", s.doc.get(dd, "native")) }
+    } else if etype == "session.text.delta" || etype == "session.reasoning.delta" {
+        let text: bool = etype.byte(8) == 't'
+        let m: u32 = assistant(mut s, dd)
+        let p: u32 = if m != bj.NONE { last_part(mut s.doc, m, if text { "text" } else { "reasoning" }, !text) } else { bj.NONE }
+        if p != bj.NONE { append_string(mut s, p, "text", jstr(s.doc, dd, "delta")) }
+    } else if etype == "session.tool.input.started" {
+        let m: u32 = assistant(mut s, dd)
+        if m == bj.NONE || tool_part(mut s.doc, m, s.doc.get(dd, "id")) != bj.NONE { return }
+        let p: u32 = s.doc.obj()
+        s.doc.set(p, "type", s.doc.str("tool"))
+        jset(mut s.doc, p, "id", s.doc.get(dd, "id"))
+        jset(mut s.doc, p, "name", s.doc.get(dd, "name"))
+        let t: u32 = s.doc.obj()
+        s.doc.set(t, "created", s.doc.get(ev, "created"))
+        s.doc.set(p, "time", t)
+        let st: u32 = s.doc.obj()
+        s.doc.set(st, "status", s.doc.str("streaming"))
+        s.doc.set(st, "input", s.doc.str(""))
+        s.doc.set(p, "state", st)
+        s.doc.push(content(mut s.doc, m), p)
+    } else if etype == "session.tool.input.delta" || etype == "session.tool.input.ended" {
+        let m: u32 = assistant(mut s, dd)
+        let p: u32 = if m != bj.NONE { tool_part(mut s.doc, m, s.doc.get(dd, "id")) } else { bj.NONE }
+        let st: u32 = if p != bj.NONE { s.doc.get(p, "state") } else { bj.NONE }
+        if st == bj.NONE || !has_str(s.doc, st, "status") || s.doc.text(s.doc.get(st, "status")) != "streaming" { return }
+        if etype == "session.tool.input.delta" {
+            append_string(mut s, st, "input", jstr(s.doc, dd, "delta"))
+        } else {
+            jset(mut s.doc, st, "input", s.doc.get(dd, "text"))
+        }
+    } else if etype == "session.tool.called" {
+        let m: u32 = assistant(mut s, dd)
+        let p: u32 = if m != bj.NONE { tool_part(mut s.doc, m, s.doc.get(dd, "id")) } else { bj.NONE }
+        if p == bj.NONE { return }
+        let tm: u32 = time_of(mut s.doc, p)
+        s.doc.set(tm, "ran", s.doc.get(ev, "created"))
+        jset(mut s.doc, p, "executed", s.doc.get(dd, "executed"))
+        if s.doc.get(dd, "native") != bj.NONE { jset(mut s.doc, p, "native", s.doc.get(dd, "native")) } else { s.doc.del(p, "native") }
+        let st: u32 = s.doc.obj()
+        s.doc.set(st, "status", s.doc.str("running"))
+        jset(mut s.doc, st, "input", s.doc.get(dd, "input"))
+        s.doc.set(st, "metadata", s.doc.obj())
+        s.doc.set(p, "state", st)
+    } else if etype == "session.tool.progress" {
+        let m: u32 = assistant(mut s, dd)
+        let p: u32 = if m != bj.NONE { tool_part(mut s.doc, m, s.doc.get(dd, "id")) } else { bj.NONE }
+        let st: u32 = if p != bj.NONE { s.doc.get(p, "state") } else { bj.NONE }
+        if st != bj.NONE && has_str(s.doc, st, "status") && s.doc.text(s.doc.get(st, "status")) == "running" {
+            jset(mut s.doc, st, "metadata", s.doc.get(dd, "metadata"))
+        }
+    } else if etype == "session.tool.success" {
+        on_tool_done(mut s, ev, dd, false)
+    } else if etype == "session.tool.failed" {
+        on_tool_done(mut s, ev, dd, true)
+    } else if etype == "session.retry.scheduled" {
+        let m: u32 = assistant(mut s, dd)
+        if m == bj.NONE { return }
+        let r: u32 = s.doc.obj()
+        jset(mut s.doc, r, "attempt", s.doc.get(dd, "attempt"))
+        jset(mut s.doc, r, "at", s.doc.get(dd, "at"))
+        jset(mut s.doc, r, "error", s.doc.get(dd, "error"))
+        s.doc.set(m, "retry", r)
+    } else if etype == "session.execution.started" {
+        let pos: u64 = entry(mut s, sid)
+        if !s.ss[pos].running { s.ss[pos].running = true; touch(mut s, TOUCH_STATUS, sid) }
+        revalidate(mut s, sidv)
+    } else if etype == "session.execution.succeeded" {
+        on_execution_ended(mut s, ev, dd, "succeeded")
+    } else if etype == "session.execution.failed" {
+        on_execution_ended(mut s, ev, dd, "failed")
+    } else if etype == "session.execution.interrupted" {
+        on_execution_ended(mut s, ev, dd, "interrupted")
+    } else if etype == "session.compaction.started" {
+        let r: u32 = row(mut s.doc, "compaction", s.doc.get(dd, "inputID"), s.doc.get(ev, "created"))
+        s.doc.set(r, "status", s.doc.str("running"))
+        jset(mut s.doc, r, "reason", s.doc.get(dd, "reason"))
+        s.doc.set(r, "summary", s.doc.str(""))
+        insert_message(mut s, sid, r)
+    } else if etype == "session.compaction.delta" {
+        let pos: i64 = find_h(s, sidv)
+        let i: i64 = -1
+        if pos >= 0 && s.ss[pos.to_u64()].transcript != bj.NONE {
+            i = running_compaction(s.doc, s.ss[pos.to_u64()].transcript)
+        }
+        if i < 0 { return }
+        append_string(mut s, s.doc.at(s.ss[pos.to_u64()].transcript, i.to_u64()), "summary", jstr(s.doc, dd, "text"))
+        touch(mut s, TOUCH_MESSAGES, sid)
+    } else if etype == "session.compaction.ended" {
+        on_compaction_end(mut s, ev, dd, false)
+    } else if etype == "session.compaction.failed" {
+        on_compaction_end(mut s, ev, dd, true)
+    } else if etype == "permission.asked" {
+        if !s.doc.is_str(sidv) || is_missing_h(s, sidv) { return }
+        let pos: u64 = entry(mut s, sid)
+        if s.ss[pos].perms == bj.NONE { s.ss[pos].perms = s.doc.list() }
+        let perms: u32 = s.ss[pos].perms
+        if find_id(s.doc, perms, jstr_opt(s.doc, dd, "id")) < 0 { s.doc.push(perms, dd) }
+        touch(mut s, TOUCH_PERMS, sid)
+    } else if etype == "permission.replied" {
+        let pos: i64 = find_h(s, sidv)
+        if pos >= 0 { remove_from(mut s, s.ss[pos.to_u64()].perms, s.doc.get(dd, "requestID"), TOUCH_PERMS, sid) }
+    } else if etype == "form.replied" || etype == "form.cancelled" {
+        if !s.doc.is_str(sidv) { return }
+        if sid == "global" {
+            remove_from(mut s, s.global_forms, s.doc.get(dd, "id"), TOUCH_FORMS, "")
+        } else {
+            let pos: i64 = find_pos(s, sid)
+            if pos >= 0 { remove_from(mut s, s.ss[pos.to_u64()].forms, s.doc.get(dd, "id"), TOUCH_FORMS, sid) }
+        }
+    } else if etype == "project.updated" {
+        if !has_str(s.doc, dd, "id") { return }
+        if s.projects == bj.NONE { s.projects = s.doc.obj() }
+        s.doc.set(s.projects, jstr(s.doc, dd, "id"), dd)
+        touch(mut s, TOUCH_PROJECTS, "")
+    } else {
+        catalog_event(mut s, etype, ev, dd)
+    }
+}
+
+// ---- completions ----
+priv fn data_of(d: bj.Doc, body: u32) -> u32 {
+    let dd: u32 = d.get(body, "data")
+    if dd != bj.NONE { dd } else { body }
+}
+
+/// Hands back the answer to a read: HTTP status and the decoded JSON body. A transport failure is
+/// status 0 and body NONE.
+pub fn Store.complete(mut s: Store, rq: Req, status: i64, body: u32) {
+    flush_hot(mut s)
+    let ok: bool = status >= 200 && status < 300 && body != bj.NONE
+    let session_kind: bool = rq.kind == READ_SESSION || rq.kind == READ_MESSAGES || rq.kind == READ_MESSAGE ||
+        rq.kind == READ_PENDING || rq.kind == READ_PERMISSIONS || rq.kind == READ_FORMS
+    if session_kind && rq.session.is_empty() { return }
+    let pos: u64 = if rq.session.is_empty() { 0 } else { entry(mut s, rq.session) }
+    let r_pos: u64 = pos
+    if rq.kind == READ_SESSION {
+        if s.ss[r_pos].info_reads != 0 { s.ss[r_pos].info_reads -= 1 }
+        if !ok {
+            if status == 404 && has_str(s.doc, body, "_tag") && s.doc.text(s.doc.get(body, "_tag")) == "SessionNotFoundError" {
+                mark_deleted(mut s, rq.session)
+            }
+            return
+        }
+        if s.ss[r_pos].missing { return }
+        let info: u32 = s.doc.duplicate(data_of(s.doc, body))
+        match s.ss[r_pos].rename {
+            .Some(t) => {
+                if s.ss[r_pos].info_reads == 0 {
+                    s.doc.set(info, "title", s.doc.str(t))
+                    s.ss[r_pos].rename = .None
+                }
+            }
+            .None => {}
+        }
+        set_info(mut s, r_pos, info)
+    } else if rq.kind == READ_MESSAGES {
+        if s.ss[r_pos].head_reads != 0 { s.ss[r_pos].head_reads -= 1 }
+        if !ok || rq.token != s.ss[r_pos].head_token || s.ss[r_pos].missing { return }
+        let page: u32 = data_of(s.doc, body)
+        let t: u32 = s.doc.list()
+        let i: i64 = alen(s.doc, page).to_i64() - 1
+        while i >= 0 {
+            s.doc.push(t, s.doc.duplicate(s.doc.at(page, i.to_u64())))
+            i -= 1
+        }
+        s.ss[r_pos].transcript = t
+        s.ss[r_pos].stale = false
+        let cur: u32 = s.doc.get(body, "cursor")
+        s.ss[r_pos].more = has_str(s.doc, cur, "next")
+        project_pending(mut s, r_pos)
+        touch(mut s, TOUCH_MESSAGES, rq.session)
+        // events that overtook the read are applied again onto the page
+        let replay: u32 = s.ss[r_pos].replay
+        s.ss[r_pos].replay = bj.NONE
+        s.replaying = true
+        let n: u64 = alen(s.doc, replay)
+        for i2 in 0..n {
+            let ev: u32 = s.doc.at(replay, i2)
+            apply(mut s, ev)
+        }
+        flush_hot(mut s)
+        s.replaying = false
+    } else if rq.kind == READ_MESSAGE {
+        if !ok || s.ss[r_pos].missing || s.ss[r_pos].transcript == bj.NONE { return }
+        let m: u32 = data_of(s.doc, body)
+        let tr: u32 = s.ss[r_pos].transcript
+        let i: i64 = find_id(s.doc, tr, jstr_opt(s.doc, m, "id"))
+        if i >= 0 {
+            s.doc.set_at(tr, i.to_u64(), s.doc.duplicate(m))
+            // (the C also lowers lw here; lw is not kept)
+        } else {
+            let c: u32 = s.doc.duplicate(m)
+            s.doc.push(tr, c)
+        }
+        touch(mut s, TOUCH_MESSAGES, rq.session)
+    } else if rq.kind == READ_PENDING {
+        if !ok || s.ss[r_pos].missing { return }
+        s.ss[r_pos].pending = s.doc.duplicate(data_of(s.doc, body))
+        project_pending(mut s, r_pos)
+        touch(mut s, TOUCH_PENDING | TOUCH_MESSAGES, rq.session)
+    } else if rq.kind == READ_PERMISSIONS {
+        if !ok || s.ss[r_pos].missing { return }
+        s.ss[r_pos].perms = s.doc.duplicate(data_of(s.doc, body))
+        touch(mut s, TOUCH_PERMS, rq.session)
+    } else if rq.kind == READ_FORMS {
+        if !ok || s.ss[r_pos].missing { return }
+        s.ss[r_pos].forms = s.doc.duplicate(data_of(s.doc, body))
+        touch(mut s, TOUCH_FORMS, rq.session)
+    } else if rq.kind == READ_GLOBAL_FORMS {
+        if !ok { return }
+        let data: u32 = data_of(s.doc, body)
+        if !s.doc.is_list(data) { return }
+        // sort the answer by owner; a session the answer names takes the answer's forms for it
+        let glob: u32 = s.doc.list()
+        let by: u32 = s.doc.obj()
+        for i in 0..s.doc.len(data) {
+            let f: u32 = s.doc.at(data, i)
+            let ownerv: u32 = s.doc.get(f, "sessionID")
+            if !s.doc.is_str(ownerv) || s.doc.text(ownerv).is_empty() || s.doc.text(ownerv) == "global" {
+                s.doc.push(glob, s.doc.duplicate(f))
+                continue
+            }
+            let owner: str = s.doc.text(ownerv)
+            let list: u32 = s.doc.get(by, owner)
+            if list == bj.NONE { list = s.doc.list(); s.doc.set(by, owner, list) }
+            s.doc.push(list, s.doc.duplicate(f))
+        }
+        s.global_forms = glob
+        touch(mut s, TOUCH_FORMS, "")
+        for i2 in 0..s.doc.len(by) {
+            let k: str = s.doc.key_at(by, i2)
+            if is_missing_str(s, k) { continue }
+            let p: u64 = entry(mut s, k)
+            s.ss[p].forms = s.doc.at(by, i2)
+            touch(mut s, TOUCH_FORMS, k)
+        }
+    } else if rq.kind == READ_ACTIVE {
+        if !ok { return }
+        let data: u32 = data_of(s.doc, body)
+        if s.doc.is_obj(data) {
+            for i in 0..s.doc.len(data) {
+                let id: str = s.doc.key_at(data, i)
+                let p: u64 = entry(mut s, id)
+                let st: u32 = s.doc.at(data, i)
+                // C: t = is_string(st) ? st : jstr(st, "type");  run = t && strcmp(t, "idle")
+                let t: Option<str> = if s.doc.is_str(st) { .Some(s.doc.text(st)) } else { jstr_opt(s.doc, st, "type") }
+                let run: bool = match t { .None => false, .Some(ts) => ts != "idle" }
+                if s.ss[p].running != run { s.ss[p].running = run; touch(mut s, TOUCH_STATUS, id) }
+            }
+        }
+    } else if rq.kind == READ_PROJECTS {
+        if !ok { return }
+        let pnode: u32 = s.doc.obj()
+        let data: u32 = data_of(s.doc, body)
+        for i in 0..alen(s.doc, data) {
+            let v: u32 = s.doc.at(data, i)
+            if has_str(s.doc, v, "id") { s.doc.set(pnode, jstr(s.doc, v, "id"), v) }
+        }
+        s.projects = pnode
+        touch(mut s, TOUCH_PROJECTS, "")
+    } else if rq.kind == READ_CATALOG {
+        let c: u64 = rq.catalog.to_u64()
+        if s.cat_reads[c] != 0 { s.cat_reads[c] -= 1 }
+        if !ok { return }
+        let v: u32 = if c == 0 || c == 5 { body } else { data_of(s.doc, body) }
+        if c == 8 {
+            let res: u32 = s.doc.get(v, "resources")
+            v = if res != bj.NONE { res } else { s.doc.list() }
+        }
+        let copied: u32 = s.doc.duplicate(v)
+        s.cat[c] = if copied != bj.NONE { copied } else { s.doc.null() }
+        touch(mut s, TOUCH_LOCATION, "")
+    }
+}
+
+// ---- syncs ----
+pub fn Store.sync_session(mut s: Store, id: str) { read_session(mut s, id) }
+pub fn Store.sync_messages(mut s: Store, id: str) { read_head(mut s, id) }
+pub fn Store.sync_pending(mut s: Store, id: str) { read_plain(mut s, READ_PENDING, id, "/api/session/${id}/inbox", .None) }
+pub fn Store.sync_permissions(mut s: Store, id: str) { read_plain(mut s, READ_PERMISSIONS, id, "/api/session/${id}/permission", .None) }
+pub fn Store.sync_forms(mut s: Store, id: Option<str>) {
+    match id {
+        .Some(sess) => read_plain(mut s, READ_FORMS, sess, "/api/session/${sess}/form", .None),
+        .None => {
+            match queue(mut s, READ_GLOBAL_FORMS, "", 0) {
+                .Some(idx) => {
+                    s.q[idx].path = "/api/form"
+                    let dir: str = s.dir.clone()
+                    add_query(mut s.q[idx], "location[directory]", dir)
+                }
+                .None => {}
+            }
+        }
+    }
+}
+pub fn Store.sync_catalog(mut s: Store, c: i64) {
+    if c >= 0 && (c.to_u64()) < CAT_COUNT { read_catalog(mut s, c.to_u64()) }
+}
+pub fn Store.sync_location(mut s: Store) {
+    for c in 0..CAT_COUNT { read_catalog(mut s, c) }
+    sync_forms(mut s, .None)
+}
+
+// ---- reading ----
+pub fn Store.sessions(s: Store) -> u32 { s.infos }
+pub fn Store.session(s: Store, id: str) -> u32 {
+    let pos: i64 = find_pos(s, id)
+    if pos < 0 { return bj.NONE }
+    s.ss[pos.to_u64()].info
+}
+pub fn Store.missing(s: Store, id: str) -> bool { is_missing_str(s, id) }
+pub fn Store.running(s: Store, id: str) -> bool {
+    let pos: i64 = find_pos(s, id)
+    pos >= 0 && s.ss[pos.to_u64()].running
+}
+pub fn Store.messages(mut s: Store, id: str) -> u32 {
+    flush_hot(mut s)
+    let pos: i64 = find_pos(s, id)
+    if pos < 0 || s.ss[pos.to_u64()].missing { return bj.NONE }
+    s.ss[pos.to_u64()].transcript
+}
+pub fn Store.more(s: Store, id: str) -> bool {
+    let pos: i64 = find_pos(s, id)
+    pos >= 0 && s.ss[pos.to_u64()].more
+}
+pub fn Store.stale(s: Store, id: str) -> bool {
+    let pos: i64 = find_pos(s, id)
+    pos >= 0 && s.ss[pos.to_u64()].stale
+}
+pub fn Store.pending(s: Store, id: str) -> u32 {
+    let pos: i64 = find_pos(s, id)
+    if pos < 0 { return bj.NONE }
+    s.ss[pos.to_u64()].pending
+}
+pub fn Store.permissions(s: Store, id: str) -> u32 {
+    let pos: i64 = find_pos(s, id)
+    if pos < 0 { return bj.NONE }
+    s.ss[pos.to_u64()].perms
+}
+pub fn Store.forms(s: Store, owner: str) -> u32 {
+    if owner == "global" { return s.global_forms }
+    let pos: i64 = find_pos(s, owner)
+    if pos < 0 { return bj.NONE }
+    s.ss[pos.to_u64()].forms
+}
+pub fn Store.projects(s: Store) -> u32 { s.projects }
+pub fn Store.catalog(mut s: Store, c: i64) -> u32 {
+    flush_hot(mut s)
+    if c < 0 || (c.to_u64()) >= CAT_COUNT { return bj.NONE }
+    s.cat[c.to_u64()]
+}
+pub fn Store.shells(s: Store) -> u32 { s.cat[13] }
+
+/// The family root: follow parentID through the sessions the store knows.
+priv fn root_of(s: Store, id: str) -> str {
+    let cur: str = id.clone()
+    let depth: u64 = 0
+    while depth < 64 {
+        let pos: i64 = find_pos(s, cur)
+        let p: Option<str> = .None
+        if pos >= 0 {
+            let info: u32 = s.ss[pos.to_u64()].info
+            if info != bj.NONE { p = jstr_opt(s.doc, info, "parentID") }
+        }
+        if p is .Some(next) {
+            cur = next
+        } else {
+            return cur
+        }
+        depth += 1
+    }
+    cur
+}
+
+/// New reference: ids with the same root.
+pub fn Store.family(mut s: Store, id: str) -> u32 {
+    let out: u32 = s.doc.list()
+    let root: str = root_of(s, id)
+    for i in 0..s.doc.len(s.infos) {
+        let k: str = s.doc.key_at(s.infos, i)
+        if root_of(s, k) == root { s.doc.push(out, s.doc.str(k)) }
+    }
+    out
+}
+// ---- tests (storecases.py compares far more with the C store; these pin the rules by name) ----
+priv fn feed(mut s: Store, text: str) { s.apply(s.doc.parse(std.bytes.of_str(text)) ?? bj.NONE) }
+priv fn reply(mut s: Store, rq: Req, status: i64, text: str) {
+    s.complete(rq, status, s.doc.parse(std.bytes.of_str(text)) ?? bj.NONE)
+}
+priv fn shown(s: Store, j: u32) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    s.doc.print(j, mut b)
+    b.to_str() ?? "?"
+}
+priv fn next(mut s: Store) -> Req {
+    s.take_request() ?? Req { kind: 0, catalog: 0, token: 0, session: "", message: "", path: "", q: [] }
+}
+priv fn drain(mut s: Store) { while next(mut s).kind != 0 {} }
+/// A store with session ses_a, one open assistant message m1 and no waiting request.
+priv fn started() -> Store {
+    let s: Store = Store.new("/w")
+    feed(mut s, "{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_a\",\"info\":{\"id\":\"ses_a\",\"title\":\"v0\"}}}")
+    feed(mut s, "{\"id\":\"evt_1\",\"created\":1,\"type\":\"session.step.started\",\"data\":{\"sessionID\":\"ses_a\",\"assistantMessageID\":\"m1\",\"started\":1}}")
+    drain(mut s)
+    s
+}
+
+test "text deltas add up, and the ended text replaces them" {
+    let s: Store = started()
+    feed(mut s, "{\"type\":\"session.text.started\",\"data\":{\"sessionID\":\"ses_a\",\"assistantMessageID\":\"m1\",\"ordinal\":0}}")
+    feed(mut s, "{\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"ses_a\",\"assistantMessageID\":\"m1\",\"delta\":\"Hel\"}}")
+    feed(mut s, "{\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"ses_a\",\"assistantMessageID\":\"m1\",\"delta\":\"lo\"}}")
+    let part: u32 = s.doc.at(s.doc.get(s.doc.at(s.messages("ses_a"), 0), "content"), 0)
+    assert s.doc.text(s.doc.get(part, "text")) == "Hello"
+    feed(mut s, "{\"type\":\"session.text.ended\",\"data\":{\"sessionID\":\"ses_a\",\"assistantMessageID\":\"m1\",\"text\":\"Bye\"}}")
+    assert s.doc.text(s.doc.get(part, "text")) == "Bye"
+}
+
+test "a live title survives an older read of the session" {
+    let s: Store = Store.new("/w")
+    feed(mut s, "{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_a\",\"info\":{\"id\":\"ses_a\",\"title\":\"v0\"}}}")
+    let rq: Req = next(mut s)
+    assert rq.kind == READ_SESSION && rq.path == "/api/session/ses_a"
+    feed(mut s, "{\"type\":\"session.renamed\",\"data\":{\"sessionID\":\"ses_a\",\"title\":\"v2\"}}")
+    reply(mut s, rq, 200, "{\"data\":{\"id\":\"ses_a\",\"title\":\"v1\"}}")
+    assert s.doc.text(s.doc.get(s.session("ses_a"), "title")) == "v2"
+}
+
+test "events that overtake the head read are applied again onto its page" {
+    let s: Store = started()
+    s.sync_messages("ses_a")
+    let rq: Req = next(mut s)
+    assert s.req_line(rq) == "GET /api/session/ses_a/message?limit=20&order=desc"
+    feed(mut s, "{\"id\":\"evt_9\",\"created\":9,\"type\":\"session.synthetic\",\"data\":{\"sessionID\":\"ses_a\",\"text\":\"late\"}}")
+    reply(mut s, rq, 200, "{\"data\":[{\"id\":\"m2\",\"type\":\"user\"},{\"id\":\"m1\",\"type\":\"user\"}],\"cursor\":{\"next\":\"x\"}}")
+    let t: u32 = s.messages("ses_a")
+    assert s.doc.len(t) == 3 && s.more("ses_a")
+    assert s.doc.text(s.doc.get(s.doc.at(t, 0), "id")) == "m1" && s.doc.text(s.doc.get(s.doc.at(t, 2), "id")) == "msg_9"
+}
+
+test "a reconnect makes sessions stale until their head is read" {
+    let s: Store = started()
+    feed(mut s, "{\"type\":\"server.connected\",\"data\":{}}")
+    assert !s.stale("ses_a")
+    feed(mut s, "{\"type\":\"server.connected\",\"data\":{}}")
+    assert s.stale("ses_a")
+    drain(mut s)
+    s.sync_messages("ses_a")
+    let rq: Req = next(mut s)
+    reply(mut s, rq, 200, "{\"data\":[]}")
+    assert !s.stale("ses_a")
+}
+
+test "a permission request and a tool event without an id do no harm" {
+    let s: Store = started()
+    feed(mut s, "{\"type\":\"permission.asked\",\"data\":{\"id\":\"p1\",\"sessionID\":\"ses_a\"}}")
+    feed(mut s, "{\"type\":\"permission.asked\",\"data\":{\"sessionID\":\"ses_a\"}}")
+    assert s.doc.len(s.permissions("ses_a")) == 2
+    feed(mut s, "{\"type\":\"session.tool.success\",\"data\":{\"sessionID\":\"ses_a\",\"assistantMessageID\":\"m1\"}}")
+    assert s.doc.len(s.messages("ses_a")) == 1
+}
+
+test "queued messages without an id are each kept" {
+    let s: Store = started()
+    let e: str = "{\"type\":\"session.inbox.enqueued\",\"data\":{\"sessionID\":\"ses_a\",\"item\":{\"type\":\"other\"}}}"
+    feed(mut s, "{\"type\":\"session.inbox.enqueued\",\"data\":{\"sessionID\":\"ses_a\",\"inboxID\":\"\",\"item\":{\"type\":\"other\"}}}")
+    feed(mut s, e)
+    feed(mut s, e)
+    assert s.doc.len(s.pending("ses_a")) == 3
+}
+
+test "a synthetic row takes its metadata from the event's data" {
+    let s: Store = started()
+    feed(mut s, "{\"id\":\"evt_3\",\"type\":\"session.synthetic\",\"metadata\":{\"k\":1},\"data\":{\"sessionID\":\"ses_a\",\"text\":\"t\",\"metadata\":{\"k\":2}}}")
+    assert shown(s, s.doc.get(s.doc.at(s.messages("ses_a"), 1), "metadata")) == "{\"k\":2}"
+}
+
+test "addresses are escaped, and a long one stops at the C's 1399 bytes" {
+    let s: Store = Store.new("/a b")
+    s.sync_catalog(0)
+    assert s.req_url(next(mut s)) == "/api/location?location%5Bdirectory%5D=%2Fa%20b"
+    let many: str = ""
+    for i in 0..255 { many.push("/") }
+    let p: Query = Query { k: many.clone(), v: many.clone() }
+    let rq: Req = Req { kind: 1, catalog: 0, token: 1, session: "", message: "", path: "/x", q: [p] }
+    let n: u64 = s.req_url(rq).len()
+    assert n > 1390 && n < 1400
+}
+
+test "a sweep with the store's roots keeps everything the store shows" {
+    let s: Store = started()
+    feed(mut s, "{\"type\":\"session.text.started\",\"data\":{\"sessionID\":\"ses_a\",\"assistantMessageID\":\"m1\",\"ordinal\":0}}")
+    feed(mut s, "{\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"ses_a\",\"assistantMessageID\":\"m1\",\"delta\":\"a\"}}")
+    let roots: Vec<u32> = s.roots()
+    let before: u64 = s.doc.live()
+    s.doc.sweep(roots)
+    assert s.doc.live() < before
+    feed(mut s, "{\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"ses_a\",\"assistantMessageID\":\"m1\",\"delta\":\"b\"}}")
+    assert shown(s, s.doc.get(s.doc.at(s.messages("ses_a"), 0), "content")) == "[{\"type\":\"text\",\"text\":\"ab\"}]"
+}

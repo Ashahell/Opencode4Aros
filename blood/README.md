@@ -1,14 +1,14 @@
 # blood/ - Blood modules for the app
 
-This branch moves the app to Blood, with as little C as possible. Three modules are in Blood so far, all proven equal to the C: the diff
+This branch moves the app to Blood, with as little C as possible. Three modules are in the app so far, all proven equal to the C: the diff
 (`app/oc_diff.c`; `bd.blood` + `glue_diff.c`), the event-stream parser (`ocore/src/oc_sse.c`;
 `bs.blood` + `glue_sse.c`) and the -lh5- decoder with its CRC-16 (`ocore/src/oc_update.c`;
-`bl.blood` + `glue_lh5.c`, compared by `lh5test.c`). The event queue, the connection policy and the rest of the updater stay in C.
+`bl.blood` + `glue_lh5.c`, compared by `lh5test.c`). The session store is ported too, but not in the app yet (below). The event queue, the connection policy and the rest of the updater are still C.
 ## Build and test
 `make BLOOD=1 <targets>` builds with the Blood modules into `build/host-blood`; plain `make`
 builds the C ones exactly as before. `make BLOOD=1 test` runs the whole suite that way,
 `make BLOOD=1 blood-locktest` the lock test, `make BLOOD=1 blood-lh5test` the decoder
-comparison. Every program with one of the three gets the Blood one (test_update, ocupdate,
+comparison. Every program with one of those three gets the Blood one (test_update, ocupdate,
 replay_update, replay_lha); only the *_tsan and fuzz_ programs stay C. The Makefile builds
 the library with `~/.blood/bin/blood build --staticlib` (BLOOD_JOBS=2, one Blood build at a
 time, 8 GB limit), emitting `ocb.h` next to it.
@@ -18,6 +18,14 @@ AROS_DEPS set) links the app, OCUpdate, oclive, lh5test and the lock tests with 
 modules into `build/blood/TARGET`, checking as s17's app.sh: the C app and OCUpdate byte for
 byte, nothing defined twice, bd_parse, bs_step, bl_unpack, oc_lh5_unpack present,
 oc_lha_unpack once, then aros-gates, aros_lint, reloc32.py. Built, not run.
+## The session store
+`bt.blood` is the whole of `ocore/src/oc_store.c`; `bj.blood` holds its JSON, numbered nodes edited
+in place as the C does with jansson. Blood does not let C keep a Blood object, so the store is for
+Blood code only: no glue, no exports, and not in the app until the app logic is in Blood too.
+`make BLOOD=1 blood-storetest` runs both stores over the same scenarios (`storecases.py`,
+`storerun.c`, `storerun.blood`) and compares state and requests after every step. One known
+difference: a session id over 95 bytes cut inside a non-ASCII character. `cd blood && blood test`
+runs the tests by name.
 ## The lock rule
 On AROS Blood's thread-locals are ordinary globals: two tasks must never be inside Blood at
 once. ocb_enter()/ocb_leave() (ocb_lock.c) guard every Blood call: taken just before it,

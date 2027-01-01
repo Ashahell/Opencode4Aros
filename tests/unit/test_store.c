@@ -221,6 +221,26 @@ static void forms_by_owner(void)
     oc_store_free(s);
 }
 
+/* damaged events: a permission request and a tool event without an id must not crash the store */
+static void events_without_id(void)
+{
+    oc_store *s = oc_store_new("/w");
+    const char *evs[] = {
+        "{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_i\",\"info\":{\"id\":\"ses_i\"}}}",
+        "{\"type\":\"permission.asked\",\"data\":{\"id\":\"per_1\",\"sessionID\":\"ses_i\"}}",
+        "{\"type\":\"permission.asked\",\"data\":{\"sessionID\":\"ses_i\"}}",
+        "{\"type\":\"session.step.started\",\"data\":{\"sessionID\":\"ses_i\",\"assistantMessageID\":\"msg_1\"}}",
+        "{\"type\":\"session.tool.input.started\",\"data\":{\"sessionID\":\"ses_i\",\"assistantMessageID\":\"msg_1\",\"id\":\"call_1\",\"name\":\"read\"}}",
+        "{\"type\":\"session.tool.called\",\"data\":{\"sessionID\":\"ses_i\",\"assistantMessageID\":\"msg_1\",\"input\":{}}}",
+    };
+    for (size_t i = 0; i < sizeof evs / sizeof *evs; i++) { json_t *ev = json_loads(evs[i], 0, NULL); oc_store_apply(s, ev); json_decref(ev); }
+    CHECK(json_array_size(oc_store_permissions(s, "ses_i")) == 2, "both requests are kept");
+    json_t *part = json_array_get(json_object_get(json_array_get(oc_store_messages(s, "ses_i"), 0), "content"), 0);
+    const char *st = json_string_value(json_object_get(json_object_get(part, "state"), "status"));
+    CHECK(st && !strcmp(st, "streaming"), "a call that names no tool changes none: %s", st ? st : "(none)");
+    oc_store_free(s);
+}
+
 /* model.selected without `previous`: the row names the model that was replaced, not the new one */
 static void model_previous(void)
 {
@@ -316,6 +336,7 @@ int main(int argc, char **argv)
     reconnect_stale();
     queued_files();
     forms_by_owner();
+    events_without_id();
     model_previous();
     undo_reload();
     if (argc < 2) { printf("usage: test_store folds.json\n"); return 2; }

@@ -131,6 +131,21 @@ $(B)/lh5enc: tools/lha/lh5enc.c | $(B)
 blood-lh5test: $(B)/lh5test $(B)/lh5enc
 	$(B)/lh5test $(B)/lh5enc
 
+# make BLOOD=1 blood-storetest: the C store and the Blood store run the same scenarios
+# (blood/storecases.py) and must print the same state and requests after every step.
+$(B)/storerun-c: blood/storerun.c ocore/src/oc_store.c ocore/include/oc_store.h | $(B)
+	$(CC) -std=gnu11 -g -O1 -Wall -Wextra -Wno-unused-parameter $(SAN) -Iocore/include blood/storerun.c ocore/src/oc_store.c -ljansson -o $@
+
+$(B)/storerun: blood/storerun.blood blood/bt.blood blood/bj.blood | $(B)
+	cd blood && BLOOD_JOBS=2 $(BLOOD_BIN) build storerun.main -o $(CURDIR)/$@
+
+.PHONY: blood-storetest
+blood-storetest: $(B)/storerun-c $(B)/storerun
+	python3 blood/storecases.py make $(B)/store.cases
+	ASAN_OPTIONS=detect_leaks=0 $(B)/storerun-c $(B)/store.cases >$(B)/store.c.out
+	$(B)/storerun <$(B)/store.cases >$(B)/store.blood.out
+	python3 blood/storecases.py diff $(B)/store.cases $(B)/store.c.out $(B)/store.blood.out
+
 $(B)/test_rt: tests/unit/test_rt.c ocore/src/oc_rt.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ $(HOSTLIBS) -o $@
 

@@ -1,0 +1,224 @@
+/// storerun.blood - runs the Blood store (bt.blood) over scenarios read from its standard input.
+/// storerun.c says what goes in and what comes out, and storecases.py compares the two.
+///
+/// One JSON value per line. A line that is no JSON object is skipped and prints nothing:
+///   {"new": "/dir"}            a fresh store; the ids seen, the waiting reads and the routes go
+///   {"routes": {path: {...}}}  the answers {"run"} gives
+///   {"run": 1}                 answers every waiting read, oldest first, at most 1000
+///   {"complete": n, "body": ..., "at": i}   answers waiting read i (0 when absent)
+///   {"sync": what, "id": s}    session, messages, pending, permissions, forms, globalforms, location
+///   {"sync": "catalog", "n": i}
+///   anything else              an event, given to apply
+/// A line with "quiet" prints nothing. Every other one prints one object, as show() in storerun.c.
+namespace storerun
+
+struct Run {
+    s: bt.Store
+    routes: u32            // the {"routes":...} answer table, NONE when unset
+    ids: Vec<str>          // the session ids noted so far, in first-note order
+    wait: Vec<bt.Req>      // the reads taken but not yet answered
+    seen: u64              // the revision last printed
+    last_sweep: u64        // doc.live() at the last sweep
+    asked: Vec<u32>        // the reads taken since the last show()
+}
+
+/// put(o, k, v): set the member to v, or to a null when v is NONE. The null node is shared.
+priv fn put(mut d: bj.Doc, o: u32, k: str, v: u32, nulln: u32) {
+    d.set(o, k, if v != bj.NONE { v } else { nulln })
+}
+
+/// note(id): remember a session id, the first time only.
+priv fn note(mut r: Run, id: str) {
+    if !id.is_empty() && !r.ids.contains(id) { r.ids.push(id.clone()) }
+}
+
+/// take(): move every read the store wants into the waiting list, and note it for show().
+priv fn take(mut r: Run) {
+    loop {
+        match r.s.take_request() {
+            .Some(rq) => {
+                let text: Vec<str> = [rq.session.clone(), rq.message.clone(), r.s.req_line(rq), r.s.req_url(rq)]
+                let e: u32 = r.s.doc.list()
+                for n in [rq.kind, rq.catalog, rq.token.to_i64()] { r.s.doc.push(e, r.s.doc.int(n)) }
+                for t in text { r.s.doc.push(e, r.s.doc.str(t)) }
+                r.asked.push(e)
+                r.wait.push(rq)
+            }
+            .None => break,
+        }
+    }
+}
+
+/// answer(i, status, body): answer waiting read i and fold the answer in.
+priv fn answer(mut r: Run, i: u64, status: i64, body: u32) {
+    let maybe: Option<bt.Req> = r.wait.try_remove(i)
+    if maybe is .Some(rq) {
+        r.s.complete(rq, status, body)
+        take(mut r)
+    }
+}
+
+priv fn step(mut r: Run, j: u32) {
+    let newv: u32 = r.s.doc.get(j, "new")
+    if newv != bj.NONE {
+        let dir: str = r.s.doc.text(newv)
+        r.s = bt.Store.new(dir)
+        r.routes = bj.NONE
+        r.ids = []
+        r.wait = []
+        r.asked = []
+        r.seen = 0
+        r.last_sweep = 0
+    } else {
+        let routesv: u32 = r.s.doc.get(j, "routes")
+        if routesv != bj.NONE {
+            r.routes = routesv
+        } else if r.s.doc.get(j, "run") != bj.NONE {
+            let n: u64 = 0
+            while n < 1000 && !r.wait.is_empty() {
+                let path: str = r.wait[0].path.clone()
+                let route: u32 = if r.routes != bj.NONE { r.s.doc.get(r.routes, path) } else { bj.NONE }
+                let status: i64 = if route != bj.NONE { r.s.doc.int_of(r.s.doc.get(route, "status")) } else { 599 }
+                let body: u32 = if route != bj.NONE { r.s.doc.get(route, "body") } else { bj.NONE }
+                answer(mut r, 0, status, body)
+                n += 1
+            }
+        } else if r.s.doc.get(j, "complete") != bj.NONE {
+            let at: u64 = r.s.doc.int_of(r.s.doc.get(j, "at")).to_u64()
+            if at < r.wait.len() {
+                let status: i64 = r.s.doc.int_of(r.s.doc.get(j, "complete"))
+                let body: u32 = r.s.doc.get(j, "body")
+                answer(mut r, at, status, body)
+            }
+        } else {
+            let syncv: u32 = r.s.doc.get(j, "sync")
+            if r.s.doc.is_str(syncv) {
+                let w: str = r.s.doc.text(syncv)
+                let idv: u32 = r.s.doc.get(j, "id")
+                let id: str = if r.s.doc.is_str(idv) { r.s.doc.text(idv) } else { "" }
+                note(mut r, id)
+                if w == "session" {
+                    r.s.sync_session(id)
+                } else if w == "messages" {
+                    r.s.sync_messages(id)
+                } else if w == "pending" {
+                    r.s.sync_pending(id)
+                } else if w == "permissions" {
+                    r.s.sync_permissions(id)
+                } else if w == "forms" {
+                    r.s.sync_forms(.Some(id))
+                } else if w == "globalforms" {
+                    r.s.sync_forms(.None)
+                } else if w == "location" {
+                    r.s.sync_location()
+                } else if w == "catalog" {
+                    r.s.sync_catalog(r.s.doc.int_of(r.s.doc.get(j, "n")))
+                }
+            } else {
+                let dv: u32 = r.s.doc.get(j, "data")
+                let sidv: u32 = r.s.doc.get(dv, "sessionID")
+                let sid: str = if r.s.doc.is_str(sidv) { r.s.doc.text(sidv) } else { "" }
+                note(mut r, sid)
+                r.s.apply(j)
+            }
+        }
+    }
+    take(mut r)
+}
+
+/// show(): print the whole state as one compact object, then the newline.
+priv fn show(mut r: Run, mut out: std.bytes.Bytes) {
+    let nulln: u32 = r.s.doc.null()
+    let o: u32 = r.s.doc.obj()
+    let asked: u32 = r.s.doc.list()
+    for e in r.asked { r.s.doc.push(asked, e) }
+    r.asked = []
+    r.s.doc.set(o, "asked", asked)
+    r.s.doc.set(o, "rev", r.s.doc.int(r.s.revision().to_i64()))
+    let old_and: (i64, Vec<bt.Change>) = r.s.changes_since(r.seen)
+    let log: u32 = r.s.doc.list()
+    for c in old_and.1 {
+        let e: u32 = r.s.doc.list()
+        r.s.doc.push(e, r.s.doc.int(c.rev.to_i64()))
+        r.s.doc.push(e, r.s.doc.int(c.what.to_i64()))
+        r.s.doc.push(e, r.s.doc.str(c.session.clone()))
+        r.s.doc.push(log, e)
+    }
+    r.s.doc.set(o, "log", log)
+    r.s.doc.set(o, "old", r.s.doc.int(old_and.0))
+    r.seen = r.s.revision()
+    put(mut r.s.doc, o, "sessions", r.s.sessions(), nulln)
+    let ses: u32 = r.s.doc.obj()
+    for id in r.ids {
+        let e: u32 = r.s.doc.obj()
+        put(mut r.s.doc, e, "info", r.s.session(id), nulln)
+        r.s.doc.set(e, "family", r.s.family(id))
+        let flags: u32 = r.s.doc.list()
+        r.s.doc.push(flags, r.s.doc.int(if r.s.missing(id) { 1 } else { 0 }))
+        r.s.doc.push(flags, r.s.doc.int(if r.s.running(id) { 1 } else { 0 }))
+        r.s.doc.push(flags, r.s.doc.int(if r.s.more(id) { 1 } else { 0 }))
+        r.s.doc.push(flags, r.s.doc.int(if r.s.stale(id) { 1 } else { 0 }))
+        r.s.doc.set(e, "flags", flags)
+        put(mut r.s.doc, e, "messages", r.s.messages(id), nulln)
+        put(mut r.s.doc, e, "pending", r.s.pending(id), nulln)
+        put(mut r.s.doc, e, "permissions", r.s.permissions(id), nulln)
+        put(mut r.s.doc, e, "forms", r.s.forms(id), nulln)
+        r.s.doc.set(ses, id, e)
+    }
+    r.s.doc.set(o, "ids", ses)
+    put(mut r.s.doc, o, "global", r.s.forms("global"), nulln)
+    put(mut r.s.doc, o, "projects", r.s.projects(), nulln)
+    let cat: u32 = r.s.doc.list()
+    for c in 0..bt.CAT_COUNT {
+        let cv: u32 = r.s.catalog(c.to_i64())
+        r.s.doc.push(cat, if cv != bj.NONE { cv } else { nulln })
+    }
+    r.s.doc.set(o, "catalogs", cat)
+    put(mut r.s.doc, o, "shells", r.s.shells(), nulln)
+    r.s.doc.print(o, mut out)
+    out.push_byte('\n')
+}
+
+/// Sweep between two calls into the store once live() has more than doubled since the last one.
+priv fn maybe_sweep(mut r: Run) {
+    let live: u64 = r.s.doc.live()
+    if live > 2 * r.last_sweep {
+        let roots: Vec<u32> = r.s.roots()
+        if r.routes != bj.NONE { roots.push(r.routes) }
+        for e in r.asked { roots.push(e) }
+        r.s.doc.sweep(roots)
+        r.last_sweep = r.s.doc.live()
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let text: std.bytes.Bytes = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut text)? > 0 {}
+    let r: Run = Run {
+        s: bt.Store.new(""),
+        routes: bj.NONE,
+        ids: [],
+        wait: [],
+        seen: 0,
+        last_sweep: 0,
+        asked: [],
+    }
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    let from: u64 = 0
+    while from < text.len() {
+        let end: u64 = from
+        while end < text.len() && text.byte(end) != '\n' { end += 1 }
+        let j: u32 = r.s.doc.parse(text.view_range(from, end)) ?? bj.NONE
+        from = end + 1
+        if !r.s.doc.is_obj(j) { continue }
+        let quiet: bool = r.s.doc.get(j, "quiet") != bj.NONE
+        step(mut r, j)
+        if !quiet { show(mut r, mut out) }
+        maybe_sweep(mut r)
+        if out.len() > 65536 {
+            std.sys.Stdio.write_out(out.to_str() ?? "")?
+            out.clear()
+        }
+    }
+    std.sys.Stdio.write_out(out.to_str() ?? "")?
+}

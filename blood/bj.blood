@@ -1,0 +1,325 @@
+/// JSON that can be edited in place, for the modules that port C code written with jansson.
+///
+/// A Doc holds JSON values as numbered nodes, and a value is its number (a u32), used where the C
+/// has a json_t *. NONE (0) is the C's NULL: every function takes it, and reading from it gives
+/// NONE, "", 0 or false. A node may be in two places, as in the C: then both see an edit;
+/// duplicate() makes a separate one. There are no reference counts: sweep() frees what the given
+/// roots do not reach, and nothing else frees a node.
+///
+/// Object members keep their order; a key given twice in a text keeps its last value, as jansson
+/// does. A number keeps its exact text.
+namespace bj;
+
+pub const NONE: u32 = 0
+
+@derive(Copy, std.Eq)
+pub enum Kind { Free, Null, True, False, Num, Str, List, Obj }
+
+priv struct Node {
+    kind: Kind
+    mark: bool
+    text: std.bytes.Bytes   // Num and Str
+    kids: Vec<u32>          // List and Obj
+    keys: Vec<str>          // Obj, beside kids
+}
+
+pub struct Doc {
+    priv nodes: Vec<Node>
+    priv free: Vec<u32>
+}
+
+pub fn Doc.new() -> Doc {
+    let d: Doc = Doc { nodes: [], free: [] }
+    d.nodes.push(Node { kind: .Free, mark: false, text: std.bytes.Bytes.new(), kids: [], keys: [] })
+    d
+}
+
+/// How many nodes are in use: for tests, and to choose when to sweep.
+pub fn Doc.live(d: Doc) -> u64 { d.nodes.len() - 1 - d.free.len() }
+
+priv fn add(mut d: Doc, kind: Kind) -> u32 {
+    let j: u32 = d.free.pop() ?? NONE
+    if j != NONE { d.nodes[j.to_u64()].kind = kind; return j }
+    d.nodes.push(Node { kind, mark: false, text: std.bytes.Bytes.new(), kids: [], keys: [] })
+    (d.nodes.len() - 1).to_u32()
+}
+
+// ---- making values ----
+pub fn Doc.null(mut d: Doc) -> u32 { add(mut d, .Null) }
+pub fn Doc.bool(mut d: Doc, v: bool) -> u32 { add(mut d, if v { .True } else { .False }) }
+pub fn Doc.list(mut d: Doc) -> u32 { add(mut d, .List) }
+pub fn Doc.obj(mut d: Doc) -> u32 { add(mut d, .Obj) }
+pub fn Doc.str(mut d: Doc, s: str) -> u32 {
+    let j: u32 = add(mut d, .Str)
+    d.nodes[j.to_u64()].text.push_str(s)
+    j
+}
+pub fn Doc.int(mut d: Doc, v: i64) -> u32 {
+    let j: u32 = add(mut d, .Num)
+    d.nodes[j.to_u64()].text.push_str("$v")
+    j
+}
+
+/// A separate copy of the value at j and everything in it.
+pub fn Doc.duplicate(mut d: Doc, j: u32) -> u32 {
+    if j == NONE { return NONE }
+    let i: u64 = j.to_u64()
+    let to: u32 = add(mut d, d.nodes[i].kind)
+    d.nodes[to.to_u64()].text = d.nodes[i].text.clone()
+    for k in 0..d.nodes[i].kids.len() {
+        let kid: u32 = d.duplicate(d.nodes[i].kids[k])
+        d.nodes[to.to_u64()].kids.push(kid)
+        if d.nodes[i].kind == .Obj {
+            let key: str = d.nodes[i].keys[k].clone()
+            d.nodes[to.to_u64()].keys.push(key)
+        }
+    }
+    to
+}
+
+// ---- reading ----
+pub fn Doc.kind(d: Doc, j: u32) -> Kind { d.nodes[j.to_u64()].kind }
+pub fn Doc.is_obj(d: Doc, j: u32) -> bool { d.kind(j) == .Obj }
+pub fn Doc.is_list(d: Doc, j: u32) -> bool { d.kind(j) == .List }
+pub fn Doc.is_str(d: Doc, j: u32) -> bool { d.kind(j) == .Str }
+pub fn Doc.is_true(d: Doc, j: u32) -> bool { d.kind(j) == .True }
+
+priv fn slot(d: Doc, o: u32, key: str) -> Option<u64> {
+    let keys: [str] = d.nodes[o.to_u64()].keys.view_of()
+    for i in 0..keys.len() { if keys[i] == key { return .Some(i) } }
+    .None
+}
+
+/// The member `key` of object o; NONE when o is no object or has no such member.
+pub fn Doc.get(d: Doc, o: u32, key: str) -> u32 {
+    match slot(d, o, key) { .Some(i) => d.nodes[o.to_u64()].kids[i], .None => NONE }
+}
+
+/// The text of a string; "" for anything else. text_is() tells "" from no string at all.
+pub fn Doc.text(d: Doc, j: u32) -> str {
+    if d.is_str(j) { d.nodes[j.to_u64()].text.to_str() ?? "" } else { "" }
+}
+pub fn Doc.text_is(d: Doc, j: u32, s: str) -> bool {
+    d.is_str(j) && d.nodes[j.to_u64()].text.view_of() == std.bytes.of_str(s)
+}
+/// A whole number, 0 for anything else, as json_integer_value.
+pub fn Doc.int_of(d: Doc, j: u32) -> i64 {
+    if d.kind(j) != .Num { return 0 }
+    let t: str = d.nodes[j.to_u64()].text.to_str() ?? ""
+    std.num.parse_i64(t) ?? 0
+}
+
+/// Members or items.
+pub fn Doc.len(d: Doc, j: u32) -> u64 { d.nodes[j.to_u64()].kids.len() }
+/// Item i of a list, or the value of member i of an object.
+pub fn Doc.at(d: Doc, j: u32, i: u64) -> u32 { if i < d.len(j) { d.nodes[j.to_u64()].kids[i] } else { NONE } }
+pub fn Doc.key_at(d: Doc, o: u32, i: u64) -> str {
+    if i < d.nodes[o.to_u64()].keys.len() { d.nodes[o.to_u64()].keys[i].clone() } else { "" }
+}
+
+// ---- editing ----
+/// Sets member `key` of object o. Does nothing when v is NONE or o is no object.
+pub fn Doc.set(mut d: Doc, o: u32, key: str, v: u32) {
+    if v == NONE || !d.is_obj(o) { return }
+    match slot(d, o, key) {
+        .Some(i) => { d.nodes[o.to_u64()].kids[i] = v },
+        .None => {
+            d.nodes[o.to_u64()].keys.push(key.clone())
+            d.nodes[o.to_u64()].kids.push(v)
+        },
+    }
+}
+pub fn Doc.del(mut d: Doc, o: u32, key: str) {
+    match slot(d, o, key) {
+        .Some(i) => {
+            let _ = d.nodes[o.to_u64()].keys.try_remove(i)
+            let _ = d.nodes[o.to_u64()].kids.try_remove(i)
+        },
+        .None => {},
+    }
+}
+pub fn Doc.push(mut d: Doc, list: u32, v: u32) { if v != NONE && d.is_list(list) { d.nodes[list.to_u64()].kids.push(v) } }
+pub fn Doc.remove(mut d: Doc, list: u32, i: u64) { if d.is_list(list) { let _ = d.nodes[list.to_u64()].kids.try_remove(i) } }
+/// Sets item i of a list, in place (the C's json_array_set_new). Does nothing when list is no
+/// list or i is past its end, as jansson refuses an index out of range.
+pub fn Doc.set_at(mut d: Doc, list: u32, i: u64, v: u32) {
+    if d.is_list(list) && i < d.len(list) { d.nodes[list.to_u64()].kids[i] = v }
+}
+/// Moves item i of a list to its front.
+pub fn Doc.to_front(mut d: Doc, list: u32, i: u64) {
+    if !d.is_list(list) || i >= d.len(list) { return }
+    for k in 0..i { d.nodes[list.to_u64()].kids.swap(i - k, i - k - 1) }
+}
+/// Adds to the end of a string, in place.
+pub fn Doc.append(mut d: Doc, j: u32, s: str) { if d.is_str(j) { d.nodes[j.to_u64()].text.push_str(s) } }
+
+// ---- memory ----
+priv fn mark(mut d: Doc, j: u32) {
+    if j == NONE || d.nodes[j.to_u64()].mark { return }
+    d.nodes[j.to_u64()].mark = true
+    for k in 0..d.nodes[j.to_u64()].kids.len() { mark(mut d, d.nodes[j.to_u64()].kids[k]) }
+}
+
+/// Frees every node that no root reaches. A number that was not reached must not be used again.
+pub fn Doc.sweep(mut d: Doc, roots: [u32]) {
+    for r in roots { mark(mut d, r) }
+    for i in 1..d.nodes.len() {
+        if d.nodes[i].mark { d.nodes[i].mark = false }
+        else if d.nodes[i].kind != .Free {
+            d.nodes[i] = Node { kind: .Free, mark: false, text: std.bytes.Bytes.new(), kids: [], keys: [] }
+            d.free.push(i.to_u32())
+        }
+    }
+}
+
+// ---- text ----
+const MAX_DEPTH: u64 = 128
+
+priv fn bad(at: u64) -> std.json.Bad {
+    std.json.Bad { at, field: .None, expected: "JSON", found: std.json.Token.Other }
+}
+
+priv fn value(mut d: Doc, s: [u8], mut at: u64, depth: u64) -> u32 fails { std.json.Bad } {
+    at = std.json.skip_ws(s, at)
+    if at >= s.len() || depth > MAX_DEPTH { fail bad(at) }
+    let c: u8 = s[at]
+    if c == '"' {
+        let j: u32 = add(mut d, .Str)
+        d.nodes[j.to_u64()].text = std.json.get_str_bytes(s, mut at)?
+        return j
+    }
+    if c != '{' && c != '[' {
+        let t: str = std.json.raw_value_at(s, mut at, depth)?
+        if c == 'n' { return d.null() }
+        if c == 't' || c == 'f' { return d.bool(c == 't') }
+        let j: u32 = add(mut d, .Num)
+        d.nodes[j.to_u64()].text.push_str(t)
+        return j
+    }
+    let o: bool = c == '{'
+    let end: u8 = if o { '}' } else { ']' }
+    let j: u32 = add(mut d, if o { .Obj } else { .List })
+    at = std.json.skip_ws(s, at + 1)
+    if at < s.len() && s[at] == end { at += 1; return j }
+    loop {
+        if o {
+            let key: str = std.json.get_str(s, mut at)?
+            at = std.json.skip_ws(s, at)
+            if at >= s.len() || s[at] != ':' { fail bad(at) }
+            at += 1
+            let v: u32 = value(mut d, s, mut at, depth + 1)?
+            d.set(j, key, v)
+        } else {
+            let v: u32 = value(mut d, s, mut at, depth + 1)?
+            d.push(j, v)
+        }
+        at = std.json.skip_ws(s, at)
+        if at >= s.len() { fail bad(at) }
+        at += 1
+        if s[at - 1] == end { break }
+        if s[at - 1] != ',' { fail bad(at - 1) }
+    }
+    j
+}
+
+/// Reads one JSON value. On failure the nodes made so far stay until the next sweep.
+pub fn Doc.parse(mut d: Doc, s: [u8]) -> u32 fails { std.json.Bad } {
+    let at: u64 = 0
+    let j: u32 = value(mut d, s, mut at, 0)?
+    if std.json.skip_ws(s, at) < s.len() { fail bad(at) }
+    j
+}
+
+/// Adds the value at j to out as compact JSON; NONE gives null.
+pub fn Doc.print(d: Doc, j: u32, mut out: std.bytes.Bytes) {
+    let i: u64 = j.to_u64()
+    match d.nodes[i].kind {
+        .Free | .Null => out.push_str("null"),
+        .True => out.push_str("true"),
+        .False => out.push_str("false"),
+        .Num => out.push_str(d.nodes[i].text.to_str() ?? "0"),
+        .Str => print_str(d.nodes[i].text.view_of(), mut out),
+        .List | .Obj => {
+            let o: bool = d.nodes[i].kind == .Obj
+            out.push_byte(if o { '{' } else { '[' })
+            for k in 0..d.nodes[i].kids.len() {
+                if k > 0 { out.push_byte(',') }
+                if o { print_str(std.bytes.of_str(d.nodes[i].keys[k]), mut out); out.push_byte(':') }
+                d.print(d.nodes[i].kids[k], mut out)
+            }
+            out.push_byte(if o { '}' } else { ']' })
+        },
+    }
+}
+priv fn print_str(s: [u8], mut out: std.bytes.Bytes) {
+    let from: u64 = out.len()
+    let at: u64 = 0
+    let none: [u8; 0] = []
+    std.json.put_str_bytes(mut none, mut at, s)      // counts
+    out.resize(from + at, 0)
+    let to: u64 = from + at
+    at = 0
+    std.json.put_str_bytes(mut out.slice_mut(from, to), mut at, s)
+}
+
+priv fn show(d: Doc, j: u32) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    d.print(j, mut b)
+    b.to_str() ?? "?"
+}
+
+test "text in, edits in place, text out" {
+    let d: Doc = Doc.new()
+    let j: u32 = d.parse(b" {\"a\":[1,2.50,{\"t\":\"x\\n\"}],\"b\":null,\"b\":true,\"e\":{},\"f\":[]} ") ?? 0
+    assert show(d, j) == "{\"a\":[1,2.50,{\"t\":\"x\\n\"}],\"b\":true,\"e\":{},\"f\":[]}"
+    let t: u32 = d.get(d.at(d.get(j, "a"), 2), "t")
+    d.append(t, "y\"")
+    d.set(j, "n", d.int(-7))
+    d.del(j, "e")
+    d.to_front(d.get(j, "a"), 2)
+    d.remove(d.get(j, "a"), 1)
+    assert show(d, j) == "{\"a\":[{\"t\":\"x\\ny\\\"\"},2.50],\"b\":true,\"f\":[],\"n\":-7}"
+    assert d.int_of(d.get(j, "n")) == -7 && d.text_is(t, "x\ny\"") && d.is_true(d.get(j, "b"))
+}
+
+test "set_at replaces a list item in place and refuses a past-the-end index" {
+    let d: Doc = Doc.new()
+    let j: u32 = d.parse(b"[10,20,30]") ?? 0
+    let repl: u32 = d.str("x")
+    d.set_at(j, 1, repl)
+    assert show(d, j) == "[10,\"x\",30]"
+    d.set_at(j, 5, d.int(1))
+    assert show(d, j) == "[10,\"x\",30]"
+    d.set_at(d.int(0), 0, repl)
+    let n: u32 = d.list()
+    d.set_at(n, 0, repl)
+    assert show(d, n) == "[]"
+}
+
+test "NONE reads as nothing, and editing it does nothing" {
+    let d: Doc = Doc.new()
+    assert d.get(NONE, "a") == NONE && d.at(NONE, 0) == NONE && d.len(NONE) == 0 && d.text(NONE) == ""
+    d.set(NONE, "a", d.null()); d.push(NONE, d.null()); d.del(NONE, "a"); d.append(NONE, "x")
+    assert d.len(NONE) == 0 && !d.text_is(NONE, "")
+}
+
+test "a shared node is shared, a copy is not, and sweep keeps only what is reached" {
+    let d: Doc = Doc.new()
+    let a: u32 = d.parse(b"{\"x\":{\"s\":\"1\"}}") ?? 0
+    let b: u32 = d.obj()
+    d.set(b, "x", d.get(a, "x"))
+    let c: u32 = d.duplicate(a)
+    d.append(d.get(d.get(a, "x"), "s"), "2")
+    assert show(d, b) == "{\"x\":{\"s\":\"12\"}}" && show(d, c) == "{\"x\":{\"s\":\"1\"}}"
+    d.sweep([b])
+    assert d.live() == 3 && show(d, b) == "{\"x\":{\"s\":\"12\"}}"
+    let again: u32 = d.str("new")
+    assert d.live() == 4 && d.text_is(again, "new") && d.len(again) == 0
+}
+
+test "bad text is refused" {
+    let d: Doc = Doc.new()
+    for s in ["", "{", "[1,]", "{\"a\"}", "{\"a\":1,}", "[1 2]", "tru", "01", "\"a", "{} x"] {
+        assert (d.parse(std.bytes.of_str(s)) ?? 99999) == 99999
+    }
+}
