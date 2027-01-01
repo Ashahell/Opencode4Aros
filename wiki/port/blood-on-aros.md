@@ -1,12 +1,12 @@
 # Blood on AROS
 
 > Sources: project work log, 2026-12-29; project work log, 2026-12-30; project work log, 2027-01-01
-> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md); [The event-stream parser in Blood](../../raw/port/2026-12-29-blood-sse-spike.md); [The fork on 0.0.27](../../raw/port/2026-12-30-blood-fork-0.0.27.md); [The parser inside the app](../../raw/port/2026-12-30-blood-sse-in-the-app.md); [The LASTREPLY limit](../../raw/port/2026-12-31-lastreply-limit.md); [The Blood build of the app](../../raw/port/2027-01-01-blood-build-of-the-app.md)
+> Raw: [Blood on AROS](../../raw/port/2026-12-29-blood-on-aros.md); [The diff module in Blood](../../raw/port/2026-12-29-blood-diff-spike.md); [Its run on AROS](../../raw/port/2026-12-29-blood-diff-aros-run.md); [Its slow byte loops](../../raw/port/2026-12-29-blood-diff-library-search.md); [The event-stream parser in Blood](../../raw/port/2026-12-29-blood-sse-spike.md); [The fork on 0.0.27](../../raw/port/2026-12-30-blood-fork-0.0.27.md); [The parser inside the app](../../raw/port/2026-12-30-blood-sse-in-the-app.md); [The LASTREPLY limit](../../raw/port/2026-12-31-lastreply-limit.md); [The Blood build of the app](../../raw/port/2027-01-01-blood-build-of-the-app.md); [The Blood build on the Dell](../../raw/port/2027-01-01-blood-app-on-the-dell.md)
 > Updated: 2027-01-01
 
 ## Overview
 
-Blood is a compiled language in early pre-alpha. A full port of this project to it was rejected: the app stays in C. Instead, a local fork of Blood, now at 0.0.27 (`~/Work/blood-aros`, branch `aros`) gained a 64-bit ABIv1 target, so a self-contained module could one day be written in Blood and linked into the C app. That works in QEMU. The diff module and the event-stream parser were written in Blood as tests and match the C ones. On branch `blood`, `make BLOOD=1` and `blood/aros.sh` build the app with both modules, and that app works in QEMU on both targets; the default build and the releases use no Blood. The fork (`63bb34e48`) is in a private GitHub repository, `Ashahell/blood-aros`, so others cannot build from it yet (2026-12-30).
+Blood is a compiled language in early pre-alpha. A full port of this project to it was rejected: the app stays in C. Instead, a local fork of Blood, now at 0.0.27 (`~/Work/blood-aros`, branch `aros`) gained a 64-bit ABIv1 target, so a self-contained module could one day be written in Blood and linked into the C app. That works in QEMU. The diff module and the event-stream parser were written in Blood as tests and match the C ones. On branch `blood`, `make BLOOD=1` and `blood/aros.sh` build the app with both modules, and that app works in QEMU on both targets and passed a short run on the Dell; the default build and the releases use no Blood. The fork (`63bb34e48`) is in a private GitHub repository, `Ashahell/blood-aros`, so others cannot build from it yet (2026-12-30).
 
 ## Why the app stays in C
 
@@ -25,7 +25,7 @@ Blood is a compiled language in early pre-alpha. A full port of this project to 
 | 4. Tasks and networking | not started; needs a design note first |
 | 5. Zune from Blood | not planned |
 
-Five test programs pass on ABIv1 in QEMU with 1 GB and with 6 GB of memory, including a C program that calls a Blood static library 500 times and loses 0 bytes. `aros_lint` reports 0 ERR. Nothing has run on the Dell.
+Five test programs pass on ABIv1 in QEMU with 1 GB and with 6 GB of memory, including a C program that calls a Blood static library 500 times and loses 0 bytes. `aros_lint` reports 0 ERR. These five have not run on the Dell; the Blood build of the app has (below).
 
 ## Using a Blood module from C
 
@@ -84,7 +84,8 @@ The case for Blood here is memory safety, not speed. If the C parser ever needs 
 - **One lock guards every Blood call**, because the app calls the diff on its main task and the parser on its network task. The second task waits. Never hold the lock during a callback, `malloc` or `realloc`.
 - **Linux:** the full suite passes with Blood and without, 105 PASS lines each.
 - **AROS (QEMU, both targets):** the app connects, sends a prompt, shows the reply, a file and a side-by-side diff; 1 file and 29 rows with Blood and with C. The lock test passes with never more than 1 task inside Blood, and fails without the lock with 2 inside. No result was wrong even then, so the test shows the overlap, not damage.
-- Not run: the Dell, speed inside the app, and a run of an hour or more.
+- **The Dell** (`aros-x86_64-dell`, one run): the app connects, shows the reply, the file and the 29 diff rows, and the lock test passes: 184862 diffs, 1403 streams, 0 wrong, never more than 1 task inside Blood. The version without the lock was left out.
+- Not run: speed inside the app, and a run of an hour or more.
 
 ## Lessons
 

@@ -712,3 +712,12 @@
 ## [2027-01-01] ingest | Blood on AROS
 - Disposition: Update
 - Raw: raw/port/2027-01-01-blood-build-of-the-app.md
+
+## [2027-01-01] ingest | Blood on AROS
+- Disposition: Update
+- Raw: raw/port/2027-01-01-blood-app-on-the-dell.md
+
+## [2027-01-01] ingest | Phase 4 Desktop Parity
+- Disposition: Update
+- Raw: raw/port/2027-01-01-stuck-folder-notification-server.md
+- Updated: Phase 5 Machine Worker

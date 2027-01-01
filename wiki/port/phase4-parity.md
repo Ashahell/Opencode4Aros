@@ -1,8 +1,8 @@
 # Phase 4 Desktop Parity
 
-> Sources: project work log, 2026-12-03; project work log, 2026-12-04
-> Raw: [Phase 4 log](../../raw/port/2026-12-03-phase4-log.md); [Phase 4 finish log](../../raw/port/2026-12-04-phase4-finish-log.md); [Phase 4 findings](../../raw/port/2026-12-04-phase4-findings.md); [Catalog names german/dutch, and request bodies wiped in oc_net](../../raw/port/2026-12-08-catalog-names-and-request-wipe.md); [The LASTREPLY limit](../../raw/port/2026-12-31-lastreply-limit.md); [LASTREPLY on the Dell and from real ARexx scripts](../../raw/port/2026-12-31-lastreply-dell-and-arexx.md)
-> Updated: 2026-12-31
+> Sources: project work log, 2026-12-03; project work log, 2026-12-04; project work log, 2027-01-01
+> Raw: [Phase 4 log](../../raw/port/2026-12-03-phase4-log.md); [Phase 4 finish log](../../raw/port/2026-12-04-phase4-finish-log.md); [Phase 4 findings](../../raw/port/2026-12-04-phase4-findings.md); [Catalog names german/dutch, and request bodies wiped in oc_net](../../raw/port/2026-12-08-catalog-names-and-request-wipe.md); [The LASTREPLY limit](../../raw/port/2026-12-31-lastreply-limit.md); [LASTREPLY on the Dell and from real ARexx scripts](../../raw/port/2026-12-31-lastreply-dell-and-arexx.md); [The notification server holds the app's folder](../../raw/port/2027-01-01-stuck-folder-notification-server.md)
+> Updated: 2027-01-01
 
 ## Summary
 
@@ -45,6 +45,8 @@ The status window became a register with four pages: Overview, Providers, Plugin
 ## Tabs, notifications and file drop
 
 Open sessions get a tab row (at most 8; past 8 the oldest unselected tab closes), with Next tab ".", Previous tab "," and Close tab "W" in the menu; tabs are saved per server. Alerts (a run finished, a permission or question waits) go to `application.library` pop-ups where the library exists (the Dell) and to the notice line elsewhere (QEMU); a double-click on a pop-up opens that session. The window is an AppWindow: a dropped file is attached and "@name " added to the prompt, and the prompt carries it as a data: URL (4 MB at most).
+
+**The app's folder can stay "in use" after it ends.** The first pop-up makes AROS start `SYS:System/Notifications`, and that server takes over the app's current folder and keeps running. The folder can be deleted once the server stops or the machine restarts. Shown in QEMU with the C app and the Blood build alike; not when the server was already running. This is AROS's start of the server (no `NP_CurrentDir`, still so in upstream `89c69bf03c`, 2027-01-01), not our code, and the app needs no change.
 
 ## Catalogs and theming
 
