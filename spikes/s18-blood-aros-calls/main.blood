@@ -1,0 +1,178 @@
+/// Can Blood call AROS by itself? Files (dos.library), a window with its messages
+/// (intuition.library, graphics.library) and a function of ours that AROS calls back
+/// (exec.library), with no C of our own: every call goes to the function of that name in AROS's
+/// own link libraries.
+namespace aroscalls
+
+const MODE_OLDFILE: i32 = 1005
+const MODE_NEWFILE: i32 = 1006
+const IDCMP_CLOSEWINDOW: u32 = 0x200
+const IDCMP_VANILLAKEY: u32 = 0x200000
+const IDCMP_INTUITICKS: u32 = 0x400000
+/// Where `UserPort` and `RPort` are in AROS's 64-bit `struct Window`.
+const WINDOW_RPORT: u64 = 80
+const WINDOW_USERPORT: u64 = 144
+/// Intuition ticks come about ten times a second: give up after about 30 seconds.
+const MAX_TICKS: u32 = 300
+
+/// A file handle (`BPTR`); `.None` is AROS's 0, "could not open".
+@derive(Copy) @repr(transparent)
+struct File { priv raw: u64 }
+
+extern service Dos {
+    fn open(name: std.ffi.CStr, mode: i32) -> Option<File> = "Open"
+    fn close(f: File) -> i16 = "Close"
+    fn read(f: File, @ptr mut buf: [u8], len: i32) -> i32 = "Read"
+    fn write(f: File, @ptr buf: [u8], len: i32) -> i32 = "Write"
+    fn delete(name: std.ffi.CStr) -> i16 = "DeleteFile"
+    fn io_err() -> i32 = "IoErr"
+}
+
+extern service Exec {
+    fn wait_port(port: u64) -> u64 = "WaitPort"
+    fn get_msg(port: u64) -> u64 = "GetMsg"
+    fn reply_msg(msg: u64) = "ReplyMsg"
+    /// Copies out of memory that AROS owns, so nothing here reads through a raw pointer.
+    fn copy_word(src: u64, mut dst: u64, len: u64) = "CopyMem"
+    fn copy_event(src: u64, mut dst: Event, len: u64) = "CopyMem"
+    fn format(fmt: std.ffi.CStr, @ptr args: [u32], put: fn(u8, mut Sink), mut to: Sink) -> u64 = "RawDoFmt"
+}
+
+/// `struct TagItem`.
+@repr(C) @derive(Copy)
+struct Tag { tag: u32, pad: u32, data: u64 }
+
+/// The start of `struct IntuiMessage`, up to `Qualifier`: a 48-byte `struct Message`, then ours.
+@repr(C) @derive(Copy)
+struct Event { m0: u64, m1: u64, m2: u64, m3: u64, m4: u64, m5: u64, class: u32, code: u16, qualifier: u16 }
+
+extern service Intuition {
+    fn open_window(nw: u64, @ptr tags: [Tag]) -> u64 = "OpenWindowTagList"
+    fn close_window(win: u64) = "CloseWindow"
+    fn set_titles(win: u64, title: std.ffi.CStr, screen: std.ffi.CStr) = "SetWindowTitles"
+}
+
+extern service Graphics {
+    fn set_pen(rp: u64, pen: u32) = "SetAPen"
+    fn move_to(rp: u64, x: i16, y: i16) = "Move"
+    fn text(rp: u64, @ptr s: [u8], len: u32) = "Text"
+}
+
+/// What `put_char` collects. AROS hands the pointer back on every call.
+@repr(C) @derive(Copy)
+struct Sink { calls: u64, sum: u64, last: u64 }
+
+/// AROS calls this for every character it formats, the closing 0 included.
+fn put_char(c: u8, mut s: Sink) {
+    s.calls += 1
+    s.sum += c.to_u64()
+    if c != 0 { s.last = c.to_u64() }
+}
+
+fn callback_ok() -> bool needs { Exec } {
+    let s = Sink { calls: 0, sum: 0, last: 0 }
+    Exec.format(c"n=%ld", [42u32, 0u32], put_char, mut s)
+    // "n=42" and the closing 0: 110 + 61 + 52 + 50
+    s.calls == 5 && s.sum == 273 && s.last == 50
+}
+
+/// Writes `data` to a file, reads it back, deletes it, and checks that it is gone.
+fn file_ok(name: std.ffi.CStr, data: [u8]) -> bool needs { Dos } {
+    let n = data.len().to_i32()
+    match Dos.open(name, MODE_NEWFILE) {
+        .None => return false
+        .Some(f) => {
+            let wrote = Dos.write(f, data, n)
+            if Dos.close(f) == 0 || wrote != n { return false }
+        }
+    }
+    let same = false
+    match Dos.open(name, MODE_OLDFILE) {
+        .None => return false
+        .Some(f) => {
+            let buf: Vec<u8> = Vec.filled(data.len() + 1, 0u8)
+            let got = Dos.read(f, mut buf, n + 1)
+            Dos.close(f)
+            same = got == n && buf[0..data.len()] == data
+        }
+    }
+    if Dos.delete(name) == 0 { return false }
+    // ERROR_OBJECT_NOT_FOUND
+    let gone = match Dos.open(name, MODE_OLDFILE) { .None => Dos.io_err() == 205, .Some(f) => { Dos.close(f); false } }
+    same && gone
+}
+
+fn field(win: u64, at: u64) -> u64 needs { Exec } {
+    let v: u64 = 0
+    Exec.copy_word(win + at, mut v, 8)
+    v
+}
+
+fn say(rp: u64, y: i16, s: str) needs { Graphics } {
+    Graphics.set_pen(rp, 1)
+    Graphics.move_to(rp, 20, y)
+    let bytes = std.bytes.of_str(s)
+    Graphics.text(rp, bytes, s.len().to_u32())
+}
+
+struct Seen { keys: str, closed: bool, ticks: u32 }
+
+/// Opens a window, shows each key typed, and returns when its close gadget is clicked.
+fn window() -> Option<Seen> needs { Exec, Intuition, Graphics } {
+    let tags: [Tag] = [
+        tag(0x80000064, 0)
+        tag(0x80000065, 30)
+        tag(0x80000076, 400)
+        tag(0x80000077, 120)
+        tag(0x8000006A, (IDCMP_CLOSEWINDOW | IDCMP_VANILLAKEY | IDCMP_INTUITICKS).to_u64())
+        tag(0x80000082, 1)
+        tag(0x80000083, 1)
+        tag(0x80000084, 1)
+        tag(0x80000089, 1)
+        tag(0, 0)
+    ]
+    let win = Intuition.open_window(0, tags)
+    if win == 0 { return .None }
+    Intuition.set_titles(win, c"Blood on AROS", c"Blood on AROS")
+    let port = field(win, WINDOW_USERPORT)
+    let rp = field(win, WINDOW_RPORT)
+    say(rp, 50, "This window was opened by Blood code.")
+    let seen = Seen { keys: "", closed: false, ticks: 0 }
+    while !seen.closed && seen.ticks < MAX_TICKS {
+        Exec.wait_port(port)
+        loop {
+            let msg = Exec.get_msg(port)
+            if msg == 0 { break }
+            let e = Event { m0: 0, m1: 0, m2: 0, m3: 0, m4: 0, m5: 0, class: 0, code: 0, qualifier: 0 }
+            Exec.copy_event(msg, mut e, 56)
+            Exec.reply_msg(msg)
+            if e.class == IDCMP_CLOSEWINDOW { seen.closed = true }
+            if e.class == IDCMP_INTUITICKS { seen.ticks += 1 }
+            if e.class == IDCMP_VANILLAKEY && e.code >= 32 && e.code < 127 {
+                seen.keys.push_byte(e.code.to_u8())
+                say(rp, 80, "Typed: ${seen.keys}")
+            }
+        }
+    }
+    Intuition.close_window(win)
+    .Some(seen)
+}
+
+fn tag(t: u32, data: u64) -> Tag { Tag { tag: t, pad: 0, data } }
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    provide { Dos, Exec, Intuition, Graphics } {
+        let cb = callback_ok()
+        std.sys.Stdio.write_out("callback: ${if cb { "PASS" } else { "FAIL" }}\n")?
+        let big: Vec<u8> = []
+        for i in 0..100000u64 { big.push((i * 7 % 251).to_u8()) }
+        let fl = file_ok(c"RAM:blood-file-test", big)
+        std.sys.Stdio.write_out("file: ${if fl { "PASS" } else { "FAIL" }}, ${big.len()} bytes\n")?
+        let missing = match Dos.open(c"RAM:no-such-file", MODE_OLDFILE) { .None => true, .Some(f) => { Dos.close(f); false } }
+        std.sys.Stdio.write_out("missing file refused: ${if missing { "PASS" } else { "FAIL" }}\n")?
+        match window() {
+            .None => std.sys.Stdio.write_out("window: FAIL, did not open\n")?
+            .Some(s) => std.sys.Stdio.write_out("window: ${if s.closed { "PASS" } else { "FAIL" }}, typed \"${s.keys}\", closed by its gadget: ${s.closed}, ticks ${s.ticks}\n")?
+        }
+    }
+}

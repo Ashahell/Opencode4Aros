@@ -1,19 +1,23 @@
 # blood/ - Blood modules for the app
 
-The app stays in C. Two modules are in Blood, both proven equal to the C: the diff
-(`app/oc_diff.c`; `bd.blood` + `glue_diff.c`) and the event-stream parser (`ocore/src/oc_sse.c`;
-`bs.blood` + `glue_sse.c`). The event queue and the connection policy stay in C.
+This branch moves the app to Blood, with as little C as possible. Three modules are in Blood so far, all proven equal to the C: the diff
+(`app/oc_diff.c`; `bd.blood` + `glue_diff.c`), the event-stream parser (`ocore/src/oc_sse.c`;
+`bs.blood` + `glue_sse.c`) and the -lh5- decoder with its CRC-16 (`ocore/src/oc_update.c`;
+`bl.blood` + `glue_lh5.c`, compared by `lh5test.c`). The event queue, the connection policy and the rest of the updater stay in C.
 ## Build and test
 `make BLOOD=1 <targets>` builds with the Blood modules into `build/host-blood`; plain `make`
-builds the C ones exactly as before. `make BLOOD=1 test` runs the whole suite that way, `make
-BLOOD=1 blood-locktest` the lock test. Every program that has the diff or the parser gets the
-Blood one; only the *_tsan programs stay C. The Makefile builds the library with `~/.blood/bin/blood build --staticlib`
-(BLOOD_JOBS=2, one Blood build at a time, 8 GB limit), emitting `ocb.h` next to it.
+builds the C ones exactly as before. `make BLOOD=1 test` runs the whole suite that way,
+`make BLOOD=1 blood-locktest` the lock test, `make BLOOD=1 blood-lh5test` the decoder
+comparison. Every program with one of the three gets the Blood one (test_update, ocupdate,
+replay_update, replay_lha); only the *_tsan and fuzz_ programs stay C. The Makefile builds
+the library with `~/.blood/bin/blood build --staticlib` (BLOOD_JOBS=2, one Blood build at a
+time, 8 GB limit), emitting `ocb.h` next to it.
 ## AROS
 After `make aros`, `blood/aros.sh aros-x86_64` (or `aros-x86_64-dell` with AROS_SDKROOT and
-AROS_DEPS set) links the app, oclive and the lock tests with both modules into `build/blood/TARGET`
-and checks as spikes/s17-blood-sse/app.sh: the C app made byte for byte, nothing defined
-twice, bd_parse and bs_step present, then aros-gates, aros_lint, reloc32.py. Built, not run.
+AROS_DEPS set) links the app, OCUpdate, oclive, lh5test and the lock tests with all three
+modules into `build/blood/TARGET`, checking as s17's app.sh: the C app and OCUpdate byte for
+byte, nothing defined twice, bd_parse, bs_step, bl_unpack, oc_lh5_unpack present,
+oc_lha_unpack once, then aros-gates, aros_lint, reloc32.py. Built, not run.
 ## The lock rule
 On AROS Blood's thread-locals are ordinary globals: two tasks must never be inside Blood at
 once. ocb_enter()/ocb_leave() (ocb_lock.c) guard every Blood call: taken just before it,

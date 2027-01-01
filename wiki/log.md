@@ -721,3 +721,11 @@
 - Disposition: Update
 - Raw: raw/port/2027-01-01-stuck-folder-notification-server.md
 - Updated: Phase 5 Machine Worker
+
+## [2027-01-01] ingest | Blood on AROS
+- Disposition: Update
+- Raw: raw/port/2027-01-01-blood-calls-aros.md
+
+## [2027-01-01] ingest | Blood on AROS
+- Disposition: Update
+- Raw: raw/port/2027-01-01-blood-update-unpacker.md

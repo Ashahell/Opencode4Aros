@@ -1,16 +1,20 @@
 #!/bin/sh
-# aros.sh TARGET - link the AROS app, oclive and the lock tests with both Blood modules (the diff,
-# blood/bd.blood, and the event-stream parser, blood/bs.blood) in place of the C ones, after
-# `make aros`. TARGET: aros-x86_64 or aros-x86_64-dell.
+# aros.sh TARGET - link the AROS app, OCUpdate, oclive, lh5test and the lock tests with the
+# three Blood modules (the diff, blood/bd.blood; the event-stream parser, blood/bs.blood; the
+# -lh5- decoder, blood/bl.blood) in place of the C ones, after `make aros`.
+# TARGET: aros-x86_64 or aros-x86_64-dell.
 #
-# Output in build/blood/TARGET: OpenCode, OpenCode.c-parser, oclive, locktest,
-# locktest-nolock (no lock: it must fail, and may crash, so only in a VM), the Blood
-# library and its own header (the two targets' headers differ), the glue objects and the Blood
-# runtime. Nothing in build/aros* changes: C is the default, and no release uses this.
+# Output in build/blood/TARGET: OpenCode, OpenCode.c-parser, OCUpdate, OCUpdate.c-parser,
+# oclive, lh5test, locktest, locktest-nolock (no lock: it must fail, and may crash, so only
+# in a VM), the Blood library and its own header (the two targets' headers differ), the glue
+# objects, the -DOC_BLOOD oc_update.o and the Blood runtime. Nothing in build/aros* changes:
+# C is the default, and no release uses this.
 #
 # Checks, as in spikes/s17-blood-sse/app.sh: this link line without the Blood parts makes the
-# Makefile's app byte for byte; in every program bd_parse and bs_step are present and each of
-# oc_diff_parse/text/free and oc_sse_init/feed/reset/free is defined exactly once; then
+# Makefile's app and OCUpdate byte for byte; in every Blood program bd_parse, bs_step,
+# oc_lh5_unpack, bl_init and bl_unpack are present and oc_lha_unpack is defined exactly once
+# (libocore.a holds the C oc_update.o, so the -DOC_BLOOD one goes before the library and its
+# member is never pulled in); the two .c-parser programs hold no Blood symbol; then
 # ci/aros-gates.sh, aros_lint (0 ERR) and reloc32.py. The programs are built, not run here.
 #
 # AROS_SDKROOT and AROS_DEPS: ci/aros-env.sh keeps values already set, so the Dell lane passes
@@ -45,18 +49,32 @@ for f in core unsupported; do "$AROS_CC" $AROS_CFLAGS -c "$F/rt/$f.c" -o "$D/rt_
 (cd blood && AROS_SDKROOT=$AROS_SDKROOT BLOOD_JOBS=2 "$F/bin/aros-blood" build --staticlib --emit-header "$root/$D/ocb.h" -o "$root/$D/libocb.a")
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iapp -Iocore/include -I"$D" -c blood/glue_diff.c -o "$D/glue_diff.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$AROS_DEPS/include" -I"$D" -c blood/glue_sse.c -o "$D/glue_sse.o"
+"$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iblood -I"$D" -c blood/glue_lh5.c -o "$D/glue_lh5.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -c blood/ocb_lock.c -o "$D/ocb_lock.o"
 "$AROS_CC" $AROS_CFLAGS $INC $REF -c ocore/src/oc_sse.c -o "$D/ref.o"
-# glue and ref come before libocore.a, so its own oc_sse.o is never pulled in; -DOC_BLOOD
-# empties app/oc_diff.c in the app, so glue_diff.o is the only oc_diff_* there
-BL="$D/glue_diff.o $D/glue_sse.o $D/ref.o $D/ocb_lock.o $D/libocb.a $D/rt_core.o $D/rt_unsupported.o"
+# libocore.a holds the C oc_update.o, so the -DOC_BLOOD one (the decoder out, the calls
+# renamed to the glue's oc_lh5_unpack) goes before the library and its member is never pulled
+# in; glue and ref come before libocore.a for the same reason with oc_sse.o
+"$AROS_CC" $AROS_CFLAGS $INC -DOC_BLOOD -c ocore/src/oc_update.c -o "$D/oc_update.o"
+# -DOC_BLOOD empties app/oc_diff.c and the -lh5- decoder, so the glue objects are the only
+# definitions there
+BL="$D/glue_diff.o $D/glue_sse.o $D/glue_lh5.o $D/ref.o $D/oc_update.o $D/ocb_lock.o $D/libocb.a $D/rt_core.o $D/rt_unsupported.o"
 
 app() { "$AROS_CC" $AROS_CFLAGS -Wno-pointer-sign $(var ACFLAGS) -Iapp -Iapp/aros -I"$AROS_DEPS/include" -DOC_UPDATE_TARGET="\"$T\"" \
         $SRC $1 $LIBS -liffparse -llocale $3 -o "$2"; }
 app "" "$D/OpenCode.c-parser" ""
 cmp "$D/OpenCode.c-parser" "$O/app/OpenCode" || { echo "FAIL: this link line does not make the Makefile's app"; exit 1; }
 app "-DOC_BLOOD $BL" "$D/OpenCode" -lm
+# OCUpdate: the Makefile's link line byte for byte, then the same with the Blood decoder
+OCREF="-L$O -locore -lcurl -lssl -L$AROS_DEPS/lib -ljansson -lcrypto -lz"
+"$AROS_CC" $AROS_CFLAGS $INC -Iapp -DOC_UPDATE_TARGET="\"$T\"" app/ocupdate.c $OCREF -o "$D/OCUpdate.c-parser"
+cmp "$D/OCUpdate.c-parser" "$O/app/OCUpdate" || { echo "FAIL: this link line does not make the Makefile's OCUpdate"; exit 1; }
+"$AROS_CC" $AROS_CFLAGS $INC -Iapp -DOC_UPDATE_TARGET="\"$T\"" -DOC_BLOOD app/ocupdate.c $BL $OCREF -lm -o "$D/OCUpdate"
 "$AROS_CC" $AROS_CFLAGS $INC tests/live/oclive.c $BL $LIBS -lm -o "$D/oclive"
+# lh5test: the C and the Blood -lh5- decoders compared on the same inputs. It includes
+# ocore/src/oc_update.c itself (no -DOC_BLOOD), so it takes the C decoder from there and the
+# Blood one from the glue; built here, not run (the encoder needs a host)
+"$AROS_CC" $AROS_CFLAGS -Wall -Wextra $INC -Iblood -I"$D" blood/lh5test.c blood/glue_lh5.c blood/ocb_lock.c ocore/src/oc_noise.c ocore/src/oc_sys.c "$D/libocb.a" "$D/rt_core.o" "$D/rt_unsupported.o" $OCREF -lm -o "$D/lh5test"
 # the test programs get a lock that counts the tasks inside Blood; the app's does not
 for v in locktest locktest-nolock; do
   X=-DOCB_TEST; [ $v = locktest ] || X="$X -DOCB_NO_LOCK"
@@ -65,17 +83,29 @@ for v in locktest locktest-nolock; do
 done
 
 NM=$AROS_TOOLCHAIN/bin/llvm-nm
-for f in OpenCode oclive locktest locktest-nolock; do
+for f in OpenCode OCUpdate oclive locktest locktest-nolock; do
   "$NM" "$D/$f" | grep -q ' bd_parse$' || { echo "FAIL $f: no bd_parse"; exit 1; }
   "$NM" "$D/$f" | grep -q ' bs_step$' || { echo "FAIL $f: no bs_step"; exit 1; }
   for sym in oc_diff_parse oc_diff_text oc_diff_free oc_sse_init oc_sse_feed oc_sse_reset oc_sse_free; do
     [ "$("$NM" "$D/$f" | grep -c " $sym\$")" = 1 ] || { echo "FAIL $f: $sym not defined exactly once"; exit 1; }
   done
 done
-if "$NM" "$D/OpenCode.c-parser" | grep -qE ' (bd_parse|bs_step)$'; then echo "FAIL: Blood in the C-parser app"; exit 1; fi
+# the -lh5- decoder: oc_lha_unpack once (from the -DOC_BLOOD oc_update.o, not libocore's),
+# the Blood decoder present; the C-parser programs hold no Blood symbol at all
+for f in OpenCode OCUpdate; do
+  [ "$("$NM" "$D/$f" | grep -c ' oc_lha_unpack$')" = 1 ] || { echo "FAIL $f: oc_lha_unpack not defined exactly once"; exit 1; }
+  for sym in oc_lh5_unpack bl_init bl_unpack; do
+    "$NM" "$D/$f" | grep -q " $sym\$" || { echo "FAIL $f: no $sym"; exit 1; }
+  done
+done
+for f in OpenCode.c-parser OCUpdate.c-parser; do
+  if "$NM" "$D/$f" | grep -qE ' (bd_parse|bs_step|bl_init|bl_unpack|oc_lh5_unpack)$'; then echo "FAIL: Blood in $f"; exit 1; fi
+  "$NM" "$D/$f" | grep -q ' oc_lha_unpack$' || { echo "FAIL $f: no oc_lha_unpack"; exit 1; }
+done
 if "$NM" "$D/OpenCode" | grep -q ' ocb_max_inside$'; then echo "FAIL: the app has the test lock"; exit 1; fi
-ci/aros-gates.sh "$D/OpenCode" "$D/oclive" "$D/locktest" "$D/locktest-nolock"
-python3 -I "$HOME/.agents/skills/aros-architecture/aros_lint.py" "$D/OpenCode" "$D/oclive" "$D/locktest" "$D/locktest-nolock"
-for f in OpenCode oclive locktest locktest-nolock; do python3 -I "$F/tests/reloc32.py" "$D/$f"; done
-ls -l "$D/OpenCode.c-parser" "$D/OpenCode"
+ALL="$D/OpenCode $D/OCUpdate $D/OCUpdate.c-parser $D/oclive $D/lh5test $D/locktest $D/locktest-nolock"
+ci/aros-gates.sh "$D/OpenCode" "$D/OCUpdate" "$D/OCUpdate.c-parser" "$D/oclive" "$D/lh5test" "$D/locktest" "$D/locktest-nolock"
+python3 -I "$HOME/.agents/skills/aros-architecture/aros_lint.py" $ALL
+for f in OpenCode OCUpdate OCUpdate.c-parser oclive lh5test locktest locktest-nolock; do python3 -I "$F/tests/reloc32.py" "$D/$f"; done
+ls -l "$D/OpenCode.c-parser" "$D/OpenCode" "$D/OCUpdate.c-parser" "$D/OCUpdate" "$D/lh5test"
 echo "PASS aros.sh $T"

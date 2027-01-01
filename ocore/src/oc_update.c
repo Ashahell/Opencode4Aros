@@ -454,6 +454,7 @@ static int safe_rel(const char *r)
     return strcmp(r, ".files") && strcmp(r, ".ready");
 }
 
+#ifndef OC_BLOOD
 /* -lh5- (LZSS, 8 KB window, static Huffman blocks; tools/lha/lh5enc.c writes it), decoded as
  * LHa for UNIX does, with canonical codes read a bit at a time. */
 #define LH5_NC 510
@@ -598,6 +599,13 @@ done:
     free(z); free(ring); free(out);
     return r;
 }
+#else
+/* The Blood decoder (blood/bl.blood behind blood/glue_lh5.c) replaces it: the same 0 or -1,
+ * and on 0 *crc the CRC-16 of all decoded bytes; the glue owns every buffer and the lock.
+ * crc16 stays: the archive headers above use it. */
+int oc_lh5_unpack(FILE *f, unsigned long comp, unsigned long orig, FILE *o, unsigned *crc);
+#define lh5_unpack oc_lh5_unpack
+#endif
 
 int oc_lha_unpack(const char *archive, const char *root, const char *dest, char *err, size_t errlen)
 {

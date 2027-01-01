@@ -1,0 +1,458 @@
+/// The Blood twin of the -lh5- decoder in ocore/src/oc_update.c (the static lh5_* functions
+/// and the CRC-16 over what it decodes): LZSS with an 8 KB window, static Huffman blocks,
+/// decoded as LHa for UNIX does, with the C's exact results.
+///
+/// The caller owns every buffer and all the state (BlState, a flat @repr(C) struct): one
+/// bl_init on a zeroed state, then bl_unpack calls. One call fills at most the caller's out
+/// buffer (the glue passes 64 KB, as the C fills its 65536-byte out buffer before writing it
+/// to the file); it returns DONE (the whole orig decoded, st.crc final), PIECE (out filled,
+/// st.written bytes in out, call again) or ERR. orig comes from the archive and can be a lie
+/// of up to 256 MB: nothing here allocates orig bytes; the glue writes each piece and calls
+/// again. The 8 KB ring lives in the state and starts as spaces, so a copy may reach back
+/// over a piece border and may overlap itself (a copy stopped by the border resumes from
+/// st.copy_rem / st.copy_src). The input (the bytes the file had, at most comp of them) is
+/// read from the caller's buffer by index st.ib.
+///
+/// The C traps kept exactly (oc_update.c, lh5_unpack and friends):
+/// - compressed bytes past comp read as zeros and are not an error; a byte the input does
+///   not have but comp claims fails the stream the first time the decoder really needs it
+///   (st.bad, checked where the C checks z->bad);
+/// - a block count of 0, an over-full code, a code longer than 16, a one-symbol table whose
+///   symbol is outside the table, and a copy that would pass orig are errors (ERR); an
+///   under-full code is not an error by itself;
+/// - after DONE, st.crc is the CRC-16 (poly 0xA001, reflected, as the C's crc16) of all
+///   decoded bytes; orig 0 succeeds with CRC 0. The C does eight reflected bit steps per
+///   byte; here two nibble-table lookups do the same function (it is linear over GF(2)),
+///   the table built by bl_init.
+namespace bl;
+
+const NC: u64 = 510
+const NT: u64 = 19
+const NP: u64 = 14
+const DIC: u64 = 8192
+
+// What bl_unpack returns.
+const DONE: i64 = 0            // the whole orig is decoded; st.crc is final, st.written bytes in out
+const PIECE: i64 = 1           // out filled: st.written bytes are in out; write them and call again
+const ERR: i64 = -1            // a C error: the stream is refused
+
+/// One Huffman table, as the C's lh5_huff: symbol counts per code length, the symbols in
+/// canonical order, and only (-1 when the table has more than one symbol). sym keeps what
+/// an earlier table left in the unused entries, as the C's does; a lookup never reads them.
+/// Not Copy: the tables are big, and the glue only ever holds them by pointer in BlState.
+@repr(C)
+pub struct BlHuff {
+    count: [u16; 17]
+    sym: [u16; 510]
+    only: i32
+}
+
+/// The decoder state, owned by the caller: one calloc'd BlState and one bl_init. pos is the
+/// absolute output position, ib the absolute input byte index, bits/nbits the C's bit
+/// accumulator (masked to 24 bits as the C masks), block the symbols left in the block,
+/// crc the running CRC-16, written the bytes this call put in out, copy_rem/copy_src a
+/// copy a piece border stopped, bad the C's z->bad. Not Copy: 11 KB, and every call takes
+/// it by pointer (the C glue callocs one and passes &st until the stream is done).
+@repr(C)
+pub struct BlState {
+    pos: u64
+    ib: u64
+    bits: u32
+    nbits: u32
+    block: u64
+    crc: u32
+    written: u64
+    copy_rem: u64
+    copy_src: u64
+    bad: i32
+    ring: [u8; 8192]
+    nib: [u16; 16]
+    c: BlHuff
+    p: BlHuff
+    t: BlHuff
+}
+
+/// Set the state up as the C's calloc + memset(ring, ' ', LH5_DIC) leave it: everything 0
+/// (the glue callocs), the ring spaces, the CRC nibble table built, the tables empty.
+fn init_state(mut st: BlState) {
+    st.pos = 0
+    st.ib = 0
+    st.bits = 0
+    st.nbits = 0
+    st.block = 0
+    st.crc = 0
+    st.written = 0
+    st.copy_rem = 0
+    st.copy_src = 0
+    st.bad = 0
+    for i in 0..DIC { st.ring[i] = ' ' }
+    // T[i]: the four reflected steps the C does eight of per byte, on the nibble i. Two
+    // lookups then update the CRC exactly like the C's bit loop (bl_put).
+    for i in 0..16 {
+        let c: u32 = i.to_u32()
+        for r in 0..4 {
+            c = if c & 1 != 0 { (c >> 1) ^ 0xA001 } else { c >> 1 }
+        }
+        st.nib[i] = c.to_u16()
+    }
+    st.c.only = -1
+    st.p.only = -1
+    st.t.only = -1
+}
+
+/// The entry the glue calls once on the zeroed state (see init_state).
+@export("bl_init")
+pub fn bl_init(mut st: BlState) -> i64 {
+    init_state(mut st)
+    0
+}
+
+/// The C's lh5_get byte: past comp the stream is zeros and never an error; a byte the
+/// input does not have but comp claims fails the stream (st.bad) and reads as 0, as the
+/// C reads EOF as 0 with z->bad set. ib stays where the C's left (it counts down only on
+/// a successful read).
+priv fn bl_byte(mut st: BlState, input: [u8], comp: u64) -> u32 {
+    if st.ib >= comp { return 0 }
+    if st.ib >= input.len() { st.bad = 1; return 0 }
+    let b: u32 = input[st.ib].to_u32()
+    st.ib += 1
+    b
+}
+
+/// The C's lh5_get: k bits, MSB first, refilled 8 bits at a time, bits masked to 24.
+priv fn bl_get(mut st: BlState, input: [u8], comp: u64, k: u32) -> u64 {
+    while st.nbits < k {
+        let ch: u32 = bl_byte(mut st, input, comp)
+        st.bits = ((st.bits << 8) | ch) & 0xffffff
+        st.nbits += 8
+    }
+    st.nbits -= k
+    ((st.bits >> st.nbits) & ((1u32 << k) - 1)).to_u64()
+}
+
+/// The C's lh5_build: the counts, the Kraft check (an over-full code fails), then the
+/// symbols in canonical order. h is a fresh table the caller assigns to the state; the C
+/// builds in place and keeps stale sym entries, but no lookup reads them (the canonical
+/// index is always inside the filled symbols), so a fresh table is the same.
+priv fn bl_build(mut st: BlState, mut h: BlHuff, len: [u64], n: u64) {
+    for l in 0..17 { h.count[l] = 0 }
+    h.only = -1
+    for i in 0..n { h.count[len[i]] += 1 }
+    h.count[0] = 0
+    let kraft: i64 = 1        // the C's left: 2^l minus the codes used, per length
+    for l in 1..=16 {
+        kraft = kraft * 2 - h.count[l].to_i64()
+        if kraft < 0 { st.bad = 1; return }
+    }
+    let offs: [u64; 17] = [0; 17]
+    offs[1] = 0
+    for l in 1..16 { offs[l + 1] = offs[l] + h.count[l].to_u64() }
+    for i in 0..n {
+        let li: u64 = len[i]
+        if li != 0 {
+            let o: u64 = offs[li]
+            h.sym[o] = i.to_u16()
+            offs[li] = o + 1
+        }
+    }
+}
+
+/// The C's lh5_sym: one symbol, a bit at a time. A code longer than 16 fails (st.bad, the
+/// C returns 0 with it); a resolved symbol is always inside the filled ones, as in the C.
+priv fn bl_sym(mut st: BlState, input: [u8], comp: u64, h: BlHuff) -> u64 {
+    if h.only >= 0 { return h.only.to_u64() }
+    let code: i64 = 0
+    let first: i64 = 0
+    let index: i64 = 0
+    for l in 1..=16 {
+        code = code | bl_get(mut st, input, comp, 1).to_i64()
+        let count: i64 = h.count[l].to_i64()
+        if code - count < first {
+            return h.sym[(index + (code - first)).to_u64()].to_u64()
+        }
+        index += count
+        first = (first + count) << 1
+        code <<= 1
+    }
+    st.bad = 1
+    0
+}
+
+/// The C's lh5_pt_len: the code lengths of one table - nn symbols, nbit bits for the
+/// count, 3-bit codes with the 7 escape (a code longer than 16 fails), and the two-bit
+/// zero run after position `special` (the T table's; -1 never matches). The built table
+/// comes back in h, as the C leaves it in z->t or z->p.
+priv fn bl_pt_len(mut st: BlState, input: [u8], comp: u64, nn: u64, nbit: u32, special: i64, mut h: BlHuff) {
+    let len: [u64; 19] = [0; 19]     // the C's unsigned char len[NT > NP ? NT : NP]
+    let n: u64 = bl_get(mut st, input, comp, nbit)
+    if n == 0 {
+        let c: u64 = bl_get(mut st, input, comp, nbit)
+        if c >= nn { st.bad = 1 }
+        h.only = c.to_i32()
+        return
+    }
+    if n > nn { st.bad = 1; return }
+    let i: u64 = 0
+    while i < n && st.bad == 0 {
+        let c: u64 = bl_get(mut st, input, comp, 3)
+        if c == 7 {
+            while bl_get(mut st, input, comp, 1) != 0 {
+                c += 1
+                if c > 16 { st.bad = 1; return }
+            }
+        }
+        len[i] = c
+        i += 1
+        if i.to_i64() == special {
+            let k: u64 = bl_get(mut st, input, comp, 2)
+            while k > 0 && i < nn {
+                len[i] = 0
+                i += 1
+                k -= 1
+            }
+        }
+    }
+    bl_build(mut st, mut h, len, nn)
+}
+
+/// The C's lh5_c_len: the literal/length code lengths, written with the T table; the built
+/// table comes back in hc, as the C leaves it in z->c.
+priv fn bl_c_len(mut st: BlState, input: [u8], comp: u64, mut hc: BlHuff) {
+    let len: [u64; 510] = [0; 510]
+    let n: u64 = bl_get(mut st, input, comp, 9)
+    if n == 0 {
+        let c: u64 = bl_get(mut st, input, comp, 9)
+        if c >= NC { st.bad = 1 }
+        hc.only = c.to_i32()
+        return
+    }
+    if n > NC { st.bad = 1; return }
+    let i: u64 = 0
+    while i < n && st.bad == 0 {
+        let c: u64 = bl_sym(mut st, input, comp, st.t)
+        if c <= 2 {
+            // 0: one zero; 1: 3 + 4 bits; 2: 20 + 9 bits (the C's ternary, lazily)
+            let k: u64 = if c == 0 { 1 } else if c == 1 { bl_get(mut st, input, comp, 4) + 3 } else { bl_get(mut st, input, comp, 9) + 20 }
+            while k > 0 && i < NC {
+                len[i] = 0
+                i += 1
+                k -= 1
+            }
+        } else {
+            len[i] = c - 2
+            i += 1
+        }
+    }
+    bl_build(mut st, mut hc, len, NC)
+}
+
+/// The C's LH5_PUT: one byte into the ring and into out, and the CRC-16 step. The caller
+/// has checked that out has room and that the byte is one the C writes.
+priv fn bl_put(mut st: BlState, mut out: [u8], b: u8) {
+    st.ring[st.pos & (DIC - 1)] = b
+    out[st.written] = b
+    st.written += 1
+    st.pos += 1
+    let c: u32 = (st.crc ^ b.to_u32()) & 0xffff
+    c = st.nib[(c & 0xf).to_u64()].to_u32() ^ (c >> 4)
+    c = st.nib[(c & 0xf).to_u64()].to_u32() ^ (c >> 4)
+    st.crc = c & 0xffff
+}
+
+/// Decode the next piece: fill out (at most out.len() bytes) from the compressed stream
+/// (input, the bytes the file had; comp, what the archive claims), towards orig bytes,
+/// resuming where the last call stopped. DONE when the whole orig is decoded (st.crc
+/// final, st.written bytes in out), PIECE when out filled (st.written bytes in out), ERR
+/// on any C error. The state carries the ring, the bit reader, the block and the tables.
+@export("bl_unpack")
+pub fn bl_unpack(mut st: BlState, input: [u8], comp: u64, orig: u64, mut out: [u8]) -> i64 {
+    st.written = 0
+    loop {
+        if st.pos >= orig {
+            return DONE
+        }
+        if st.written >= out.len() {
+            return PIECE
+        }
+        if st.copy_rem > 0 {
+            // a copy a piece border stopped: its next byte, read before the write, as the
+            // C's LH5_PUT(ring[from++ & ...]) does (a copy may overlap itself)
+            let b: u8 = st.ring[st.copy_src]
+            st.copy_src = (st.copy_src + 1) & (DIC - 1)
+            st.copy_rem -= 1
+            bl_put(mut st, mut out, b)
+            continue
+        }
+        if st.block == 0 {
+            st.block = bl_get(mut st, input, comp, 16)
+            if st.block == 0 {
+                return ERR          // the C: a block count of 0 ends the decode with -1
+            }
+            let ht: BlHuff = BlHuff { count: [0; 17], sym: [0; 510], only: -1 }
+            bl_pt_len(mut st, input, comp, NT, 5, 3, mut ht)
+            st.t = ht
+            let hc: BlHuff = BlHuff { count: [0; 17], sym: [0; 510], only: -1 }
+            bl_c_len(mut st, input, comp, mut hc)
+            st.c = hc
+            let hp: BlHuff = BlHuff { count: [0; 17], sym: [0; 510], only: -1 }
+            bl_pt_len(mut st, input, comp, NP, 4, -1, mut hp)
+            st.p = hp
+            if st.bad != 0 {
+                return ERR
+            }
+        }
+        st.block -= 1
+        let c: u64 = bl_sym(mut st, input, comp, st.c)
+        if c < 256 {
+            bl_put(mut st, mut out, c.to_u8())
+            if st.bad != 0 {
+                return ERR
+            }
+        } else {
+            let len: u64 = c - 253
+            let j: u64 = bl_sym(mut st, input, comp, st.p)
+            let d: u64 = if j > 0 { (1u64 << (j - 1).to_u32()) + bl_get(mut st, input, comp, (j - 1).to_u32()) } else { 0 }
+            if len > orig - st.pos {
+                return ERR          // the C: a copy that would pass orig
+            }
+            st.copy_rem = len
+            // the C's from = pos - d - 1 wraps mod 2^64 and then masks; the ring index is
+            // the same mod 8192, so adding DIC first is exact for every d a table gives
+            st.copy_src = (st.pos + DIC - d - 1) & (DIC - 1)
+            if st.bad != 0 {
+                return ERR
+            }
+        }
+    }
+}
+
+pub fn main() {}
+
+/// The four streams tools/lha/lh5enc.c writes (verified with the C decoder), a hand-made
+/// two-block stream, and the error streams the tests refuse.
+const T1: [u8; 14] = b"\x00\x05\x30\x49\x4a\x1a\x3e\x90\xba\x52\x90\x17\x19\x80"
+const T1_OUT: [u8; 19] = b"abcabcabcabcabcabc\n"
+const T2: [u8; 12] = b"\x00\x03\x28\x68\x66\x23\x9d\x10\x92\x6b\x80\x68"
+const T2_OUT: [u8; 21] = b"aaaaaaaaaaaaaaaaaaaa\n"
+const T3: [u8; 53] = b"\x00\x2d\x48\x6d\xb5\xc3\x2a\x8e\xa0\x1f\x4a\x50\x8a\x48\x60\x07\xcc\x60\x53\x8a\x85\x39\xc0\x00\x13\x45\xec\x6f\x18\x57\x91\x53\xae\xf5\x2d\x5e\x18\xc6\x9b\x70\x2e\x99\xce\x7f\x76\x74\xfd\xe9\x62\xba\x72\x56\x4c"
+const T3_OUT: [u8; 90] = b"The quick brown fox jumps over the lazy dog. The quick brown fox jumps over the lazy dog.\n"
+const T4: [u8; 69] = b"\x00\x28\x4a\x53\x89\xbe\x9e\xc9\x63\x21\x93\xca\x6f\x4f\x07\x99\x1c\x18\x33\xb8\x33\x18\x32\x39\x29\x2a\x09\x8f\x08\x26\xa2\x5a\xe0\x35\x04\x9c\xa4\xec\x84\x84\xb4\x00\xc4\x67\x84\xc1\xae\x5a\xb7\x1a\xbe\xc9\xff\xe1\x34\x25\xd6\x3a\xf3\xef\x04\x57\x3e\x5b\x77\xa4\x68\x1e\x00"
+const T4_OUT: [u8; 40] = b"\x9c\x79\x1d\x11\xd6\x2d\x9e\xa8\x8e\x8b\x39\x37\xeb\xc3\xef\x7c\x6c\x67\x37\x72\xc4\xce\x44\x17\x2c\x41\x64\x3e\x88\x88\xf9\x78\x19\x34\x55\x24\xc7\xe7\x2d\x58"
+const TWO_BLOCKS: [u8; 13] = b"\x00\x01\x00\x00\x07\x80\x00\x00\x10\x00\x00\x79\x00"
+const SYM_OUT: [u8; 7] = b"\x00\x01\x00\x00\x1f\xe0\x00"                     // one-symbol c table, symbol 510
+const OVERFULL: [u8; 4] = b"\x00\x01\x19\x24"                                // three length-1 codes
+const BLOCK0: [u8; 2] = b"\x00\x00"                                          // block count 0
+
+priv fn zero_state() -> BlState {
+    let st: BlState = BlState { pos: 0, ib: 0, bits: 0, nbits: 0, block: 0, crc: 0, written: 0, copy_rem: 0, copy_src: 0, bad: 0, ring: [0; 8192], nib: [0; 16], c: BlHuff { count: [0; 17], sym: [0; 510], only: 0 }, p: BlHuff { count: [0; 17], sym: [0; 510], only: 0 }, t: BlHuff { count: [0; 17], sym: [0; 510], only: 0 } }
+    init_state(mut st)
+    st
+}
+
+priv fn eq(a: [u8], b: [u8], n: u64) -> bool {
+    let i: u64 = 0
+    while i < n {
+        if a[i] != b[i] { return false }
+        i += 1
+    }
+    true
+}
+
+test "the four encoder streams decode byte for byte, with the C's CRC" {
+    // "abc" repeated (matches), a run of one byte (a self-overlapping copy), repeated text
+    // and random bytes (literals), each as tools/lha/lh5enc.c writes it
+    let out: [u8; 128] = [0; 128]
+    let st: BlState = zero_state()
+    let r: i64 = bl_unpack(mut st, T1, 14, 19, mut out)
+    assert r == DONE && st.written == 19 && st.crc == 4264 && eq(out, T1_OUT, 19)
+    let st2: BlState = zero_state()
+    let r2: i64 = bl_unpack(mut st2, T2, 12, 21, mut out)
+    assert r2 == DONE && st2.written == 21 && st2.crc == 65382 && eq(out, T2_OUT, 21)
+    let st3: BlState = zero_state()
+    let r3: i64 = bl_unpack(mut st3, T3, 53, 90, mut out)
+    assert r3 == DONE && st3.written == 90 && st3.crc == 44861 && eq(out, T3_OUT, 90)
+    let st4: BlState = zero_state()
+    let r4: i64 = bl_unpack(mut st4, T4, 69, 40, mut out)
+    assert r4 == DONE && st4.written == 40 && st4.crc == 25755 && eq(out, T4_OUT, 40)
+}
+
+test "a two-block stream of one-symbol tables decodes across the block border" {
+    let st: BlState = zero_state()
+    let out: [u8; 8] = [0; 8]
+    let r: i64 = bl_unpack(mut st, TWO_BLOCKS, 13, 2, mut out)
+    assert r == DONE && st.written == 2 && st.crc == 58083 && out[0] == 'x' && out[1] == 'y'
+}
+
+test "piece by piece: a 20-byte self-overlapping copy over 1-byte pieces" {
+    let st: BlState = zero_state()
+    let out: [u8; 1] = [0; 1]
+    let got: [u8; 32] = [0; 32]
+    let r: i64 = PIECE
+    let i: u64 = 0
+    while r == PIECE {
+        r = bl_unpack(mut st, T2, 12, 21, mut out)
+        assert st.written == 1
+        got[i] = out[0]
+        i += 1
+        assert i <= 21
+    }
+    assert r == DONE && i == 21 && st.crc == 65382 && eq(got, T2_OUT, 21)
+}
+
+test "piece by piece: matches cross 3-byte piece borders, and the CRC follows" {
+    let st: BlState = zero_state()
+    let out: [u8; 3] = [0; 3]
+    let got: [u8; 24] = [0; 24]
+    let r: i64 = PIECE
+    let i: u64 = 0
+    while r == PIECE {
+        r = bl_unpack(mut st, T1, 14, 19, mut out)
+        assert st.written <= 3
+        let k: u64 = 0
+        while k < st.written { got[i + k] = out[k]; k += 1 }
+        i += st.written
+        assert i <= 19
+    }
+    assert r == DONE && i == 19 && st.crc == 4264 && eq(got, T1_OUT, 19)
+}
+
+test "orig 0 succeeds with CRC 0 and writes nothing" {
+    let st: BlState = zero_state()
+    let out: [u8; 8] = [0; 8]
+    let r: i64 = bl_unpack(mut st, T1, 14, 0, mut out)
+    assert r == DONE && st.written == 0 && st.crc == 0
+}
+
+test "a copy that would pass orig is refused, and stopping early succeeds" {
+    let st: BlState = zero_state()
+    let out: [u8; 32] = [0; 32]
+    assert bl_unpack(mut st, T1, 14, 17, mut out) == ERR   // the last match reaches 18 > 17
+    let st2: BlState = zero_state()
+    let r: i64 = bl_unpack(mut st2, T1, 14, 18, mut out)   // the match ends exactly at 18
+    assert r == DONE && st2.written == 18 && st2.crc == 59445 && eq(out, b"abcabcabcabcabcabc", 18)
+}
+
+test "a block count of 0 is refused" {
+    let st: BlState = zero_state()
+    let out: [u8; 8] = [0; 8]
+    assert bl_unpack(mut st, BLOCK0, 2, 1, mut out) == ERR
+}
+
+test "a byte the input lacks but comp claims is refused; zeros past comp are not" {
+    let cut: [u8; 13] = b"\x00\x05\x30\x49\x4a\x1a\x3e\x90\xba\x52\x90\x17\x19"   // T1 without its last byte
+    let st: BlState = zero_state()
+    let out: [u8; 32] = [0; 32]
+    // the decoder needs the 14th byte the file does not have: refused
+    assert bl_unpack(mut st, cut, 14, 19, mut out) == ERR
+    // comp 14 with the whole input present: fine (the stream ends within the 14 bytes)
+    let st2: BlState = zero_state()
+    assert bl_unpack(mut st2, T1, 14, 19, mut out) == DONE && st2.crc == 4264
+}
+
+test "a one-symbol table with its symbol outside the table and an over-full code are refused" {
+    let st: BlState = zero_state()
+    let out: [u8; 8] = [0; 8]
+    assert bl_unpack(mut st, SYM_OUT, 7, 1, mut out) == ERR
+    let st2: BlState = zero_state()
+    assert bl_unpack(mut st2, OVERFULL, 4, 1, mut out) == ERR
+}

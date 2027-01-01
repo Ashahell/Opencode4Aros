@@ -1,0 +1,10 @@
+Package {
+    name: "aroscalls"
+    version: "0.1.0"
+    entry: "aroscalls.main"
+    ffi: Ffi {
+        symbols: ["Open", "Close", "Read", "Write", "DeleteFile", "IoErr", "FindTask", "WaitPort", "GetMsg", "ReplyMsg",
+            "CopyMem", "RawDoFmt", "OpenWindowTagList", "CloseWindow", "SetWindowTitles", "Move", "Text", "SetAPen"]
+        common: Link { libs: ["intuition", "graphics", "dos", "exec"] }
+    }
+}

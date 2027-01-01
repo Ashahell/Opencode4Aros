@@ -31,13 +31,15 @@ B        := build/host
 
 # ---------------------------------------------------------------- blood
 # BLOOD=1 builds the host programs with the Blood modules in blood/ (the diff, blood/bd.blood,
-# and the event-stream parser, blood/bs.blood) in place of the C ones; plain make builds the C
-# ones exactly as before, and no release uses Blood. app/oc_diff.c and the parser part of
-# ocore/src/oc_sse.c compile to nothing under -DOC_BLOOD; blood/glue_diff.c, blood/glue_sse.c
-# and the Blood static library provide the functions, under one lock (blood/ocb_lock.c).
-# Output goes to build/host-blood. The *_tsan programs stay C: they do not use HOSTCFLAGS.
+# the event-stream parser, blood/bs.blood, and the -lh5- decoder, blood/bl.blood) in place of
+# the C ones; plain make builds the C ones exactly as before, and no release uses Blood.
+# app/oc_diff.c, the parser part of ocore/src/oc_sse.c and the lh5_* decoder in
+# ocore/src/oc_update.c compile to nothing under -DOC_BLOOD; blood/glue_diff.c, blood/glue_sse.c,
+# blood/glue_lh5.c and the Blood static library provide the functions, under one lock
+# (blood/ocb_lock.c). Output goes to build/host-blood. The *_tsan programs stay C: they do not
+# use HOSTCFLAGS.
 BLOOD_BIN ?= $(HOME)/.blood/bin/blood
-BLOOD_SRC := blood/package.blood blood/bd.blood blood/bs.blood
+BLOOD_SRC := blood/package.blood blood/bd.blood blood/bs.blood blood/bl.blood
 ifeq ($(BLOOD),1)
 B          := build/host-blood
 HOSTCFLAGS += -DOC_BLOOD
@@ -95,10 +97,13 @@ $(B)/glue_diff.o: blood/glue_diff.c blood/ocb_lock.h app/oc_diff.h $(BLOOD_OUT)/
 $(B)/glue_sse.o: blood/glue_sse.c blood/ocb_lock.h ocore/include/oc_sse.h $(BLOOD_OUT)/ocb.h | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -I$(BLOOD_OUT) -c $< -o $@
 
+$(B)/glue_lh5.o: blood/glue_lh5.c blood/ocb_lock.h $(BLOOD_OUT)/ocb.h | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iblood -I$(BLOOD_OUT) -c $< -o $@
+
 $(B)/ocb_lock.o: blood/ocb_lock.c blood/ocb_lock.h | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -c $< -o $@
 
-$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/ocb_lock.o
+$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/glue_lh5.o $(B)/ocb_lock.o
 	rm -f $@ && ar rcs $@ $^
 
 # make BLOOD=1 blood-locktest: two tasks, one in the diff and one in the parser. The second
@@ -112,6 +117,19 @@ $(B)/locktest $(B)/locktest-nolock: $(LOCK_SRC) blood/ocb_lock.h $(BLOOD_OUT)/oc
 blood-locktest: $(B)/locktest $(B)/locktest-nolock
 	$(B)/locktest
 	$(B)/locktest-nolock >$(B)/locktest-nolock.out; [ $$? = 20 ] && grep -q 'highest inside 2' $(B)/locktest-nolock.out && echo 'PASS locktest sees a missing lock'
+
+# make BLOOD=1 blood-lh5test: the C and the Blood -lh5- decoders compared on 50000+ inputs
+# (blood/lh5test.c). It includes ocore/src/oc_update.c for the C decoder, so this rule must
+# not use HOSTCFLAGS: under BLOOD=1 that carries -DOC_BLOOD, which would empty the C side.
+$(B)/lh5test: blood/lh5test.c blood/glue_lh5.c blood/ocb_lock.c ocore/src/oc_noise.c ocore/src/oc_sys.c $(BLOOD_OUT)/ocb.h $(BLOOD_OUT)/libocb.a | $(B)
+	$(CC) -std=gnu99 -g -O1 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers $(SAN) -Iocore/include -Iblood -I$(BLOOD_OUT) blood/lh5test.c blood/glue_lh5.c blood/ocb_lock.c ocore/src/oc_noise.c ocore/src/oc_sys.c $(BLOOD_OUT)/libocb.a -lcurl $(HOSTLIBS) -lm -o $@
+
+$(B)/lh5enc: tools/lha/lh5enc.c | $(B)
+	$(CC) -O2 -o $@ $<
+
+.PHONY: blood-lh5test
+blood-lh5test: $(B)/lh5test $(B)/lh5enc
+	$(B)/lh5test $(B)/lh5enc
 
 $(B)/test_rt: tests/unit/test_rt.c ocore/src/oc_rt.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ $(HOSTLIBS) -o $@
@@ -128,11 +146,13 @@ $(B)/test_replay: tests/unit/test_replay.c $(GEN_SRC) ocore/src/oc_rt.c | $(B)
 $(B)/test_mfs: tests/unit/test_mfs.c ocore/src/oc_mfs.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ $(HOSTLIBS) -o $@
 
-$(B)/test_update: tests/unit/test_update.c ocore/src/oc_update.c ocore/src/oc_noise.c ocore/src/oc_sys.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -lcurl $(HOSTLIBS) -o $@
+# test_update and ocupdate get the Blood -lh5- decoder under BLOOD=1, like every program that
+# links ocore/src/oc_update.c (the replay_ fuzz targets below, through FZBLOOD_*)
+$(B)/test_update: tests/unit/test_update.c ocore/src/oc_update.c ocore/src/oc_noise.c ocore/src/oc_sys.c $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -lcurl $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
-$(B)/ocupdate: app/ocupdate.c ocore/src/oc_update.c ocore/src/oc_noise.c ocore/src/oc_sys.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iapp -DOC_UPDATE_TARGET='"host"' -DOC_UPDATE_KEY_FILE='"../tests/fixtures/update/test_key.h"' $^ -lcurl $(HOSTLIBS) -o $@
+$(B)/ocupdate: app/ocupdate.c ocore/src/oc_update.c ocore/src/oc_noise.c ocore/src/oc_sys.c $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iapp -DOC_UPDATE_TARGET='"host"' -DOC_UPDATE_KEY_FILE='"../tests/fixtures/update/test_key.h"' $^ -lcurl $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
 $(B)/test_mproc: tests/unit/test_mproc.c ocore/src/oc_mproc.c ocore/src/oc_mfs.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ $(HOSTLIBS) -o $@
@@ -309,9 +329,12 @@ FZ_lha    := $(FZ_update)
 FZ_diff   := app/oc_diff.c
 FZ_view   := app/oc_view.c app/oc_form.c ocore/src/oc_store.c ocore/src/oc_rt.c
 FZ_mfs    := ocore/src/oc_mfs.c
-# replay_sse and replay_diff link the Blood modules under BLOOD=1, like the test programs
-FZBLOOD_sse  := $(BLOOD_TEST)
-FZBLOOD_diff := $(BLOOD_TEST)
+# replay_sse, replay_diff and the two update targets link the Blood modules under BLOOD=1,
+# like the test programs; the fuzz_ libFuzzer binaries stay C, as they always were
+FZBLOOD_sse    := $(BLOOD_TEST)
+FZBLOOD_diff   := $(BLOOD_TEST)
+FZBLOOD_update := $(BLOOD_TEST)
+FZBLOOD_lha    := $(BLOOD_TEST)
 FZLIBS   := -lcurl -lm $(HOSTLIBS)
 FZDICT_store := -dict=tests/fuzz/store.dict
 
