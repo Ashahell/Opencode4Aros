@@ -26,6 +26,12 @@
 enum { P_ADD, P_DEL, P_HUNK, P_GUTTER, P_COUNT };
 static const ULONG RGB[P_COUNT] = { 0xD8F5D8, 0xF8D8D8, 0xDDE6F4, 0xEDEDED };
 
+#ifdef OC_BLOOD
+/* The cell background/sign/numbering rule is in Blood under
+ * OC_BLOOD (blood/bg.blood + glue_gui.c); drawing stays in C. */
+int64_t gui_cell_kind(int kind);
+#endif
+
 struct Data {
     oc_diff *d;
     char **local;                 /* per line: the text in the system codeset */
@@ -91,12 +97,21 @@ static void cell(struct Data *d, Object *obj, struct RastPort *rp, int li, LONG 
         return;
     }
     const oc_diff_line *l = &d->d->lines[li];
+#ifdef OC_BLOOD
+    int64_t ck = gui_cell_kind(l->kind);
+    int bg = ck < 0 ? -1 : (int)((ck & 255) - 1);
+    int numbered = ck >= 0 && ((ck >> 16) & 255) != 0;
+    char sign = ck < 0 ? ' ' : (char)((ck >> 8) & 255);
+#else
     int bg = l->kind == OC_DIFF_ADD ? P_ADD : l->kind == OC_DIFF_DEL ? P_DEL
            : (l->kind == OC_DIFF_HUNK || l->kind == OC_DIFF_NOTE) ? P_HUNK : -1;
+    int numbered = l->kind != OC_DIFF_HUNK && l->kind != OC_DIFF_NOTE;
+    char sign = l->kind == OC_DIFF_ADD ? '+' : l->kind == OC_DIFF_DEL ? '-' : ' ';
+#endif
     if (bg >= 0) tint(d, rp, bg, _pens(obj)[MPEN_HALFSHINE], x, y, x + w - 1, y + lh - 1);
     else DoMethod(obj, MUIM_DrawBackground, x, y, w, lh, x, y, 0);
     char num[24] = "";
-    if (l->kind != OC_DIFF_HUNK && l->kind != OC_DIFF_NOTE) {
+    if (numbered) {
         char o[12] = "", n[12] = "";
         if (l->old_no) snprintf(o, sizeof o, "%d", l->old_no);
         if (l->new_no) snprintf(n, sizeof n, "%d", l->new_no);
@@ -110,9 +125,8 @@ static void cell(struct Data *d, Object *obj, struct RastPort *rp, int li, LONG 
     Move(rp, x, y + d->mono->tf_Baseline + 1);
     Text(rp, num, strlen(num));
     SetAPen(rp, _pens(obj)[MPEN_TEXT]);
-    char sign = l->kind == OC_DIFF_ADD ? '+' : l->kind == OC_DIFF_DEL ? '-' : ' ';
     LONG tx = x + gw + 4;
-    if (l->kind != OC_DIFF_HUNK && l->kind != OC_DIFF_NOTE) {
+    if (numbered) {
         Move(rp, tx, y + d->mono->tf_Baseline + 1);
         Text(rp, &sign, 1);
         tx += digw * 2;

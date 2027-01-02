@@ -1,0 +1,137 @@
+/// bg - the pure decisions of the Zune GUI (app/aros/*): the
+/// UTF-8 tail trim in cs.c, the block classification and word-wrap
+/// rule in transcript.c, the cell background/sign/numbering rule in
+/// diffview.c, and the @word rule in opencode.c. The MUI drawing,
+/// fonts and codesets stay in C.
+namespace bg;
+
+/// Like cs_to_local's trim: never hand codesets a split sequence.
+/// Returns the length of the prefix of `n` bytes of `s` to keep.
+pub fn cs_trim(s: [u8], n: u64) -> u64 {
+    let k: u64 = n
+    while k > 0 && (s[k - 1] & 0xC0) == 0x80 { k -= 1 }
+    if k > 0 {
+        let c: u8 = s[k - 1]
+        let need: u64 = if c >= 0xF0 { 4 } else if c >= 0xE0 { 3 } else if c >= 0xC0 { 2 } else { 1 }
+        if n - (k - 1) < need { return k - 1 }
+    }
+    n
+}
+
+/// Like layout's block classification: returns (block, skip) with
+/// block 0 paragraph, 1 H1, 2 H2, 3 bullet; skip is the prefix
+/// length stripped from the line.
+pub fn block_of(s: [u8]) -> (i64, i64) {
+    if s.len() >= 2 && s[0] == 35 && s[1] == 32 { return (1, 2) }
+    if s.len() >= 3 && s[0] == 35 && s[1] == 35 && s[2] == 32 { return (2, 3) }
+    if s.len() >= 2 && s[1] == 32 && (s[0] == 45 || s[0] == 42) { return (3, 2) }
+    (0, 0)
+}
+
+/// Like put_word's wrap rule: a word wraps when it is not at the
+/// line start and would run past the right edge.
+pub fn wrap_word(x: i64, tw: i64, x0: i64, w: i64) -> bool {
+    x > x0 && x + tw > x0 + w
+}
+
+/// Like diffview's cell: returns (bg, sign, numbered) with bg -1
+/// none, 0 add, 1 del, 2 hunk/note. Kinds are the OC_DIFF_* chars:
+/// ' ' 32, '+' 43, '-' 45, '@' 64, '\\' 92.
+pub fn cell_kind(kind: i64) -> (i64, i64, bool) {
+    let bg: i64 = if kind == 43 { 0 } else if kind == 45 { 1 }
+        else if kind == 64 || kind == 92 { 2 } else { -1 }
+    let sign: i64 = if kind == 43 { 43 } else if kind == 45 { 45 } else { 32 }
+    (bg, sign, kind != 64 && kind != 92)
+}
+
+/// Like at_word: the index of the last '@' in `t` when it is at the
+/// start or after a space/tab and no space/tab follows it, else -1.
+pub fn at_word(t: str) -> i64 {
+    let at: i64 = -1
+    for i in 0..t.len() {
+        if t.byte(i) == 64 { at = i.to_i64() }
+    }
+    if at < 0 { return -1 }
+    for i in at.to_u64()..t.len() {
+        if t.byte(i) == 32 || t.byte(i) == 9 { return -1 }
+    }
+    if at > 0 && t.byte(at.to_u64() - 1) != 32 && t.byte(at.to_u64() - 1) != 9 { return -1 }
+    at
+}
+
+@export("bg_cs_trim")
+pub fn bg_cs_trim(s: [u8], n: i64) -> i64 {
+    if n < 0 { return -1 }
+    cs_trim(s, n.to_u64()).to_i64()
+}
+
+@export("bg_block_of")
+pub fn bg_block_of(s: [u8]) -> i64 {
+    let (b, skip): (i64, i64) = block_of(s)
+    b | (skip << 8)
+}
+
+@export("bg_wrap_word")
+pub fn bg_wrap_word(x: i64, tw: i64, x0: i64, w: i64) -> i64 {
+    if wrap_word(x, tw, x0, w) { 1 } else { 0 }
+}
+
+@export("bg_cell_kind")
+pub fn bg_cell_kind(kind: i64) -> i64 {
+    let (bg, sign, numbered): (i64, i64, bool) = cell_kind(kind)
+    (bg + 1) | (sign << 8) | (if numbered { 1 << 16 } else { 0 })
+}
+
+@export("bg_at_word")
+pub fn bg_at_word(t: [u8]) -> i64 {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_bytes(t)
+    at_word(b.into_str_lossy())
+}
+
+test "cs_trim drops an incomplete UTF-8 tail" {
+    let s: [u8] = [97, 195, 169, 98]
+    assert cs_trim(s, 4) == 4
+    assert cs_trim(s[0..3], 3) == 3
+    assert cs_trim(s[0..2], 2) == 1
+    assert cs_trim(s[0..1], 1) == 1
+    let e: [u8] = [0xE2, 0x82, 0xAC]
+    assert cs_trim(e, 3) == 3
+    assert cs_trim(e[0..2], 2) == 0
+    assert cs_trim(e[0..1], 1) == 0
+}
+
+test "block_of follows layout" {
+    let (b, skip): (i64, i64) = block_of(std.bytes.of_str("# hi"))
+    assert b == 1 && skip == 2
+    let (b, skip): (i64, i64) = block_of(std.bytes.of_str("## hi"))
+    assert b == 2 && skip == 3
+    let (b, skip): (i64, i64) = block_of(std.bytes.of_str("- hi"))
+    assert b == 3 && skip == 2
+    let (b, skip): (i64, i64) = block_of(std.bytes.of_str("* hi"))
+    assert b == 3 && skip == 2
+    let (b, skip): (i64, i64) = block_of(std.bytes.of_str("plain"))
+    assert b == 0 && skip == 0
+    let (b, skip): (i64, i64) = block_of(std.bytes.of_str("#"))
+    assert b == 0 && skip == 0
+    let (b, skip): (i64, i64) = block_of(std.bytes.of_str("##"))
+    assert b == 0 && skip == 0
+}
+
+test "wrap_word, cell_kind and at_word follow the GUI" {
+    assert wrap_word(10, 5, 0, 12) && !wrap_word(10, 2, 0, 12) && !wrap_word(0, 99, 0, 12)
+    let (bg, sign, numbered): (i64, i64, bool) = cell_kind(43)
+    assert bg == 0 && sign == 43 && numbered
+    let (bg, sign, numbered): (i64, i64, bool) = cell_kind(45)
+    assert bg == 1 && sign == 45 && numbered
+    let (bg, sign, numbered): (i64, i64, bool) = cell_kind(64)
+    assert bg == 2 && sign == 32 && !numbered
+    let (bg, sign, numbered): (i64, i64, bool) = cell_kind(32)
+    assert bg == -1 && sign == 32 && numbered
+    assert at_word("@file") == 0
+    assert at_word("find @home") == 5
+    assert at_word("x@y") == -1
+    assert at_word("@a @b") == 3
+    assert at_word("@a b") == -1
+    assert at_word("plain") == -1
+}

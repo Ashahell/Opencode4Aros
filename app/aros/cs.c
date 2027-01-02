@@ -29,9 +29,21 @@ static char *dup_n(const char *s, size_t n)
     return r;
 }
 
+#ifdef OC_BLOOD
+/* The UTF-8 tail trim is in Blood under OC_BLOOD (blood/bg.blood +
+ * glue_gui.c); the codesets calls stay in C. */
+long gui_cs_trim(const char *s, long n);
+#endif
+
 char *cs_to_local(const char *s, long n)
 {
     if (n < 0) n = (long)strlen(s);
+#ifdef OC_BLOOD
+    /* never hand codesets a split sequence: trim an incomplete tail */
+    long tn = gui_cs_trim(s, n);
+    if (tn < 0) return NULL;
+    n = tn;
+#else
     /* never hand codesets a split sequence: trim an incomplete tail */
     long k = n;
     while (k > 0 && (s[k - 1] & 0xC0) == 0x80) k--;
@@ -40,6 +52,7 @@ char *cs_to_local(const char *s, long n)
         long need = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
         if (n - (k - 1) < need) n = k - 1;
     }
+#endif
     if (n <= 0) return dup_n("", 0);
     if (!CodesetsBase || !sys) {
         char *r = malloc((size_t)n + 1);

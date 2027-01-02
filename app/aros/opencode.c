@@ -165,6 +165,12 @@ static struct {
 
 /* ---------------------------------------------------------------- small helpers */
 
+#ifdef OC_BLOOD
+/* The @word rule is in Blood under OC_BLOOD (blood/bg.blood +
+ * glue_gui.c); the MUI calls stay in C. */
+int64_t gui_at_word(const char *t);
+#endif
+
 static void set_text_utf8(Object *o, const char *utf8)
 {
     char *l = cs_to_local(utf8 ? utf8 : "", -1);
@@ -680,6 +686,13 @@ static void form_act(ULONG id)
 /* ---------------------------------------------------------------- @files */
 
 /* the "@word" being typed at the end of the composer, or NULL */
+#ifdef OC_BLOOD
+static const char *at_word(const char *t)
+{
+    int64_t i = gui_at_word(t);
+    return i < 0 ? NULL : t + i;
+}
+#else
 static const char *at_word(const char *t)
 {
     const char *at = strrchr(t, '@');
@@ -687,6 +700,7 @@ static const char *at_word(const char *t)
     if (at > t && at[-1] != ' ' && at[-1] != '\t') return NULL;
     return at;
 }
+#endif
 
 static void start_find(void)
 {

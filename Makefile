@@ -39,7 +39,7 @@ B        := build/host
 # (blood/ocb_lock.c). Output goes to build/host-blood. The *_tsan programs stay C: they do not
 # use HOSTCFLAGS.
 BLOOD_BIN ?= $(HOME)/.blood/bin/blood
-BLOOD_SRC := blood/package.blood blood/ba.blood blood/bb.blood blood/bc.blood blood/bd.blood blood/be.blood blood/bf.blood blood/bj.blood blood/bl.blood blood/bk.blood blood/bm.blood blood/bn.blood blood/bo.blood blood/bp.blood blood/bq.blood blood/br.blood blood/bs.blood blood/bt.blood blood/bu.blood blood/bv.blood blood/bw.blood blood/bx.blood blood/by.blood blood/bz.blood
+BLOOD_SRC := blood/package.blood blood/ba.blood blood/bb.blood blood/bc.blood blood/bd.blood blood/be.blood blood/bf.blood blood/bj.blood blood/bl.blood blood/bg.blood blood/bk.blood blood/bm.blood blood/bn.blood blood/bo.blood blood/bp.blood blood/bq.blood blood/br.blood blood/bs.blood blood/bt.blood blood/bu.blood blood/bv.blood blood/bw.blood blood/bx.blood blood/by.blood blood/bz.blood
 ifeq ($(BLOOD),1)
 B          := build/host-blood
 HOSTCFLAGS += -DOC_BLOOD

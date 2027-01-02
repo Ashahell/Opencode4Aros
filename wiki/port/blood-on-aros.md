@@ -427,3 +427,16 @@ dispatch and process exit/busy rules are decided in the new
 `blood/aros.sh aros-x86_64-dell` passes (7 programs, `aros_lint` 0
 ERR). Nothing was run on the Dell in this pass. Next: the Zune GUI
 (`app/aros/*`).
+
+## Zune GUI decisions wired, 2027-01-02
+
+The UTF-8 tail trim, transcript block/wrap rules, diff cell rule
+and @word rule are decided in the new `blood/bg.blood` and wired
+through `glue_gui.c` under `OC_BLOOD`; MUI drawing, fonts and
+codesets stay in C. See
+`raw/port/2027-01-02-blood-gui-decisions.md`. Verification:
+`blood test` 147 pass, `make BLOOD=1 test` and `make test` pass,
+`blood/aros.sh aros-x86_64-dell` passes (7 programs, `aros_lint` 0
+ERR). Nothing was run on the Dell in this pass. Remaining C: the
+GUI's MUI event/pump code, the `h2/*` harness, and the
+AROS-specific TLS/crash glue.

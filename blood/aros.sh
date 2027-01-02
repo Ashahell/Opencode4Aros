@@ -62,6 +62,7 @@ for f in core unsupported; do "$AROS_CC" $AROS_CFLAGS -c "$F/rt/$f.c" -o "$D/rt_
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -DOC_BLOOD -Iocore/include -I"$AROS_DEPS/include" -I"$D" -c blood/glue_mfs.c -o "$D/glue_mfs.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$AROS_DEPS/include" -I"$D" -c blood/glue_net.c -o "$D/glue_net.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -Iocore/gen -Iapp -I"$AROS_DEPS/include" -I"$D" -c blood/glue_rexx.c -o "$D/glue_rexx.o"
+"$AROS_CC" $AROS_CFLAGS -Wall -Wextra -I"$D" -c blood/glue_gui.c -o "$D/glue_gui.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -c blood/ocb_lock.c -o "$D/ocb_lock.o"
 # -DOC_BLOOD leaves the oc_conn policy out of oc_sse.c: glue_conn (be_conn_*)
 # is the only definition, as with the host BLOOD=1 build
@@ -83,7 +84,7 @@ for f in core unsupported; do "$AROS_CC" $AROS_CFLAGS -c "$F/rt/$f.c" -o "$D/rt_
 "$AROS_CC" $AROS_CFLAGS $INC -DOC_BLOOD -c ocore/src/oc_net.c -o "$D/oc_net.o"
 # -DOC_BLOOD empties app/oc_diff.c and the -lh5- decoder, so the glue objects are the only
 # definitions there
-BL="$D/glue_diff.o $D/glue_sse.o $D/glue_lh5.o $D/glue_ws.o $D/glue_update.o $D/glue_conn.o $D/glue_app.o $D/glue_view.o $D/glue_local.o $D/glue_form.o $D/glue_rt.o $D/glue_store.o $D/glue_mfs.o $D/glue_net.o $D/ref.o $D/oc_update.o $D/oc_ws.o $D/oc_local.o $D/oc_rt.o $D/oc_mfs.o $D/oc_net.o $D/ocb_lock.o $D/libocb.a $D/rt_core.o $D/rt_unsupported.o"
+BL="$D/glue_diff.o $D/glue_sse.o $D/glue_lh5.o $D/glue_ws.o $D/glue_update.o $D/glue_conn.o $D/glue_app.o $D/glue_view.o $D/glue_local.o $D/glue_form.o $D/glue_rt.o $D/glue_store.o $D/glue_mfs.o $D/glue_net.o $D/glue_gui.o $D/ref.o $D/oc_update.o $D/oc_ws.o $D/oc_local.o $D/oc_rt.o $D/oc_mfs.o $D/oc_net.o $D/ocb_lock.o $D/libocb.a $D/rt_core.o $D/rt_unsupported.o"
 
 app() { "$AROS_CC" $AROS_CFLAGS -Wno-pointer-sign $(var ACFLAGS) -Iapp -Iapp/aros -I"$AROS_DEPS/include" -DOC_UPDATE_TARGET="\"$T\"" \
         $SRC $1 $LIBS -liffparse -llocale $3 -o "$2"; }
@@ -134,6 +135,9 @@ for f in OpenCode OCUpdate oclive locktest locktest-nolock; do
     "$NM" "$D/$f" | grep -q " $sym\$" || { echo "FAIL $f: no $sym"; exit 1; }
   done
   for sym in be_merge be_conn_init be_conn_poll be_conn_opened be_conn_activity be_conn_connected be_conn_closed be_conn_deadline; do
+    "$NM" "$D/$f" | grep -q " $sym\$" || { echo "FAIL $f: no $sym"; exit 1; }
+  done
+  for sym in bg_cs_trim bg_block_of bg_wrap_word bg_cell_kind bg_at_word; do
     "$NM" "$D/$f" | grep -q " $sym\$" || { echo "FAIL $f: no $sym"; exit 1; }
   done
 done

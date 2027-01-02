@@ -23,6 +23,13 @@
 enum { B_PARA, B_H1, B_H2, B_BULLET, B_CODE };
 enum { S_NORM, S_BOLD, S_CODE };
 
+#ifdef OC_BLOOD
+/* The block classification and word-wrap rule are in Blood under
+ * OC_BLOOD (blood/bg.blood + glue_gui.c); fonts stay in C. */
+int64_t gui_block_of(const char *s, size_t n);
+int gui_wrap_word(long x, long tw, long x0, long w);
+#endif
+
 struct Data {
     char *buf; LONG len;                     /* local-codeset text */
     struct TextFont *body, *bold, *mono, *head;
@@ -88,7 +95,11 @@ static void put_word(struct ctx *c, const char *w, LONG n, int style, int block)
     struct TextFont *f = font_for(c->d, style, block);
     SetFont(c->rp, f);
     LONG tw = TextLength(c->rp, (STRPTR)w, n);
+#ifdef OC_BLOOD
+    if (gui_wrap_word(c->x, tw, c->x0, c->w)) {
+#else
     if (c->x > c->x0 && c->x + tw > c->x0 + c->w) {
+#endif
         c->y += c->lineh; c->x = c->x0;
         if (n && w[0] == ' ') { w++; n--; tw = TextLength(c->rp, (STRPTR)w, n); }
     }
@@ -165,10 +176,16 @@ static LONG layout(struct ctx *c, LONG start)
             continue;
         }
         if (n == 0) { c->y += d->body->tf_YSize / 2; continue; }
+#ifdef OC_BLOOD
+        int64_t bo = gui_block_of(ln, n);
+        int block = bo < 0 ? B_PARA : (int)(bo & 255);
+        if (bo >= 0) { LONG skip = (bo >> 8) & 255; ln += skip; n -= skip; }
+#else
         int block = B_PARA;
         if (n >= 2 && !strncmp(ln, "# ", 2)) { block = B_H1; ln += 2; n -= 2; }
         else if (n >= 3 && !strncmp(ln, "## ", 3)) { block = B_H2; ln += 3; n -= 3; }
         else if (n >= 2 && (!strncmp(ln, "- ", 2) || !strncmp(ln, "* ", 2))) { block = B_BULLET; ln += 2; n -= 2; }
+#endif
         struct TextFont *f = font_for(d, S_NORM, block);
         c->lineh = (block == B_H1 || block == B_H2 ? f->tf_YSize
                     : d->body->tf_YSize > d->mono->tf_YSize ? d->body->tf_YSize : d->mono->tf_YSize) + 2;
