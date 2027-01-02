@@ -64,12 +64,13 @@ priv fn capped(s: str, n: u64) -> str { if s.len() > n { s[..n].clone() } else {
 pub fn reply_error(mut d: bj.Doc, err: i64, status: i64, body: Option<str>, error: str) -> str {
     if err == NET_OK {
         let msg: str = ""
+        let has_msg: bool = false
         if body is .Some(b) && !b.is_empty() {
             let j: u32 = d.parse(std.bytes.of_str(b)) ?? bj.NONE
             let m: u32 = d.get(j, "message")
-            if d.is_str(m) { msg = d.text(m) }
+            if d.is_str(m) { msg = d.text(m); has_msg = true }
         }
-        if msg.is_empty() { "HTTP ${status}" } else { "HTTP ${status}: ${msg}" }
+        if has_msg { "HTTP ${status}: ${msg}" } else { "HTTP ${status}" }
     } else if err == NET_EAUTH {
         "wrong password"
     } else if err == NET_EMAYBE {
@@ -129,6 +130,7 @@ test "reply_error follows the C formatting" {
     let d: bj.Doc = bj.Doc.new()
     assert reply_error(mut d, NET_OK, 404, .Some("{\"message\":\"gone\"}"), "") == "HTTP 404: gone"
     assert reply_error(mut d, NET_OK, 500, .Some("{}"), "") == "HTTP 500"
+    assert reply_error(mut d, NET_OK, 500, .Some("{\"message\":\"\"}"), "") == "HTTP 500: "
     assert reply_error(mut d, NET_OK, 500, .None, "") == "HTTP 500"
     assert reply_error(mut d, NET_EAUTH, 401, .None, "") == "wrong password"
     assert reply_error(mut d, NET_EMAYBE, 0, .None, "timed out") == "no answer (it may have arrived): timed out"
@@ -149,4 +151,107 @@ test "def_model, server_version, info_data and projects_entry follow done()" {
     assert info_data(mut d, "{}") == bj.NONE
     assert projects_entry(mut d, "{\"data\":{\"directory\":\"/w\",\"project\":{\"id\":\"p1\"}}}") == .Some(("/w", "p1"))
     assert projects_entry(mut d, "{\"directory\":\"/w\"}") == .None
+}
+
+/// ---- C interface (glue_app.c): the reply decisions over bytes,
+/// size-first like bw_url. `body` is the reply text (length 0 when
+/// absent); -1 means "no value" for the extraction exports.
+priv fn lossy(s: [u8]) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_bytes(s)
+    b.into_str_lossy()
+}
+
+priv fn write_out(mut out: [u8], s: str) -> i64 {
+    let bytes: Vec<u8> = std.bytes.of_str(s)
+    if bytes.len() > out.len() { return bytes.len().to_i64() }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    bytes.len().to_i64()
+}
+
+priv fn push_u32(mut out: Vec<u8>, v: u32) {
+    out.push((v & 255).to_u8()); out.push(((v >> 8) & 255).to_u8())
+    out.push(((v >> 16) & 255).to_u8()); out.push(((v >> 24) & 255).to_u8())
+}
+
+priv fn pack2(a: str, b: str) -> Vec<u8> {
+    let out: Vec<u8> = []
+    push_u32(mut out, a.len().to_u32())
+    for c in std.bytes.of_str(a) { out.push(c) }
+    push_u32(mut out, b.len().to_u32())
+    for c in std.bytes.of_str(b) { out.push(c) }
+    out
+}
+
+priv fn write_packed(mut out: [u8], packed: Vec<u8>) -> i64 {
+    if packed.len() > out.len() { return packed.len().to_i64() }
+    for i in 0..packed.len() { out[i] = packed[i] }
+    packed.len().to_i64()
+}
+
+@export("bb_kind_name")
+pub fn bb_kind_name(kind: i64, mut out: [u8]) -> i64 {
+    write_out(mut out, kind_name(kind))
+}
+
+@export("bb_ok")
+pub fn bb_ok(err: i64, status: i64) -> i64 {
+    if ok(err, status) { 1 } else { 0 }
+}
+
+@export("bb_reply_error")
+pub fn bb_reply_error(err: i64, status: i64, has_body: i64, body: [u8], error: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let r: str = reply_error(mut d, err, status, if has_body != 0 { .Some(lossy(body)) } else { .None }, lossy(error))
+    write_out(mut out, r)
+}
+
+@export("bb_def_model")
+pub fn bb_def_model(body: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let r: Option<(str, str)> = def_model(mut d, lossy(body))
+    if r is .Some(pair) { write_packed(mut out, pack2(pair.0, pair.1)) } else { -1 }
+}
+
+@export("bb_server_version")
+pub fn bb_server_version(body: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let r: Option<str> = server_version(mut d, lossy(body))
+    if r is .Some(v) { write_out(mut out, v) } else { -1 }
+}
+
+@export("bb_info_data")
+pub fn bb_info_data(body: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let top: u32 = d.parse(std.bytes.of_str(lossy(body))) ?? return -2
+    if top == bj.NONE { return -2 }
+    let j: u32 = info_data(mut d, lossy(body))
+    if j == bj.NONE { return -1 }
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    d.print(j, mut b)
+    write_out(mut out, b.to_str() ?? return -1)
+}
+
+@export("bb_projects_entry")
+pub fn bb_projects_entry(body: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let r: Option<(str, str)> = projects_entry(mut d, lossy(body))
+    if r is .Some(pair) { write_packed(mut out, pack2(pair.0, pair.1)) } else { -1 }
+}
+
+test "bb exports follow the C signatures" {
+    let out: [u8; 256] = [0; 256]
+    assert bb_kind_name(RQ_SERVER, mut out) == 11
+    assert bb_ok(NET_OK, 200) == 1 && bb_ok(NET_OK, 300) == 0 && bb_ok(NET_EAUTH, 200) == 0
+    assert bb_reply_error(NET_OK, 404, 1, std.bytes.of_str("{\"message\":\"gone\"}"), std.bytes.of_str(""), mut out) == 14
+    assert bb_reply_error(NET_EAUTH, 401, 0, std.bytes.of_str(""), std.bytes.of_str(""), mut out) == 14
+    assert bb_reply_error(NET_OK, 500, 1, std.bytes.of_str("{\"message\":\"\"}"), std.bytes.of_str(""), mut out) == 10
+    assert bb_def_model(std.bytes.of_str("{\"data\":{\"providerID\":\"anthropic\",\"modelID\":\"claude-4\",\"name\":\"Claude 4\"}}"), mut out) > 0
+    assert bb_def_model(std.bytes.of_str("{\"data\":{\"providerID\":\"p\"}}"), mut out) == -1
+    assert bb_server_version(std.bytes.of_str("{\"data\":{\"version\":\"2.4.0\"}}"), mut out) == 5
+    assert bb_server_version(std.bytes.of_str("{}"), mut out) == -1
+    assert bb_info_data(std.bytes.of_str("[1,2]"), mut out) == 5
+    assert bb_info_data(std.bytes.of_str("{}"), mut out) == -1
+    assert bb_info_data(std.bytes.of_str("not json"), mut out) == -2
+    assert bb_projects_entry(std.bytes.of_str("{\"data\":{\"directory\":\"/w\",\"project\":{\"id\":\"p1\"}}}"), mut out) > 0
 }

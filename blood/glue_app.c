@@ -247,3 +247,165 @@ int app_permit_decision_ok(const char *decision)
     ocb_leave();
     return trap == 0 && r != 0;
 }
+
+/* ---- reply handling (blood/bb.blood) ---- */
+
+#include "oc_net.h"
+
+static const char *call_str_out(int64_t (*fn)(const uint8_t *, size_t, uint8_t *, size_t),
+                                const char *s, size_t len, char *buf, size_t n)
+{
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = fn((const uint8_t *)(s ? s : ""), len, (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r < 0) { if (n) buf[0] = 0; return buf; }
+    uint8_t *out = malloc((size_t)r + 1);
+    if (!out) { if (n) buf[0] = 0; return buf; }
+    ocb_enter();
+    int64_t r2 = fn((const uint8_t *)(s ? s : ""), len, out, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != r) { free(out); if (n) buf[0] = 0; return buf; }
+    out[r] = 0;
+    snprintf(buf, n, "%s", (const char *)out);
+    free(out);
+    return buf;
+}
+
+static int unpack2(const uint8_t *p, size_t len, char *a, size_t an, char *b, size_t bn)
+{
+    if (len < 4) return 0;
+    size_t al = p[0] | (p[1] << 8) | (p[2] << 16) | ((size_t)p[3] << 24);
+    if (4 + al + 4 > len) return 0;
+    const uint8_t *q = p + 4 + al;
+    size_t bl = q[0] | (q[1] << 8) | (q[2] << 16) | ((size_t)q[3] << 24);
+    if (4 + bl > len - (4 + al)) return 0;
+    snprintf(a, an, "%.*s", (int)al, (const char *)(p + 4));
+    snprintf(b, bn, "%.*s", (int)bl, (const char *)(q + 4));
+    return 1;
+}
+
+static int call_packed(int64_t (*fn)(const uint8_t *, size_t, uint8_t *, size_t),
+                       const char *s, size_t len, char *a, size_t an, char *b, size_t bn)
+{
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = fn((const uint8_t *)(s ? s : ""), len, (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r < 0) return 0;
+    uint8_t *out = malloc((size_t)r);
+    if (!out) return 0;
+    ocb_enter();
+    int64_t r2 = fn((const uint8_t *)(s ? s : ""), len, out, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != r) { free(out); return 0; }
+    int ok = unpack2(out, (size_t)r, a, an, b, bn);
+    free(out);
+    return ok;
+}
+
+int app_reply_ok(const oc_net_reply *r)
+{
+    ocb_enter();
+    int64_t v = bb_ok(r ? r->err : 1, r ? (int64_t)r->status : 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    return trap == 0 && v != 0;
+}
+
+const char *app_kind_name(int kind, char *buf, size_t n)
+{
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = bb_kind_name((int64_t)kind, (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r < 0) { if (n) buf[0] = 0; return buf; }
+    uint8_t *out = malloc((size_t)r + 1);
+    if (!out) { if (n) buf[0] = 0; return buf; }
+    ocb_enter();
+    int64_t r2 = bb_kind_name((int64_t)kind, out, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != r) { free(out); if (n) buf[0] = 0; return buf; }
+    out[r] = 0;
+    snprintf(buf, n, "%s", (const char *)out);
+    free(out);
+    return buf;
+}
+
+const char *app_reply_error(const oc_net_reply *r, char *buf, size_t n)
+{
+    const uint8_t empty[1] = { 0 };
+    int64_t len;
+    ocb_enter();
+    len = bb_reply_error(r ? r->err : 1, r ? (int64_t)r->status : 0,
+                         r && r->len ? 1 : 0, (const uint8_t *)(r && r->body ? r->body : ""),
+                         r && r->len ? r->len : 0,
+                         (const uint8_t *)(r ? r->error : ""), r ? strlen(r->error) : 0,
+                         (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || len < 0) { if (n) buf[0] = 0; return buf; }
+    uint8_t *out = malloc((size_t)len + 1);
+    if (!out) { if (n) buf[0] = 0; return buf; }
+    ocb_enter();
+    int64_t r2 = bb_reply_error(r ? r->err : 1, r ? (int64_t)r->status : 0,
+                                r && r->len ? 1 : 0, (const uint8_t *)(r && r->body ? r->body : ""),
+                                r && r->len ? r->len : 0,
+                                (const uint8_t *)(r ? r->error : ""), r ? strlen(r->error) : 0,
+                                out, (size_t)len);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != len) { free(out); if (n) buf[0] = 0; return buf; }
+    out[len] = 0;
+    snprintf(buf, n, "%s", (const char *)out);
+    free(out);
+    return buf;
+}
+
+int app_def_model(const char *body, size_t len, char *ref, size_t rn, char *name, size_t nn)
+{
+    return call_packed(bb_def_model, body, len, ref, rn, name, nn);
+}
+
+int app_server_version(const char *body, size_t len, char *buf, size_t n)
+{
+    call_str_out(bb_server_version, body, len, buf, n);
+    return n && buf[0] != 0;
+}
+
+json_t *app_info_data(const char *body, size_t len)
+{
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = bb_info_data((const uint8_t *)(body ? body : ""), len, (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r == -2) return NULL;
+    if (r == -1) return json_null();
+    uint8_t *out = malloc((size_t)r + 1);
+    if (!out) return NULL;
+    ocb_enter();
+    int64_t r2 = bb_info_data((const uint8_t *)(body ? body : ""), len, out, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != r) { free(out); return NULL; }
+    out[r] = 0;
+    json_t *j = json_loadb((const char *)out, (size_t)r, 0, NULL);
+    free(out);
+    return j;
+}
+
+int app_projects_entry(const char *body, size_t len, char *dir, size_t dn, char *pid, size_t pn)
+{
+    return call_packed(bb_projects_entry, body, len, dir, dn, pid, pn);
+}

@@ -340,6 +340,7 @@ static json_t *prompt_body(oc_app *a, const char *text);
 
 static int info_get(oc_app *a, const char *key, const char *path);
 
+#ifndef OC_BLOOD
 static const char *reply_error(const oc_net_reply *r, char *buf, size_t n)
 {
     if (r->err == OC_NET_OK) {
@@ -353,32 +354,115 @@ static const char *reply_error(const oc_net_reply *r, char *buf, size_t n)
     return buf;
 }
 
+static int app_reply_ok(const oc_net_reply *r)
+{
+    return r->err == OC_NET_OK && r->status >= 200 && r->status < 300;
+}
+
+static const char *app_kind_name(int kind, char *buf, size_t n)
+{
+    static const char *const what[] = { "new session", "prompt", "abort", "permission", "session list",
+                                        "agent", "model", "command", "form", "file search", "diff", "revert", "folder", "file", "status", "MCP", "default model",
+                                        "key", "plugin check", "plugin update", "worktree", "projects", "server info" };
+    snprintf(buf, n, "%s", (unsigned)kind < sizeof(what) / sizeof(*what) ? what[kind] : "request");
+    return buf;
+}
+
+static const char *app_reply_error(const oc_net_reply *r, char *buf, size_t n)
+{
+    return reply_error(r, buf, n);
+}
+
+static int app_def_model(const char *body, size_t len, char *ref, size_t rn, char *name, size_t nn)
+{
+    json_t *j = json_loadb(body, len, 0, NULL);
+    json_t *d = json_object_get(j, "data");
+    const char *pid = json_string_value(json_object_get(d, "providerID"));
+    const char *mid = json_string_value(json_object_get(d, "modelID"));
+    if (!mid) mid = json_string_value(json_object_get(d, "id"));
+    const char *nm = json_string_value(json_object_get(d, "name"));
+    int ok = pid && mid;
+    if (ok) {
+        snprintf(ref, rn, "%s/%s", pid, mid);
+        snprintf(name, nn, "%s", nm ? nm : mid);
+    }
+    json_decref(j);
+    return ok;
+}
+
+static int app_server_version(const char *body, size_t len, char *buf, size_t n)
+{
+    json_t *j = json_loadb(body, len, 0, NULL);
+    json_t *d = json_object_get(j, "data");
+    const char *v = json_string_value(json_object_get(d ? d : j, "version"));
+    int ok = v && *v;
+    if (ok) snprintf(buf, n, "%s", v);
+    json_decref(j);
+    return ok;
+}
+
+static json_t *app_info_data(const char *body, size_t len)
+{
+    json_t *j = json_loadb(body, len, 0, NULL);
+    if (!j) return NULL;
+    if (json_is_array(j)) { json_incref(j); json_decref(j); return j; }
+    json_t *d = json_object_get(j, "data");
+    if (d) { json_incref(d); json_decref(j); return d; }
+    json_decref(j);
+    return json_null();
+}
+
+static int app_projects_entry(const char *body, size_t len, char *dir, size_t dn, char *pid, size_t pn)
+{
+    json_t *j = json_loadb(body, len, 0, NULL);
+    json_t *d = json_object_get(j, "data");
+    if (!d) d = j;
+    const char *dstr = json_string_value(json_object_get(d, "directory"));
+    const char *pstr = json_string_value(json_object_get(json_object_get(d, "project"), "id"));
+    int ok = dstr && pstr;
+    if (ok) { snprintf(dir, dn, "%s", dstr); snprintf(pid, pn, "%s", pstr); }
+    json_decref(j);
+    return ok;
+}
+static int app_reply_ok(const oc_net_reply *r);
+static const char *app_kind_name(int kind, char *buf, size_t n);
+static const char *app_reply_error(const oc_net_reply *r, char *buf, size_t n);
+static int app_def_model(const char *body, size_t len, char *ref, size_t rn, char *name, size_t nn);
+static int app_server_version(const char *body, size_t len, char *buf, size_t n);
+static json_t *app_info_data(const char *body, size_t len);
+static int app_projects_entry(const char *body, size_t len, char *dir, size_t dn, char *pid, size_t pn);
+#endif /* OC_BLOOD */
+#ifdef OC_BLOOD
+int app_reply_ok(const oc_net_reply *r);
+const char *app_kind_name(int kind, char *buf, size_t n);
+const char *app_reply_error(const oc_net_reply *r, char *buf, size_t n);
+int app_def_model(const char *body, size_t len, char *ref, size_t rn, char *name, size_t nn);
+int app_server_version(const char *body, size_t len, char *buf, size_t n);
+json_t *app_info_data(const char *body, size_t len);
+int app_projects_entry(const char *body, size_t len, char *dir, size_t dn, char *pid, size_t pn);
+#endif
 static void done(void *ctx, const oc_net_reply *r)
 {
     pending *p = ctx;
     oc_app *a = p->a;
     a->busy--;
-    int ok = r->err == OC_NET_OK && r->status >= 200 && r->status < 300;
+    int ok = app_reply_ok(r);
     char why[200];
-    static const char *const what[] = { "new session", "prompt", "abort", "permission", "session list",
-                                        "agent", "model", "command", "form", "file search", "diff", "revert", "folder", "file", "status", "MCP", "default model",
-                                        "key", "plugin check", "plugin update", "worktree", "projects", "server info" };
     if (p->kind == RQ_DEFMODEL && !ok) a->def_pending = 0;
     if ((p->kind == RQ_DEFMODEL || p->kind == RQ_SERVER) && !ok) {
         /* quietly: the picker keeps saying "default model"; an unknown server version is not checked */
     } else if (p->kind == RQ_INFO) {
         /* each part stands alone: one that fails shows its error in place, without a notice */
         if (p->gen == a->info_gen) {
-            json_t *j = ok ? json_loadb(r->body, r->len, 0, NULL) : NULL;
-            json_t *d = json_is_array(j) ? j : json_object_get(j, "data");    /* /api/worktree is bare */
-            if (ok && j) json_object_set(a->info, p->text, d ? d : json_null());
-            else json_object_set_new(a->info, p->text, json_string(ok ? "bad answer" : reply_error(r, why, sizeof why)));
-            json_decref(j);
+            json_t *d = ok ? app_info_data(r->body, r->len) : NULL;
+            if (ok && d) json_object_set(a->info, p->text, d);
+            else json_object_set_new(a->info, p->text, json_string(ok ? "bad answer" : app_reply_error(r, why, sizeof why)));
+            if (ok && d) json_decref(d);
             a->extra |= OC_APP_INFO;
         }
     } else if (!ok) {
-        char m[240];
-        snprintf(m, sizeof m, "%s failed: %s", what[p->kind], reply_error(r, why, sizeof why));
+        char kindbuf[32], m[240];
+        snprintf(m, sizeof m, "%s failed: %s", app_kind_name(p->kind, kindbuf, sizeof kindbuf), app_reply_error(r, why, sizeof why));
         note(a, "%s", m);
     } else if (p->kind == RQ_DIFF || p->kind == RQ_DIR) {
         int diff = p->kind == RQ_DIFF;
@@ -403,24 +487,11 @@ static void done(void *ctx, const oc_net_reply *r)
         a->extra |= OC_APP_ROWS | OC_APP_TRANSCRIPT;
     } else if (p->kind == RQ_DEFMODEL) {
         a->def_pending = 0;
-        json_t *j = json_loadb(r->body, r->len, 0, NULL);
-        json_t *d = json_object_get(j, "data");
-        const char *pid = json_string_value(json_object_get(d, "providerID"));
-        const char *mid = json_string_value(json_object_get(d, "modelID"));
-        if (!mid) mid = json_string_value(json_object_get(d, "id"));
-        const char *name = json_string_value(json_object_get(d, "name"));
-        if (pid && mid) {
-            snprintf(a->def_model, sizeof a->def_model, "%s/%s", pid, mid);
-            snprintf(a->def_model_name, sizeof a->def_model_name, "%s", name ? name : mid);
+        if (app_def_model(r->body, r->len, a->def_model, sizeof a->def_model, a->def_model_name, sizeof a->def_model_name))
             a->extra |= OC_APP_CATALOG;
-        }
-        json_decref(j);
     } else if (p->kind == RQ_SERVER) {
-        json_t *j = json_loadb(r->body, r->len, 0, NULL);
-        json_t *d = json_object_get(j, "data");
-        const char *v = json_string_value(json_object_get(d ? d : j, "version"));
-        if (v && *v) { snprintf(a->server_version, sizeof a->server_version, "%s", v); a->extra |= OC_APP_STATUS; }
-        json_decref(j);
+        if (app_server_version(r->body, r->len, a->server_version, sizeof a->server_version))
+            a->extra |= OC_APP_STATUS;
     } else if (p->kind == RQ_MCP) {
         info_get(a, "mcp", "/api/mcp");
     } else if (p->kind == RQ_KEY) {
@@ -436,15 +507,11 @@ static void done(void *ctx, const oc_net_reply *r)
     } else if (p->kind == RQ_PLUGUPD) {
         info_get(a, "plugin", "/api/plugin");
     } else if (p->kind == RQ_PROJECTS) {
-        json_t *j = json_loadb(r->body, r->len, 0, NULL);
-        json_t *d = json_object_get(j, "data");
-        if (!d) d = j;
-        const char *dir = json_string_value(json_object_get(d, "directory"));
-        const char *pid = json_string_value(json_object_get(json_object_get(d, "project"), "id"));
+        char dir[512], pid[128];
+        int found = app_projects_entry(r->body, r->len, dir, sizeof dir, pid, sizeof pid);
         if (!a->projects) a->projects = json_object();
-        if (dir && pid) json_object_set_new(a->projects, dir, json_string(pid));
-        if (p->text) json_object_set_new(a->projects, p->text, json_string(pid ? pid : ""));   /* asked, even if none */
-        json_decref(j);
+        if (found) json_object_set_new(a->projects, dir, json_string(pid));
+        if (p->text) json_object_set_new(a->projects, p->text, json_string(found ? pid : ""));   /* asked, even if none */
         if (p->gen == a->info_gen) info_get(a, "worktree", NULL);
     } else if (p->kind == RQ_WORKTREE) {
         if (!strcmp(p->session, "create")) {
@@ -523,7 +590,15 @@ static int enqueue(oc_app *a, int kind, const char *method, const char *path, js
 
 #ifdef OC_BLOOD
 /* The pure request builders are in Blood under OC_BLOOD
- * (blood/by.blood + glue_app.c). */
+ * (blood/by.blood + glue_app.c). The reply decisions are in
+ * blood/bb.blood, presented by the same glue file. */
+int app_reply_ok(const oc_net_reply *r);
+const char *app_kind_name(int kind, char *buf, size_t n);
+const char *app_reply_error(const oc_net_reply *r, char *buf, size_t n);
+int app_def_model(const char *body, size_t len, char *ref, size_t rn, char *name, size_t nn);
+int app_server_version(const char *body, size_t len, char *buf, size_t n);
+json_t *app_info_data(const char *body, size_t len);
+int app_projects_entry(const char *body, size_t len, char *dir, size_t dn, char *pid, size_t pn);
 void session_path(char *buf, size_t n, const char *id, const char *tail);
 void file_url(oc_buf *u, const char *dir, const char *rel);
 json_t *model_ref(const char *model);
