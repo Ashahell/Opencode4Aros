@@ -789,3 +789,330 @@ test "status panel follows test_view's status_panel case" {
     assert usage(d, u) == "Workspace Home. Go: rolling 12%, weekly 100% (limited), monthly 3%. budget $1.20 of $10.00 this month (shared)"
     assert usage(d, err) == "Usage: HTTP 500"
 }
+
+/// A session row, as oc_view_row.
+pub struct Row {
+    pub id: str
+    pub title: str
+    pub updated: f64
+    pub running: bool
+    pub children: i64
+}
+
+priv const CAT_AGENT: i64 = 3
+priv const CAT_COMMAND: i64 = 4
+priv const CAT_MODEL: i64 = 9
+
+priv fn num(d: bj.Doc, o: u32, k: str) -> f64 {
+    let v: u32 = d.get(o, k)
+    if d.is_num(v) { d.num_of(v) } else { 0.0f64 }
+}
+
+priv fn make_row(d: bj.Doc, s: bt.Store, id: str, info: u32, project: Option<str>, dir: Option<str>) -> Option<Row> {
+    if d.is_str(d.get(info, "parentID")) { return .None }
+    if dir is .Some(d2) {
+        if jstr(d, d.get(info, "location"), "directory") != d2 { return .None }
+    } else if project is .Some(p) {
+        if jstr(d, info, "projectID") != p { return .None }
+    }
+    if s.missing(id) { return .None }
+    if d.get(d.get(info, "time"), "archived") != bj.NONE { return .None }
+    let title: str = jstr(d, info, "title")
+    .Some(Row { id: id.clone(), title: if title.is_empty() { id.clone() } else { title }, updated: num(d, d.get(info, "time"), "updated"), running: s.running(id), children: 0 })
+}
+
+/// Like oc_view_rows_at: the store's sessions first, then listed-only ones,
+/// newest first. Returns at most max rows and the total count.
+pub fn rows(s: bt.Store, listed: u32, project: Option<str>, dir: Option<str>, max: i64) -> (Vec<Row>, i64) {
+    let d: bj.Doc = s.doc
+    let all: u32 = s.sessions()
+    let dir_f: Option<str> = if dir is .Some(x) && !x.is_empty() { .Some(x.clone()) } else { .None }
+    let out: Vec<Row> = []
+    if d.is_obj(listed) {
+        for i in 0..d.len(listed) {
+            let id: str = d.key_at(listed, i)
+            let mine: u32 = d.get(all, id)
+            if make_row(d, s, id, if mine != bj.NONE { mine } else { d.at(listed, i) }, project, dir_f) is .Some(r) { out.push(r) }
+        }
+    }
+    for i in 0..d.len(all) {
+        let id: str = d.key_at(all, i)
+        if d.get(listed, id) != bj.NONE { continue }
+        if make_row(d, s, id, d.at(all, i), project, dir_f) is .Some(r) { out.push(r) }
+    }
+    for i in 0..d.len(all) {
+        let parent: u32 = d.get(d.at(all, i), "parentID")
+        if !d.is_str(parent) { continue }
+        for j in 0..out.len() {
+            if out[j].id == d.text(parent) { out[j].children += 1; break }
+        }
+    }
+    let i: u64 = 1
+    while i < out.len() {
+        let j: u64 = i
+        while j > 0 && (out[j].updated > out[j - 1].updated || (out[j].updated == out[j - 1].updated && out[j].id < out[j - 1].id)) {
+            let t: Row = out[j].clone()
+            out[j] = out[j - 1].clone()
+            out[j - 1] = t
+            j -= 1
+        }
+        i += 1
+    }
+    let total: i64 = out.len().to_i64()
+    let capped: Vec<Row> = []
+    for i in 0..out.len() {
+        if i.to_i64() >= max { break }
+        capped.push(out[i].clone())
+    }
+    (capped, total)
+}
+
+/// Like oc_view_agents: (id, label) pairs, at most max, total count.
+pub fn agents(mut s: bt.Store, max: i64) -> (Vec<(str, str)>, i64) {
+    let d: bj.Doc = s.doc
+    let cat: u32 = s.catalog(CAT_AGENT)
+    let items: Vec<(str, str)> = []
+    let n: i64 = 0
+    if d.is_list(cat) {
+        for i in 0..d.len(cat) {
+            let a: u32 = d.at(cat, i)
+            if d.is_true(d.get(a, "hidden")) || jstr(d, a, "mode") == "subagent" { continue }
+            if n < max {
+                let id: str = jstr(d, a, "id")
+                let name: str = jstr(d, a, "name")
+                items.push((id.clone(), if name.is_empty() { id } else { name }))
+            }
+            n += 1
+        }
+    }
+    (items, n)
+}
+
+/// Like oc_view_models.
+pub fn models(mut s: bt.Store, max: i64) -> (Vec<(str, str)>, i64) {
+    let d: bj.Doc = s.doc
+    let cat: u32 = s.catalog(CAT_MODEL)
+    let items: Vec<(str, str)> = []
+    let n: i64 = 0
+    if d.is_list(cat) {
+        for i in 0..d.len(cat) {
+            let m: u32 = d.at(cat, i)
+            let type: str = jstr(d, m, "type")
+            if !type.is_empty() && type != "chat" { continue }
+            if n < max {
+                let id: str = "${jstr(d, m, "providerID")}/${jstr(d, m, "id")}"
+                let name: str = jstr(d, m, "name")
+                items.push((id.clone(), "${if name.is_empty() { jstr(d, m, "id") } else { name }} (${jstr(d, m, "providerID")})"))
+            }
+            n += 1
+        }
+    }
+    (items, n)
+}
+
+/// Like oc_view_projects.
+pub fn projects(s: bt.Store, max: i64) -> (Vec<(str, str)>, i64) {
+    let d: bj.Doc = s.doc
+    let list: u32 = s.projects()
+    let items: Vec<(str, str)> = []
+    let n: i64 = 0
+    if d.is_obj(list) {
+        for i in 0..d.len(list) {
+            let id: str = d.key_at(list, i)
+            if n < max {
+                let name: str = jstr(d, d.at(list, i), "name")
+                let label: str = if !name.is_empty() { name } else {
+                    let c: str = jstr(d, d.at(list, i), "canonical")
+                    let base: str = c.clone()
+                    for j in 0..c.len() {
+                        if c.byte(j) == 47 && j + 1 < c.len() { base = c[j + 1..].clone() }
+                    }
+                    base
+                }
+                items.push((id.clone(), if label.is_empty() { id } else { label }))
+            }
+            n += 1
+        }
+    }
+    (items, n)
+}
+
+/// Like oc_view_project_dir.
+pub fn project_dir(s: bt.Store, project: Option<str>) -> str {
+    if project is .Some(p) && !p.is_empty() { jstr(s.doc, s.doc.get(s.projects(), p), "canonical") } else { "" }
+}
+
+priv fn add_loc(d: bj.Doc, items: Vec<(str, str)>, n: i64, max: i64, seen: Vec<str>, root: str, dir: str, what: Option<str>) -> (Vec<(str, str)>, i64, Vec<str>) {
+    let acc: Vec<(str, str)> = items.clone()
+    let marks: Vec<str> = seen.clone()
+    if dir.is_empty() { return (acc, n, marks) }
+    for x in marks { if x == dir { return (acc, n, marks) } }
+    marks.push(dir.clone())
+    if n < max {
+        let rel: str = below(root, dir)
+        let label: str = if rel.is_empty() {
+            if what is .Some(w) { capped(w, 60) } else { "project root" }
+        } else if what is .Some(w) { "${capped(rel, 170)} (${capped(w, 20)})" } else { capped(rel, 199) }
+        acc.push((dir.clone(), label))
+    }
+    (acc, n + 1, marks)
+}
+
+/// Like oc_view_locations: root, sandboxes, then session directories.
+pub fn locations(s: bt.Store, listed: u32, project: Option<str>, max: i64) -> (Vec<(str, str)>, i64) {
+    let d: bj.Doc = s.doc
+    let p: u32 = if project is .Some(x) && !x.is_empty() { d.get(s.projects(), x) } else { bj.NONE }
+    if p == bj.NONE { return ([], 0) }
+    let root: str = jstr(d, p, "canonical")
+    let items: Vec<(str, str)> = []
+    let seen: Vec<str> = []
+    let (items, n, seen) = add_loc(d, items, 0, max, seen, root, root, .None)
+    let sand: u32 = d.get(p, "sandboxes")
+    if d.is_list(sand) {
+        for i in 0..d.len(sand) {
+            let v: u32 = d.at(sand, i)
+            let dir: str = if d.is_str(v) { d.text(v) } else { jstr(d, v, "directory") }
+            let (items2, n2, seen2) = add_loc(d, items, n, max, seen, root, dir, .Some("sandbox"))
+            items = items2
+            n = n2
+            seen = seen2
+        }
+    }
+    let all: u32 = s.sessions()
+    for pass in 0..2 {
+        let src: u32 = if pass == 0 { listed } else { all }
+        if !d.is_obj(src) { continue }
+        for i in 0..d.len(src) {
+            let info: u32 = d.at(src, i)
+            if d.is_str(d.get(info, "parentID")) { continue }
+            let dir: str = jstr(d, d.get(info, "location"), "directory")
+            let rel: str = below(root, dir)
+            if project is .Some(pj) && jstr(d, info, "projectID") != pj && rel == dir { continue }
+            let (items2, n2, seen2) = add_loc(d, items, n, max, seen, root, dir, .None)
+            items = items2
+            n = n2
+            seen = seen2
+        }
+    }
+    (items, n)
+}
+
+/// Like oc_view_commands.
+pub fn commands(mut s: bt.Store, max: i64) -> (Vec<(str, str)>, i64) {
+    let d: bj.Doc = s.doc
+    let cat: u32 = s.catalog(CAT_COMMAND)
+    let items: Vec<(str, str)> = []
+    let n: i64 = 0
+    if d.is_list(cat) {
+        for i in 0..d.len(cat) {
+            let c: u32 = d.at(cat, i)
+            if n < max {
+                let name: str = jstr(d, c, "name")
+                let desc: str = jstr(d, c, "description")
+                items.push((name.clone(), "/${name}${if desc.is_empty() { "" } else { " - ${desc}" }}"))
+            }
+            n += 1
+        }
+    }
+    (items, n)
+}
+
+/// Like oc_view_parse_command: (name, args) when text starts with a known
+/// command name; the C's name-buffer limit has no Blood analogue.
+pub fn parse_command(mut s: bt.Store, text: str) -> Option<(str, str)> {
+    if text.is_empty() || text.byte(0) != 47 { return .None }
+    let end: u64 = 1
+    while end < text.len() && text.byte(end) != 32 && text.byte(end) != 9 && text.byte(end) != 10 { end += 1 }
+    if end == 1 { return .None }
+    let name: str = text[1..end].clone()
+    let d: bj.Doc = s.doc
+    let cat: u32 = s.catalog(CAT_COMMAND)
+    if d.is_list(cat) {
+        for i in 0..d.len(cat) {
+            if jstr(d, d.at(cat, i), "name") == name {
+                let a: u64 = end
+                while a < text.len() && (text.byte(a) == 32 || text.byte(a) == 9) { a += 1 }
+                return .Some((name.clone(), text[a..].clone()))
+            }
+        }
+    }
+    .None
+}
+
+priv fn feed(mut s: bt.Store, text: str) { s.apply(s.doc.parse(std.bytes.of_str(text)) ?? bj.NONE) }
+
+priv fn catalog(mut s: bt.Store, c: i64, body: str) {
+    s.sync_catalog(c)
+    let rq: bt.Req = s.take_request() ?? bt.Req { kind: 0, catalog: 0, token: 0, session: "", message: "", path: "", q: [] }
+    s.complete(rq, 200, s.doc.parse(std.bytes.of_str(body)) ?? bj.NONE)
+}
+
+test "rows follow test_view's rows case" {
+    let s: bt.Store = bt.Store.new("/w")
+    feed(mut s, "{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_a\",\"info\":{\"id\":\"ses_a\",\"title\":\"older\",\"time\":{\"created\":1,\"updated\":10}}}}")
+    feed(mut s, "{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_b\",\"info\":{\"id\":\"ses_b\",\"title\":\"newer\",\"time\":{\"created\":2,\"updated\":20}}}}")
+    feed(mut s, "{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_c\",\"info\":{\"id\":\"ses_c\",\"parentID\":\"ses_a\",\"title\":\"child\",\"time\":{\"created\":3,\"updated\":30}}}}")
+    feed(mut s, "{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_d\",\"info\":{\"id\":\"ses_d\",\"title\":\"\",\"time\":{\"created\":4,\"updated\":5}}}}")
+    let (r, n): (Vec<Row>, i64) = rows(s, bj.NONE, .None, .None, 8)
+    assert n == 3 && r[0].title == "newer" && r[1].title == "older"
+    assert r[1].children == 1 && r[0].children == 0
+    assert r[2].title == "ses_d"
+    let (one, total): (Vec<Row>, i64) = rows(s, bj.NONE, .None, .None, 1)
+    assert total == 3 && one.len() == 1 && one[0].title == "newer"
+    let listed: u32 = s.doc.parse(std.bytes.of_str("{\"ses_b\":{\"id\":\"ses_b\",\"title\":\"stale\",\"projectID\":\"p1\",\"time\":{\"updated\":20}},\"ses_x\":{\"id\":\"ses_x\",\"title\":\"listed only\",\"projectID\":\"p1\",\"time\":{\"updated\":1}},\"ses_y\":{\"id\":\"ses_y\",\"title\":\"archived\",\"projectID\":\"p1\",\"time\":{\"updated\":2,\"archived\":3}},\"ses_z\":{\"id\":\"ses_z\",\"title\":\"other\",\"projectID\":\"p2\",\"time\":{\"updated\":4}}}")) ?? 0
+    let (r2, n2): (Vec<Row>, i64) = rows(s, listed, .None, .None, 8)
+    assert n2 == 5
+    let stale: bool = false
+    let only: bool = false
+    for x in r2 {
+        if x.title == "stale" { stale = true }
+        if x.title == "listed only" { only = true }
+    }
+    assert !stale && only
+    let (r3, n3): (Vec<Row>, i64) = rows(s, listed, .Some("p1"), .None, 8)
+    assert n3 == 1 && r3[0].title == "listed only"
+}
+
+test "pickers follow test_view's pickers case" {
+    let s: bt.Store = bt.Store.new("/w")
+    catalog(mut s, 3, "{\"data\":[{\"id\":\"build\",\"name\":\"Build\",\"mode\":\"primary\"},{\"id\":\"explore\",\"name\":\"Explore\",\"mode\":\"subagent\"},{\"id\":\"plan\",\"name\":\"Plan\",\"mode\":\"all\"},{\"id\":\"title\",\"name\":\"\",\"mode\":\"primary\",\"hidden\":true}]}")
+    catalog(mut s, 9, "{\"data\":[{\"id\":\"big-pickle\",\"providerID\":\"opencode\",\"name\":\"Big Pickle\",\"type\":\"chat\"},{\"id\":\"emb\",\"providerID\":\"x\",\"type\":\"embedding\"},{\"id\":\"a/b\",\"providerID\":\"p\"}]}")
+    catalog(mut s, 4, "{\"data\":[{\"name\":\"init\",\"description\":\"guided AGENTS.md setup\"},{\"name\":\"review\"}]}")
+    let (a, an): (Vec<(str, str)>, i64) = agents(mut s, 8)
+    assert an == 2 && a[0] == ("build", "Build") && a[1].0 == "plan"
+    let (m, mn): (Vec<(str, str)>, i64) = models(mut s, 8)
+    assert mn == 2 && m[0] == ("opencode/big-pickle", "Big Pickle (opencode)") && m[1] == ("p/a/b", "a/b (p)")
+    let (c, cn): (Vec<(str, str)>, i64) = commands(mut s, 8)
+    assert cn == 2 && c[0].1 == "/init - guided AGENTS.md setup" && c[1].1 == "/review"
+    assert agents(mut s, 1).1 == 2
+    assert parse_command(mut s, "/init  make it short") == .Some(("init", "make it short"))
+    assert parse_command(mut s, "/review") == .Some(("review", ""))
+    assert parse_command(mut s, "/nope x") == .None
+    assert parse_command(mut s, "init") == .None && parse_command(mut s, "/") == .None
+}
+
+test "locations follow test_view's locations case" {
+    let s: bt.Store = bt.Store.new("/w")
+    feed(mut s, "{\"type\":\"server.connected\",\"data\":{}}")
+    let rq: Option<bt.Req> = s.take_request()
+    while rq is .Some(r) {
+        let body: str = if r.kind == 9 { "[{\"id\":\"p1\",\"canonical\":\"/w/app\",\"sandboxes\":[\"/w/app-wt\"]},{\"id\":\"p2\",\"canonical\":\"/other\"}]" } else { "{}" }
+        s.complete(r, 200, s.doc.parse(std.bytes.of_str(body)) ?? bj.NONE)
+        rq = s.take_request()
+    }
+    assert project_dir(s, .Some("p1")) == "/w/app" && project_dir(s, .Some("nope")).is_empty() && project_dir(s, .None).is_empty()
+    let listed: u32 = s.doc.parse(std.bytes.of_str("{\"a\":{\"id\":\"a\",\"projectID\":\"p1\",\"location\":{\"directory\":\"/w/app/src/ui\"},\"time\":{\"updated\":3}},\"b\":{\"id\":\"b\",\"projectID\":\"p1\",\"location\":{\"directory\":\"/w/app\"},\"time\":{\"updated\":2}},\"c\":{\"id\":\"c\",\"projectID\":\"p1\",\"location\":{\"directory\":\"/w/app/src/ui\"},\"time\":{\"updated\":1}},\"d\":{\"id\":\"d\",\"projectID\":\"p2\",\"location\":{\"directory\":\"/other/x\"},\"time\":{\"updated\":1}},\"e\":{\"id\":\"e\",\"projectID\":\"p9\",\"location\":{\"directory\":\"/w/app/lib\"},\"time\":{\"updated\":1}},\"k\":{\"id\":\"k\",\"parentID\":\"a\",\"projectID\":\"p1\",\"location\":{\"directory\":\"/w/app/kid\"}}}")) ?? 0
+    let (it, n): (Vec<(str, str)>, i64) = locations(s, listed, .Some("p1"), 8)
+    assert n == 4
+    assert it[0] == ("/w/app", "project root") && it[1] == ("/w/app-wt", "/w/app-wt (sandbox)") && it[2] == ("/w/app/src/ui", "src/ui")
+    let lib: bool = false
+    for x in it { if x == ("/w/app/lib", "lib") { lib = true } }
+    assert lib
+    assert locations(s, listed, .Some("p1"), 1).1 == 4
+    assert locations(s, listed, .Some("nope"), 8).1 == 0 && locations(s, listed, .None, 8).1 == 0
+    let (r, rn): (Vec<Row>, i64) = rows(s, listed, .Some("p1"), .Some("/w/app/src/ui"), 8)
+    assert rn == 2 && r[0].id == "a" && r[1].id == "c"
+    assert rows(s, listed, .Some("p1"), .Some(""), 8).1 == 3
+    let (r2, rn2): (Vec<Row>, i64) = rows(s, listed, .Some("p1"), .Some("/w/app/lib"), 8)
+    assert rn2 == 1 && r2[0].id == "e"
+}
