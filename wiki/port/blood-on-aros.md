@@ -283,5 +283,22 @@ BLOOD=1 test` and `make test` pass (including `fuzz-replay`: store 447
 inputs), `blood/aros.sh aros-x86_64-dell` passes (7 programs,
 `aros_lint` 0 ERR; `glue_store.o` is in the AROS link line and
 `libocore.a`'s `oc_store.o` is never pulled). Nothing was run on the
-Dell in this pass. Next: store-backed `bv` rows/pickers/tab label and
-`bx.decide`.
+Dell in this pass.
+
+## Store-backed bv and bx.decide wired, 2027-01-02
+
+`app/oc_view.c`'s store-backed functions (rows, rows_at, agents,
+models, projects, commands, locations, project_dir, parse_command,
+tab_label) are empty under `-DOC_BLOOD`; `blood/glue_view.c` provides
+them over `bv_store_*` exports that restore a `bt.Store` from the
+snapshot bytes `glue_store` holds, via a read-only `ocb_store_state`
+accessor. `oc_rexx_run`'s decision is `bx.decide` over the same
+snapshot in `blood/glue_rexx.c`; the action (submit, new session,
+abort, select) stays in C. The C's capped-call return is the total,
+not the filled count. See `raw/port/2027-01-02-blood-bv-bx.md`.
+Verification: `blood test` 128 pass, `make BLOOD=1 test` and `make
+test` pass, `blood/aros.sh aros-x86_64-dell` passes (7 programs,
+`aros_lint` 0 ERR). Nothing was run on the Dell in this pass. Next:
+`app/oc_app.c` main loop/pump, `oc_net.c` transport, `oc_ws.c` socket
+part, `oc_mproc.c`/`oc_mfs.c` process/file calls, `worker/ocworker.c`,
+and the Zune GUI.
