@@ -69,6 +69,45 @@ size_t oc_mproc_bytes(const oc_mproc *p) { return p->len; }
 long   oc_mproc_lines(const oc_mproc *p) { return p->tofile ? p->lines : -1; }
 const char *oc_mproc_outerror(const oc_mproc *p) { return p->outerr[0] ? p->outerr : NULL; }
 
+#ifdef OC_BLOOD
+/* The decisions are in Blood under OC_BLOOD (blood/bp.blood +
+ * glue_mproc.c); the C side packs the runs and owns the buffers. */
+int oc_mproc_code_decision(int has_signal, int code);
+int oc_mproc_output_decision(const unsigned char *packed, size_t packed_len,
+                             size_t total, int tofile, size_t from, size_t max,
+                             int *is_err, size_t *n);
+
+int oc_mproc_code(const oc_mproc *p, const char **signal)
+{
+    if (signal) *signal = p->signal[0] ? p->signal : NULL;
+    return oc_mproc_code_decision(p->signal[0] != 0, p->code);
+}
+
+size_t oc_mproc_output(const oc_mproc *p, size_t from, size_t max, const char **stream, const unsigned char **data)
+{
+    if (p->tofile || from >= p->len) return 0;
+    unsigned char *packed = malloc(4 + (size_t)p->nruns * 9);
+    if (!packed) return 0;
+    packed[0] = (unsigned char)p->nruns;
+    packed[1] = (unsigned char)(p->nruns >> 8);
+    packed[2] = (unsigned char)(p->nruns >> 16);
+    packed[3] = (unsigned char)(p->nruns >> 24);
+    for (int i = 0; i < p->nruns; i++) {
+        unsigned char *q = packed + 4 + (size_t)i * 9;
+        q[0] = p->runs[i].err ? 1 : 0;
+        for (int k = 0; k < 8; k++) q[1 + k] = (unsigned char)(p->runs[i].end >> (8 * k));
+    }
+    int is_err = 0;
+    size_t n = 0;
+    int rc = oc_mproc_output_decision(packed, 4 + (size_t)p->nruns * 9,
+                                      p->len, p->tofile, from, max, &is_err, &n);
+    free(packed);
+    if (rc != 0 || !n) return 0;
+    *stream = is_err ? "stderr" : "stdout";
+    *data = p->out + from;
+    return n;
+}
+#else
 int oc_mproc_code(const oc_mproc *p, const char **signal)
 {
     if (signal) *signal = p->signal[0] ? p->signal : NULL;
@@ -92,6 +131,7 @@ size_t oc_mproc_output(const oc_mproc *p, size_t from, size_t max, const char **
     (void)start;
     return 0;
 }
+#endif
 
 /* AROS Shell quoting: "..." with *" and ** inside. In Blood under
  * OC_BLOOD (blood/bp.blood + glue_mproc.c). */
@@ -232,6 +272,15 @@ static int drain(oc_mproc *p, int *fd, int errs)
     return changed;
 }
 
+#ifdef OC_BLOOD
+void oc_mproc_signame(int s, char *buf, size_t n);
+static const char *signame(int s)
+{
+    static char b[16];
+    oc_mproc_signame(s, b, sizeof b);
+    return b;
+}
+#else
 static const char *signame(int s)
 {
     switch (s) {
@@ -245,6 +294,7 @@ static const char *signame(int s)
     default: return "SIGTERM";
     }
 }
+#endif
 
 int oc_mproc_poll(oc_mproc *p)
 {

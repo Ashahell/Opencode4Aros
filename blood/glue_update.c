@@ -1,8 +1,11 @@
-/* glue_update.c - the string decisions of ocore/src/oc_update.c,
+/* glue_update.c - the pure halves of ocore/src/oc_update.c,
  * unchanged, on top of the Blood library (blood/bu.blood):
- * oc_update_cfg_set, oc_update_feed_url, oc_version_cmp and
- * oc_update_host_check. Feed parsing, downloads, the signed
- * message and verification stay in C.
+ * oc_update_cfg_set, oc_update_feed_url, oc_version_cmp,
+ * oc_update_host_check, oc_update_cafile, oc_update_parse,
+ * oc_update_message and the LHA byte helpers (crc16, le16, le32,
+ * safe_rel). Downloads, the SHA-512 and Ed25519 verification,
+ * and file I/O stay in C; jansson stays only as a syntax probe
+ * so oc_update_parse keeps its "not a JSON object (%s)" error.
  *
  * The glue owns every buffer and checks blood_last_trap_code()
  * under the lock (ocb_lock.h) after every Blood call; a trap fails
@@ -11,6 +14,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <jansson.h>
+#include <openssl/evp.h>
+#ifdef __AROS__
+#include <proto/dos.h>
+#else
+#include <sys/stat.h>
+#endif
 #include "oc_update.h"
 #include "ocb.h"
 #include "ocb_lock.h"
@@ -188,4 +198,225 @@ int oc_update_parse_args(oc_update_cfg *cfg, int argc, char **argv,
     static char static_cmd[128];
     if (have_cmd > 0) { snprintf(static_cmd, sizeof static_cmd, "%s", cmdbuf); *cmd = static_cmd; }
     return 0;
+}
+
+/* ---- the remaining pure halves (blood/bu.blood) ---- */
+
+static int bu_fs_exists(const char *p)
+{
+#ifdef __AROS__
+    BPTR l = Lock((CONST_STRPTR)p, SHARED_LOCK);
+    if (l) UnLock(l);
+    return l != BNULL;
+#else
+    struct stat st;
+    return stat(p, &st) == 0;
+#endif
+}
+
+const char *oc_update_cafile(const oc_update_cfg *c, const char *dir, char *buf, size_t cap)
+{
+    if (c->ca[0]) return c->ca;
+    if (!cap) return NULL;
+    int64_t need;
+    ocb_enter();
+    need = bu_join_path((const uint8_t *)dir, strlen(dir),
+                        (const uint8_t *)"cacert.pem", 10, NULL, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || need < 0) return NULL;
+    char *p = malloc((size_t)need + 1);
+    if (!p) return NULL;
+    ocb_enter();
+    int64_t r = bu_join_path((const uint8_t *)dir, strlen(dir),
+                             (const uint8_t *)"cacert.pem", 10, (uint8_t *)p, (size_t)need);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r != need) { free(p); return NULL; }
+    size_t n = (size_t)need < cap - 1 ? (size_t)need : cap - 1;
+    memcpy(buf, p, n);
+    buf[n] = 0;
+    free(p);
+    return bu_fs_exists(buf) ? buf : NULL;
+}
+
+unsigned oc_update_crc16(const unsigned char *p, size_t n, unsigned crc)
+{
+    int64_t r;
+    ocb_enter();
+    r = bu_crc16(p, n, (int64_t)crc);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    return trap != 0 ? crc : (unsigned)r;
+}
+
+unsigned oc_update_le16(const unsigned char *p)
+{
+    int64_t r;
+    ocb_enter();
+    r = bu_le16(p, 2);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    return trap != 0 ? 0 : (unsigned)r;
+}
+
+unsigned long oc_update_le32(const unsigned char *p)
+{
+    int64_t r;
+    ocb_enter();
+    r = bu_le32(p, 4);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    return trap != 0 ? 0 : (unsigned long)r;
+}
+
+int oc_update_safe_rel(const char *r)
+{
+    int64_t v;
+    ocb_enter();
+    v = bu_safe_rel((const uint8_t *)r, strlen(r));
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    return trap != 0 ? 0 : v != 0;
+}
+
+/* Unpack one u32-LE length-prefixed string into dst (cap bytes). */
+static int bu_take_field(const uint8_t *p, size_t total, size_t *at, char *dst, size_t cap)
+{
+    if (*at + 4 > total) return -1;
+    uint32_t l = (uint32_t)p[*at] | ((uint32_t)p[*at + 1] << 8) |
+                 ((uint32_t)p[*at + 2] << 16) | ((uint32_t)p[*at + 3] << 24);
+    *at += 4;
+    if ((size_t)l >= cap || *at + l > total) return -1;
+    memcpy(dst, p + *at, l);
+    dst[l] = 0;
+    *at += l;
+    return 0;
+}
+
+int oc_update_parse(const char *json, size_t len, oc_update *u, char *err, size_t errlen)
+{
+    memset(u, 0, sizeof *u);
+    /* Syntax probe only: keeps the C's jansson error text. */
+    json_error_t je;
+    json_t *o = json_loadb(json, len, 0, &je);
+    if (!json_is_object(o)) {
+        if (err && errlen) snprintf(err, errlen, "feed: not a JSON object (%s)", je.text);
+        json_decref(o);
+        return -1;
+    }
+    json_decref(o);
+    uint8_t ebuf[256];
+    memset(ebuf, 0, sizeof ebuf);
+    int64_t need;
+    ocb_enter();
+    need = bu_parse((const uint8_t *)json, len, NULL, 0, ebuf, sizeof ebuf);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0) { if (err && errlen) snprintf(err, errlen, "feed: bad feed"); return -1; }
+    if (need < 0) {
+        if (err && errlen) {
+            size_t n = strlen((const char *)ebuf);
+            if (n >= errlen) n = errlen - 1;
+            memcpy(err, ebuf, n);
+            err[n] = 0;
+        }
+        return -1;
+    }
+    uint8_t *packed = malloc((size_t)need);
+    if (!packed) { if (err && errlen) snprintf(err, errlen, "out of memory"); return -1; }
+    ocb_enter();
+    int64_t r = bu_parse((const uint8_t *)json, len, packed, (size_t)need, ebuf, sizeof ebuf);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r != need) { free(packed); return -1; }
+    size_t at = 0;
+    int bad = bu_take_field(packed, (size_t)need, &at, u->channel, sizeof u->channel) ||
+              bu_take_field(packed, (size_t)need, &at, u->target, sizeof u->target) ||
+              bu_take_field(packed, (size_t)need, &at, u->version, sizeof u->version) ||
+              bu_take_field(packed, (size_t)need, &at, u->upstream_version, sizeof u->upstream_version) ||
+              bu_take_field(packed, (size_t)need, &at, u->host_min, sizeof u->host_min) ||
+              bu_take_field(packed, (size_t)need, &at, u->host_max, sizeof u->host_max) ||
+              bu_take_field(packed, (size_t)need, &at, u->url, sizeof u->url) ||
+              bu_take_field(packed, (size_t)need, &at, u->sha512, sizeof u->sha512) ||
+              bu_take_field(packed, (size_t)need, &at, u->date, sizeof u->date);
+    if (!bad) {
+        if (at + 4 > (size_t)need) bad = -1;
+        else {
+            uint32_t nl = (uint32_t)packed[at] | ((uint32_t)packed[at + 1] << 8) |
+                          ((uint32_t)packed[at + 2] << 16) | ((uint32_t)packed[at + 3] << 24);
+            at += 4;
+            if (at + nl + 8 + 64 > (size_t)need) bad = -1;
+            else {
+                u->notes = malloc((size_t)nl + 1);
+                if (!u->notes) bad = -1;
+                else {
+                    memcpy(u->notes, packed + at, nl);
+                    u->notes[nl] = 0;
+                    at += nl;
+                    uint64_t sz = 0;
+                    for (int k = 0; k < 8; k++) sz |= (uint64_t)packed[at + k] << (8 * k);
+                    u->size = (unsigned long)sz;
+                    memcpy(u->sig, packed + at + 8, 64);
+                }
+            }
+        }
+    }
+    free(packed);
+    if (bad) {
+        if (err && errlen && !u->notes) snprintf(err, errlen, "out of memory");
+        oc_update_clear(u);
+        return -1;
+    }
+    return 0;
+}
+
+size_t oc_update_message(const oc_update *u, char *buf, size_t cap)
+{
+    const char *notes = u->notes ? u->notes : "";
+    unsigned char md[64];
+    unsigned int mdlen = 0;
+    EVP_Digest(notes, strlen(notes), md, &mdlen, EVP_sha512(), NULL);
+    char nh[129];
+    for (int i = 0; i < 64; i++) snprintf(nh + 2 * i, 3, "%02x", md[i]);
+    nh[128] = 0;
+    int64_t need;
+    ocb_enter();
+    need = bu_message((const uint8_t *)u->channel, strlen(u->channel),
+                      (const uint8_t *)u->target, strlen(u->target),
+                      (const uint8_t *)u->version, strlen(u->version),
+                      (const uint8_t *)u->upstream_version, strlen(u->upstream_version),
+                      (const uint8_t *)u->host_min, strlen(u->host_min),
+                      (const uint8_t *)u->host_max, strlen(u->host_max),
+                      (const uint8_t *)u->url, strlen(u->url),
+                      (const uint8_t *)u->sha512, strlen(u->sha512),
+                      (int64_t)u->size,
+                      (const uint8_t *)u->date, strlen(u->date),
+                      (const uint8_t *)nh, 128, NULL, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || need <= 0) return 0;
+    if (!cap) return (size_t)need;
+    char *p = malloc((size_t)need);
+    if (!p) return 0;
+    ocb_enter();
+    int64_t r = bu_message((const uint8_t *)u->channel, strlen(u->channel),
+                           (const uint8_t *)u->target, strlen(u->target),
+                           (const uint8_t *)u->version, strlen(u->version),
+                           (const uint8_t *)u->upstream_version, strlen(u->upstream_version),
+                           (const uint8_t *)u->host_min, strlen(u->host_min),
+                           (const uint8_t *)u->host_max, strlen(u->host_max),
+                           (const uint8_t *)u->url, strlen(u->url),
+                           (const uint8_t *)u->sha512, strlen(u->sha512),
+                           (int64_t)u->size,
+                           (const uint8_t *)u->date, strlen(u->date),
+                           (const uint8_t *)nh, 128, (uint8_t *)p, (size_t)need);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r != need) { free(p); return 0; }
+    size_t n = (size_t)need < cap - 1 ? (size_t)need : cap - 1;
+    memcpy(buf, p, n);
+    buf[n] = 0;
+    free(p);
+    return (size_t)need;
 }

@@ -405,6 +405,78 @@ pub fn by_model_ref(model: [u8], mut out: [u8]) -> i64 {
     write_out(mut out, s)
 }
 
+priv fn json_text(mut d: bj.Doc, j: u32) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    d.print(j, mut b)
+    b.to_str() ?? "null"
+}
+
+@export("by_create_body")
+pub fn by_create_body(has_title: i64, title: [u8], agent: [u8], model: [u8], location: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let b: u32 = create_body(mut d, if has_title != 0 { .Some(lossy(title)) } else { .None }, lossy(agent), lossy(model), lossy(location))
+    write_out(mut out, json_text(mut d, b))
+}
+
+@export("by_revert_body")
+pub fn by_revert_body(message: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_out(mut out, json_text(mut d, revert_body(mut d, lossy(message))))
+}
+
+@export("by_permit_body")
+pub fn by_permit_body(decision: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_out(mut out, json_text(mut d, permit_body(mut d, lossy(decision))))
+}
+
+@export("by_agent_body")
+pub fn by_agent_body(agent: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_out(mut out, json_text(mut d, agent_body(mut d, lossy(agent))))
+}
+
+@export("by_last_turn")
+pub fn by_last_turn(messages: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let m: u32 = d.parse(messages) ?? return -1
+    let id: Option<str> = last_turn(d, m)
+    let s: str = id ?? return -1
+    write_out(mut out, s)
+}
+
+/// Prompt body over bytes: `picked` is a u32-LE count then
+/// length-prefixed names; `attached` is the JSON text of the
+/// attached object (empty when none). Returns the body JSON.
+@export("by_prompt_body")
+pub fn by_prompt_body(text: [u8], has_dir: i64, dir: [u8], picked: [u8], attached: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let att: u32 = if attached.is_empty() { bj.NONE } else { d.parse(attached) ?? bj.NONE }
+    let names: Vec<str> = []
+    if picked.len() >= 4 {
+        let n: u64 = (picked[0].to_u64() | (picked[1].to_u64() << 8) | (picked[2].to_u64() << 16) | (picked[3].to_u64() << 24))
+        let at: u64 = 4
+        for _ in 0..n {
+            if at + 4 > picked.len() { break }
+            let l: u64 = (picked[at].to_u64() | (picked[at + 1].to_u64() << 8) | (picked[at + 2].to_u64() << 16) | (picked[at + 3].to_u64() << 24))
+            at += 4
+            if at + l > picked.len() { break }
+            let b: std.bytes.Bytes = std.bytes.Bytes.new()
+            b.push_bytes(picked[at..at + l])
+            names.push(b.into_str_lossy())
+            at += l
+        }
+    }
+    let attached_list: Vec<(str, u32)> = []
+    if att != bj.NONE && d.is_obj(att) {
+        for i in 0..d.len(att) {
+            attached_list.push((d.key_at(att, i).clone(), d.at(att, i)))
+        }
+    }
+    let b: u32 = prompt_body(mut d, lossy(text), if has_dir != 0 { .Some(lossy(dir)) } else { .None }, names, attached_list)
+    write_out(mut out, json_text(mut d, b))
+}
+
 test "by exports follow the C signatures" {
     let out: [u8; 256] = [0; 256]
     assert by_session_path(std.bytes.of_str("ses/a b"), std.bytes.of_str("/prompt"), mut out) == 31
@@ -423,4 +495,13 @@ test "by exports follow the C signatures" {
     assert by_permit_ok(std.bytes.of_str("once")) == 1 && by_permit_ok(std.bytes.of_str("never")) == 0
     assert by_model_ref(std.bytes.of_str("anthropic/claude-4"), mut out) == 42
     assert by_model_ref(std.bytes.of_str("noslash"), mut out) == -1
+    assert by_create_body(1, std.bytes.of_str("T"), std.bytes.of_str("build"), std.bytes.of_str("anthropic/claude-4"), std.bytes.of_str("/w"), mut out) > 0 && out[1] == 34
+    assert by_revert_body(std.bytes.of_str("m9"), mut out) > 0
+    assert by_permit_body(std.bytes.of_str("always"), mut out) > 0
+    assert by_agent_body(std.bytes.of_str("build"), mut out) > 0
+    assert by_last_turn(std.bytes.of_str("[{\"type\":\"user\",\"id\":\"u2\"}]"), mut out) == 2 && out[0] == 117
+    assert by_last_turn(std.bytes.of_str("[]"), mut out) == -1
+    let packed: Vec<u8> = [1, 0, 0, 0, 5, 0, 0, 0, 97, 46, 116, 120, 116]
+    let pr: i64 = by_prompt_body(std.bytes.of_str("do @a.txt"), 1, std.bytes.of_str("/w"), packed, std.bytes.of_str(""), mut out)
+    assert pr > 0 && out[0] == 123
 }

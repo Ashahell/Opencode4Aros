@@ -107,9 +107,14 @@ priv fn hex_val(b: u8) -> i64 {
 }
 
 /// Like oc_update_parse over bj.Doc: (Some(update), "") or
-/// (None, the C's error string).
+/// (None, the C's error string). Over bytes, so a bad size is
+/// refused as the C's json_is_integer check refuses it.
 pub fn parse(mut d: bj.Doc, text: str) -> (Option<Update>, str) {
-    let o: u32 = d.parse(std.bytes.of_str(text)) ?? bj.NONE
+    parse_b(mut d, std.bytes.of_str(text))
+}
+
+pub fn parse_b(mut d: bj.Doc, bytes: [u8]) -> (Option<Update>, str) {
+    let o: u32 = d.parse(bytes) ?? bj.NONE
     if !d.is_obj(o) { return (.None, "feed: not a JSON object") }
     let (channel, e1): (str, str) = getstr(d, o, "channel", 32, true)
     if !e1.is_empty() { return (.None, e1) }
@@ -132,8 +137,20 @@ pub fn parse(mut d: bj.Doc, text: str) -> (Option<Update>, str) {
     let (sig_text, e10): (str, str) = getstr(d, o, "sig", 160, true)
     if !e10.is_empty() { return (.None, e10) }
     let size_v: u32 = d.get(o, "size")
-    let n: f64 = if d.is_num(size_v) { d.num_of(size_v) } else { -1.0f64 }
-    if !d.is_num(size_v) || n < 0.0f64 || n > ARCHIVE_MAX.to_f64() || n != n.to_i64().to_f64() {
+    // The C's json_is_integer: a digit-only integer text, no sign,
+    // fraction or exponent, in range.
+    let size_text: str = if d.is_num(size_v) { d.num_text(size_v) } else { "" }
+    let size_bad: bool = size_text.is_empty()
+    let size: i64 = 0
+    if !size_bad {
+        for i in 0..size_text.len() {
+            let b: u8 = size_text.byte(i)
+            if b < 48 || b > 57 { size_bad = true; break }
+            size = size * 10 + (b.to_i64() - 48)
+            if size > ARCHIVE_MAX { size_bad = true; break }
+        }
+    }
+    if size_bad {
         return (.None, "feed: bad size")
     }
     let notes_v: u32 = d.get(o, "notes")
@@ -147,7 +164,7 @@ pub fn parse(mut d: bj.Doc, text: str) -> (Option<Update>, str) {
         if hi < 0 || lo < 0 { return (.None, "feed: bad sig") }
         sig.push((hi * 16 + lo).to_u8())
     }
-    (.Some(Update { channel: channel, target: target, version: version, upstream_version: upstream, host_min: hmin, host_max: hmax, url: url, sha512: sha512, date: date, size: n.to_i64(), notes: notes, sig: sig }), "")
+    (.Some(Update { channel: channel, target: target, version: version, upstream_version: upstream, host_min: hmin, host_max: hmax, url: url, sha512: sha512, date: date, size: size, notes: notes, sig: sig }), "")
 }
 
 /// Like oc_version_cmp: dotted versions, a suffix sorts before the
@@ -204,24 +221,25 @@ pub fn host_check(min: str, max: str, server: Option<str>) -> i64 {
         if server is .Some(sv) { .Some(std.bytes.of_str(sv)) } else { .None })
 }
 
-/// Like safe_rel: no empty parts, ".", "..", ":", backslash, ".files",
-/// or ".ready".
-pub fn safe_rel(r: str) -> bool {
+/// Like safe_rel over bytes: no empty parts, ".", "..", ":", backslash,
+/// ".files", or ".ready".
+priv fn safe_rel_b(r: [u8]) -> bool {
     if r.is_empty() { return false }
-    for i in 0..r.len() {
-        if r.byte(i) == 58 || r.byte(i) == 92 { return false }
-    }
+    for b in r { if b == 58 || b == 92 { return false } }
     let start: u64 = 0
     while start <= r.len() {
         let end: u64 = start
-        while end < r.len() && r.byte(end) != 47 { end += 1 }
+        while end < r.len() && r[end] != 47 { end += 1 }
         let n: u64 = end - start
-        if n == 0 || (n == 1 && r.byte(start) == 46) || (n == 2 && r.byte(start) == 46 && r.byte(start + 1) == 46) { return false }
+        if n == 0 || (n == 1 && r[start] == 46) || (n == 2 && r[start] == 46 && r[start + 1] == 46) { return false }
         if end >= r.len() { break }
         start = end + 1
     }
-    r != ".files" && r != ".ready"
+    !(r.len() == 6 && r[0] == 46 && r[1] == 102 && r[2] == 105 && r[3] == 108 && r[4] == 101 && r[5] == 115) &&
+    !(r.len() == 6 && r[0] == 46 && r[1] == 114 && r[2] == 101 && r[3] == 97 && r[4] == 100 && r[5] == 121)
 }
+
+pub fn safe_rel(r: str) -> bool { safe_rel_b(std.bytes.of_str(r)) }
 
 /// Like crc16 (CRC-16/MODBUS, reflected 0xA001).
 pub fn crc16(p: [u8], crc: u64) -> u64 {
@@ -304,20 +322,35 @@ pub fn cafile(ca: str, dir: str, exists: bool) -> Option<str> {
     if exists { .Some(join_path(dir, "cacert.pem")) } else { .None }
 }
 
+/// Like oc_update_message's layout over bytes: the header then
+/// k=v lines in the C's order. `notes_sha512` is the hex digest
+/// of the notes (SHA-512 stays in C). None when any value holds
+/// CR/LF.
+priv fn message_b(channel: [u8], target: [u8], version: [u8], upstream: [u8], hmin: [u8], hmax: [u8], url: [u8], sha512: [u8], size: i64, date: [u8], notes_sha512: [u8]) -> Option<Vec<u8>> {
+    let vals: Vec<[u8]> = [channel, target, version, upstream, hmin, hmax, url, sha512, std.bytes.of_str("${size}"), date, notes_sha512]
+    for v in vals {
+        for b in v { if b == 13 || b == 10 { return .None } }
+    }
+    let keys: Vec<[u8]> = [std.bytes.of_str("channel"), std.bytes.of_str("target"), std.bytes.of_str("version"), std.bytes.of_str("upstream_version"), std.bytes.of_str("host_min"), std.bytes.of_str("host_max"), std.bytes.of_str("url"), std.bytes.of_str("sha512"), std.bytes.of_str("size"), std.bytes.of_str("date"), std.bytes.of_str("notes_sha512")]
+    let out: Vec<u8> = []
+    for b in std.bytes.of_str("opencode-aros-update/1\n") { out.push(b) }
+    for i in 0..keys.len() {
+        for b in keys[i] { out.push(b) }
+        out.push(61)
+        for b in vals[i] { out.push(b) }
+        out.push(10)
+    }
+    .Some(out)
+}
+
 /// Like oc_update_message's layout: the header then k=v lines
 /// in the C's order. `notes_sha512` is the hex digest of the
 /// notes (SHA-512 stays in C). None when any value holds CR/LF.
 pub fn message(u: Update, notes_sha512: str) -> Option<str> {
-    let keys: Vec<str> = ["channel", "target", "version", "upstream_version", "host_min", "host_max", "url", "sha512", "size", "date", "notes_sha512"]
-    let vals: Vec<str> = [u.channel.clone(), u.target.clone(), u.version.clone(), u.upstream_version.clone(), u.host_min.clone(), u.host_max.clone(), u.url.clone(), u.sha512.clone(), "${u.size}", u.date.clone(), notes_sha512.clone()]
-    for v in vals {
-        if v.contains("\r") || v.contains("\n") { return .None }
-    }
-    let out: str = "opencode-aros-update/1\n"
-    for i in 0..keys.len() {
-        out = br.put(out, "${keys[i].clone()}=${vals[i].clone()}\n")
-    }
-    .Some(out)
+    let bytes: Vec<u8> = message_b(std.bytes.of_str(u.channel), std.bytes.of_str(u.target), std.bytes.of_str(u.version), std.bytes.of_str(u.upstream_version), std.bytes.of_str(u.host_min), std.bytes.of_str(u.host_max), std.bytes.of_str(u.url), std.bytes.of_str(u.sha512), u.size, std.bytes.of_str(u.date), std.bytes.of_str(notes_sha512)) ?? return .None
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_bytes(bytes)
+    .Some(b.into_str_lossy())
 }
 
 test "join_path, cafile and message follow the C" {
@@ -399,4 +432,106 @@ test "bu exports follow the C signatures" {
     let out: [u8; 128] = [0; 128]
     let r: i64 = bu_feed_url(std.bytes.of_str("https://x/{channel}/{target}.json"), std.bytes.of_str("stable"), std.bytes.of_str("aros-x86_64"), mut out)
     assert r == 33 && out[10] == 115
+}
+
+priv fn join_path_b(dir: [u8], rel: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for b in dir { out.push(b) }
+    if !dir.is_empty() && dir[dir.len() - 1] != 58 && dir[dir.len() - 1] != 47 { out.push(47) }
+    for b in rel { out.push(b) }
+    out
+}
+
+@export("bu_join_path")
+pub fn bu_join_path(dir: [u8], rel: [u8], mut out: [u8]) -> i64 {
+    let bytes: Vec<u8> = join_path_b(dir, rel)
+    if bytes.len() > out.len() { return bytes.len().to_i64() }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    bytes.len().to_i64()
+}
+
+@export("bu_safe_rel")
+pub fn bu_safe_rel(r: [u8]) -> i64 { if safe_rel_b(r) { 1 } else { 0 } }
+
+@export("bu_crc16")
+pub fn bu_crc16(p: [u8], crc: i64) -> i64 { crc16(p, if crc < 0 { 0 } else { crc.to_u64() }).to_i64() }
+
+@export("bu_le16")
+pub fn bu_le16(p: [u8]) -> i64 { if p.len() < 2 { 0 } else { le16(p).to_i64() } }
+
+@export("bu_le32")
+pub fn bu_le32(p: [u8]) -> i64 { if p.len() < 4 { 0 } else { le32(p).to_i64() } }
+
+@export("bu_message")
+pub fn bu_message(channel: [u8], target: [u8], version: [u8], upstream: [u8], hmin: [u8], hmax: [u8], url: [u8], sha512: [u8], size: i64, date: [u8], notes_sha512: [u8], mut out: [u8]) -> i64 {
+    let bytes: Vec<u8> = message_b(channel, target, version, upstream, hmin, hmax, url, sha512, size, date, notes_sha512) ?? return 0
+    if bytes.len() > out.len() { return bytes.len().to_i64() }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    bytes.len().to_i64()
+}
+
+priv fn push_u32(mut v: Vec<u8>, n: u64) {
+    v.push((n & 255).to_u8())
+    v.push(((n >> 8) & 255).to_u8())
+    v.push(((n >> 16) & 255).to_u8())
+    v.push(((n >> 24) & 255).to_u8())
+}
+
+priv fn push_field(mut v: Vec<u8>, s: str) {
+    let bytes: Vec<u8> = std.bytes.of_str(s)
+    push_u32(mut v, bytes.len())
+    for b in bytes { v.push(b) }
+}
+
+/// Parse a feed over bytes. On success returns the packed length
+/// (u32-LE length-prefixed channel, target, version,
+/// upstream_version, host_min, host_max, url, sha512, date, notes,
+/// then u64-LE size, then 64 sig bytes) and writes it when `packed`
+/// is big enough; the size-first call returns the length. On
+/// failure writes the C error into `err` (truncated, no NUL) and
+/// returns -1. The syntax check is the caller's: the C keeps
+/// jansson only to keep its "not a JSON object (%s)" error.
+@export("bu_parse")
+pub fn bu_parse(json: [u8], mut packed: [u8], mut err: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let (u, e): (Option<Update>, str) = parse_b(mut d, json)
+    let x: Update = u ?? {
+        let bytes: Vec<u8> = std.bytes.of_str(e)
+        let take: u64 = if bytes.len() < err.len() { bytes.len() } else { err.len() }
+        for i in 0..take { err[i] = bytes[i] }
+        return -1
+    }
+    let v: Vec<u8> = []
+    push_field(mut v, x.channel)
+    push_field(mut v, x.target)
+    push_field(mut v, x.version)
+    push_field(mut v, x.upstream_version)
+    push_field(mut v, x.host_min)
+    push_field(mut v, x.host_max)
+    push_field(mut v, x.url)
+    push_field(mut v, x.sha512)
+    push_field(mut v, x.date)
+    push_field(mut v, x.notes)
+    for k in 0..8 { v.push(((x.size.to_u64() >> (k * 8)) & 255).to_u8()) }
+    for b in x.sig { v.push(b) }
+    if v.len() > packed.len() { return v.len().to_i64() }
+    for i in 0..v.len() { packed[i] = v[i] }
+    v.len().to_i64()
+}
+
+test "bu byte exports follow the C" {
+    assert bu_safe_rel(std.bytes.of_str("a/b")) == 1 && bu_safe_rel(std.bytes.of_str("a/../b")) == 0 && bu_safe_rel(std.bytes.of_str(".files")) == 0
+    assert bu_crc16([123, 34, 255], 0xffff) == 0x3959
+    assert bu_le16([0x34, 0x12]) == 0x1234 && bu_le32([0x78, 0x56, 0x34, 0x12]) == 0x12345678
+    let out: [u8; 256] = [0; 256]
+    let r: i64 = bu_message(std.bytes.of_str("beta"), std.bytes.of_str("x"), std.bytes.of_str("1.2.3"), std.bytes.of_str(""), std.bytes.of_str(""), std.bytes.of_str(""), std.bytes.of_str("http://h/a.lha"), std.bytes.of_str("aa"), 5, std.bytes.of_str(""), std.bytes.of_str("deadbeef"), mut out)
+    assert r > 0 && out[0] == 111 && out[(r - 1).to_u64()] == 10
+    assert bu_message(std.bytes.of_str("a\nb"), std.bytes.of_str("x"), std.bytes.of_str("1"), std.bytes.of_str(""), std.bytes.of_str(""), std.bytes.of_str(""), std.bytes.of_str("u"), std.bytes.of_str("s"), 1, std.bytes.of_str(""), std.bytes.of_str("x"), mut out) == 0
+    let hex128: str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    let packed: [u8; 1024] = [0; 1024]
+    let err: [u8; 128] = [0; 128]
+    let pr: i64 = bu_parse(std.bytes.of_str("{\"channel\":\"dev\",\"target\":\"t\",\"version\":\"1\",\"url\":\"u\",\"sha512\":\"${hex128}\",\"size\":123,\"sig\":\"${hex128}\" }"), mut packed, mut err)
+    assert pr > 0 && packed[0] == 3 && packed[4] == 100
+    let bad: i64 = bu_parse(std.bytes.of_str("{\"channel\":\"dev\",\"target\":\"t\",\"version\":\"1\",\"url\":\"u\",\"sha512\":\"${hex128}\",\"size\":1.0,\"sig\":\"${hex128}\"}"), mut packed, mut err)
+    assert bad == -1 && err[0] == 102
 }

@@ -188,6 +188,7 @@ void oc_update_feed_url(const oc_update_cfg *c, const char *target, char *out, s
 
 #endif /* OC_BLOOD */
 
+#ifndef OC_BLOOD
 const char *oc_update_cafile(const oc_update_cfg *c, const char *dir, char *buf, size_t cap)
 {
     if (c->ca[0]) return c->ca;
@@ -195,8 +196,11 @@ const char *oc_update_cafile(const oc_update_cfg *c, const char *dir, char *buf,
     return fs_exists(buf) ? buf : NULL;
 }
 
+#endif /* OC_BLOOD */
+
 /* ---------------------------------------------------------------- feed */
 
+#ifndef OC_BLOOD
 static int getstr(json_t *o, const char *k, char *out, size_t cap, int need, char *err, size_t errlen)
 {
     json_t *v = json_object_get(o, k);
@@ -248,6 +252,7 @@ out:
     if (r) oc_update_clear(u);
     return r;
 }
+#endif /* OC_BLOOD */
 
 void oc_update_clear(oc_update *u)
 {
@@ -255,6 +260,7 @@ void oc_update_clear(oc_update *u)
     memset(u, 0, sizeof *u);
 }
 
+#ifndef OC_BLOOD
 size_t oc_update_message(const oc_update *u, char *buf, size_t cap)
 {
     char size[24], nh[129];
@@ -275,6 +281,7 @@ size_t oc_update_message(const oc_update *u, char *buf, size_t cap)
     }
     return n;
 }
+#endif /* OC_BLOOD */
 
 int oc_update_verify(const oc_update *u, const uint8_t pub[32])
 {
@@ -438,6 +445,17 @@ int oc_update_check(const char *feed_url, const char *cafile, const uint8_t pub[
 
 /* ---------------------------------------------------------------- LHA (-lh0- and -lh5-, level 2) */
 
+#ifdef OC_BLOOD
+/* In Blood under OC_BLOOD (blood/bu.blood + glue_update.c). */
+unsigned oc_update_crc16(const unsigned char *p, size_t n, unsigned crc);
+unsigned oc_update_le16(const unsigned char *p);
+unsigned long oc_update_le32(const unsigned char *p);
+int oc_update_safe_rel(const char *r);
+static unsigned crc16(const unsigned char *p, size_t n, unsigned crc) { return oc_update_crc16(p, n, crc); }
+static unsigned le16(const unsigned char *p) { return oc_update_le16(p); }
+static unsigned long le32(const unsigned char *p) { return oc_update_le32(p); }
+static int safe_rel(const char *r) { return oc_update_safe_rel(r); }
+#else
 static unsigned crc16(const unsigned char *p, size_t n, unsigned crc)
 {
     while (n--) {
@@ -465,6 +483,7 @@ static int safe_rel(const char *r)
     }
     return strcmp(r, ".files") && strcmp(r, ".ready");
 }
+#endif /* OC_BLOOD */
 
 #ifndef OC_BLOOD
 /* -lh5- (LZSS, 8 KB window, static Huffman blocks; tools/lha/lh5enc.c writes it), decoded as

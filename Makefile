@@ -39,7 +39,7 @@ B        := build/host
 # (blood/ocb_lock.c). Output goes to build/host-blood. The *_tsan programs stay C: they do not
 # use HOSTCFLAGS.
 BLOOD_BIN ?= $(HOME)/.blood/bin/blood
-BLOOD_SRC := blood/package.blood blood/bd.blood blood/bs.blood blood/bl.blood blood/bw.blood blood/br.blood blood/bm.blood blood/bp.blood blood/bu.blood blood/bc.blood blood/bq.blood blood/be.blood blood/by.blood
+BLOOD_SRC := blood/package.blood blood/ba.blood blood/bb.blood blood/bc.blood blood/bd.blood blood/be.blood blood/bf.blood blood/bj.blood blood/bl.blood blood/bm.blood blood/bo.blood blood/bp.blood blood/bq.blood blood/br.blood blood/bs.blood blood/bt.blood blood/bu.blood blood/bv.blood blood/bw.blood blood/bx.blood blood/by.blood blood/bz.blood
 ifeq ($(BLOOD),1)
 B          := build/host-blood
 HOSTCFLAGS += -DOC_BLOOD
@@ -136,7 +136,10 @@ $(B)/glue_view.o: blood/glue_view.c blood/ocb_lock.h app/oc_view.h $(BLOOD_OUT)/
 $(B)/glue_app.o: blood/glue_app.c blood/ocb_lock.h ocore/include/oc_rt.h $(BLOOD_OUT)/ocb.h | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -I$(BLOOD_OUT) -c $< -o $@
 
-$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/glue_lh5.o $(B)/glue_ws.o $(B)/glue_mfs.o $(B)/glue_mproc.o $(B)/glue_update.o $(B)/glue_why.o $(B)/glue_noise.o $(B)/glue_conn.o $(B)/glue_app.o $(B)/glue_view.o $(B)/glue_local.o $(B)/glue_form.o $(B)/ocb_lock.o
+$(B)/glue_rt.o: blood/glue_rt.c blood/ocb_lock.h ocore/include/oc_rt.h $(BLOOD_OUT)/ocb.h | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -I$(BLOOD_OUT) -c $< -o $@
+
+$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/glue_lh5.o $(B)/glue_ws.o $(B)/glue_mfs.o $(B)/glue_mproc.o $(B)/glue_update.o $(B)/glue_why.o $(B)/glue_noise.o $(B)/glue_conn.o $(B)/glue_app.o $(B)/glue_view.o $(B)/glue_local.o $(B)/glue_form.o $(B)/glue_rt.o $(B)/ocb_lock.o
 	rm -f $@ && ar rcs $@ $^
 
 # make BLOOD=1 blood-locktest: two tasks, one in the diff and one in the parser. The second
@@ -179,17 +182,17 @@ blood-storetest: $(B)/storerun-c $(B)/storerun
 	$(B)/storerun <$(B)/store.cases >$(B)/store.blood.out
 	python3 blood/storecases.py diff $(B)/store.cases $(B)/store.c.out $(B)/store.blood.out
 
-$(B)/test_rt: tests/unit/test_rt.c ocore/src/oc_rt.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ $(HOSTLIBS) -o $@
+$(B)/test_rt: tests/unit/test_rt.c ocore/src/oc_rt.c $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
-$(B)/test_golden: tests/unit/test_golden.c $(GOLDEN)/oc_types.c $(GOLDEN)/oc_api.c ocore/src/oc_rt.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -I$(GOLDEN) -Itests/unit $^ $(HOSTLIBS) -o $@
+$(B)/test_golden: tests/unit/test_golden.c $(GOLDEN)/oc_types.c $(GOLDEN)/oc_api.c ocore/src/oc_rt.c $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -I$(GOLDEN) -Itests/unit $^ $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
 $(B)/test_noise: tests/unit/test_noise.c ocore/src/oc_noise.c $(BLOOD_TEST) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include $^ $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
-$(B)/test_replay: tests/unit/test_replay.c $(GEN_SRC) ocore/src/oc_rt.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Itests/unit $^ $(HOSTLIBS) -o $@
+$(B)/test_replay: tests/unit/test_replay.c $(GEN_SRC) ocore/src/oc_rt.c $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Itests/unit $^ $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
 $(B)/test_mfs: tests/unit/test_mfs.c ocore/src/oc_mfs.c $(BLOOD_TEST) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ $(HOSTLIBS) $(BLOOD_LINK) -o $@
@@ -379,6 +382,8 @@ FZ_view   := app/oc_view.c app/oc_form.c ocore/src/oc_store.c ocore/src/oc_rt.c
 FZ_mfs    := ocore/src/oc_mfs.c
 # replay_sse, replay_diff and the two update targets link the Blood modules under BLOOD=1,
 # like the test programs; the fuzz_ libFuzzer binaries stay C, as they always were
+FZBLOOD_event  := $(BLOOD_TEST)
+FZBLOOD_decode := $(BLOOD_TEST)
 FZBLOOD_sse    := $(BLOOD_TEST)
 FZBLOOD_diff   := $(BLOOD_TEST)
 FZBLOOD_update := $(BLOOD_TEST)

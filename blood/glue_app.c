@@ -687,3 +687,126 @@ int app_watch(const char *perms, size_t len, int has_prev, int prev_run,
     free(out);
     return count;
 }
+
+/* ---- JSON body builders (blood/by.blood): Blood builds the body
+ * as JSON text, the glue loads it back. A trap or a bad return
+ * gives NULL and the caller falls back to a minimal body. ---- */
+
+static json_t *json_from_blood(int64_t (*fn)(const uint8_t *, size_t, uint8_t *, size_t),
+                               const char *s, size_t len)
+{
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = fn((const uint8_t *)(s ? s : ""), len, (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r < 0) return NULL;
+    uint8_t *out = malloc((size_t)r + 1);
+    if (!out) return NULL;
+    ocb_enter();
+    int64_t r2 = fn((const uint8_t *)(s ? s : ""), len, out, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != r) { free(out); return NULL; }
+    out[r] = 0;
+    json_t *j = json_loadb((const char *)out, (size_t)r, 0, NULL);
+    free(out);
+    return j;
+}
+
+json_t *app_create_body(const char *title, const char *agent, const char *model, const char *location)
+{
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = by_create_body(title ? 1 : 0, (const uint8_t *)(title ? title : ""), title ? strlen(title) : 0,
+                       (const uint8_t *)(agent ? agent : ""), agent ? strlen(agent) : 0,
+                       (const uint8_t *)(model ? model : ""), model ? strlen(model) : 0,
+                       (const uint8_t *)(location ? location : ""), location ? strlen(location) : 0,
+                       (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r < 0) return NULL;
+    uint8_t *out = malloc((size_t)r + 1);
+    if (!out) return NULL;
+    ocb_enter();
+    int64_t r2 = by_create_body(title ? 1 : 0, (const uint8_t *)(title ? title : ""), title ? strlen(title) : 0,
+                                (const uint8_t *)(agent ? agent : ""), agent ? strlen(agent) : 0,
+                                (const uint8_t *)(model ? model : ""), model ? strlen(model) : 0,
+                                (const uint8_t *)(location ? location : ""), location ? strlen(location) : 0,
+                                out, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != r) { free(out); return NULL; }
+    out[r] = 0;
+    json_t *j = json_loadb((const char *)out, (size_t)r, 0, NULL);
+    free(out);
+    return j;
+}
+
+json_t *app_revert_body(const char *message)
+{
+    return json_from_blood(by_revert_body, message, message ? strlen(message) : 0);
+}
+
+json_t *app_permit_body(const char *decision)
+{
+    return json_from_blood(by_permit_body, decision, decision ? strlen(decision) : 0);
+}
+
+json_t *app_agent_body(const char *agent)
+{
+    return json_from_blood(by_agent_body, agent, agent ? strlen(agent) : 0);
+}
+
+json_t *app_prompt_body(const char *text, const char *dir,
+                        const uint8_t *picked, size_t picked_len,
+                        const char *attached, size_t attached_len)
+{
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = by_prompt_body((const uint8_t *)(text ? text : ""), text ? strlen(text) : 0,
+                       dir ? 1 : 0, (const uint8_t *)(dir ? dir : ""), dir ? strlen(dir) : 0,
+                       picked, picked_len, (const uint8_t *)(attached ? attached : ""), attached_len,
+                       (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r < 0) return NULL;
+    uint8_t *out = malloc((size_t)r + 1);
+    if (!out) return NULL;
+    ocb_enter();
+    int64_t r2 = by_prompt_body((const uint8_t *)(text ? text : ""), text ? strlen(text) : 0,
+                                dir ? 1 : 0, (const uint8_t *)(dir ? dir : ""), dir ? strlen(dir) : 0,
+                                picked, picked_len, (const uint8_t *)(attached ? attached : ""), attached_len,
+                                out, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != r) { free(out); return NULL; }
+    out[r] = 0;
+    json_t *j = json_loadb((const char *)out, (size_t)r, 0, NULL);
+    free(out);
+    return j;
+}
+
+/* The last user message's id, malloc'd, or NULL. */
+char *app_last_turn_dup(const char *messages, size_t len)
+{
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = by_last_turn((const uint8_t *)(messages ? messages : ""), len, (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r < 0) return NULL;
+    char *out = malloc((size_t)r + 1);
+    if (!out) return NULL;
+    ocb_enter();
+    int64_t r2 = by_last_turn((const uint8_t *)(messages ? messages : ""), len, (uint8_t *)out, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != r) { free(out); return NULL; }
+    out[r] = 0;
+    return out;
+}

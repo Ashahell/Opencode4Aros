@@ -169,11 +169,28 @@ int oc_call(oc_client *c, const oc_req *rq, json_t **out, oc_bytes *bytes, oc_er
     }
     if (r.status < 200 || r.status > 299) {
         err->http_status = r.status;
+#ifdef OC_BLOOD
+        /* The decision is in Blood under OC_BLOOD (blood/br.blood +
+         * glue_rt.c); the string pointers stay in this json_t. */
+        void oc_call_error_decision(json_t *j, long status, int *kind, int *has_tag, int *has_msg);
+        int kind, has_tag, has_msg;
+        oc_call_error_decision(r.json, r.status, &kind, &has_tag, &has_msg);
+        err->kind = kind;
+        if (has_tag) {
+            json_t *tag = json_object_get(r.json, "_tag");
+            if (json_is_string(tag)) err->tag = json_string_value(tag);
+        }
+        if (has_msg) {
+            json_t *msg = json_object_get(r.json, "message");
+            if (json_is_string(msg)) err->message = json_string_value(msg);
+        }
+#else
         err->kind = OC_ERR_STATUS;
         json_t *tag = r.json ? json_object_get(r.json, "_tag") : NULL;
         if (json_is_string(tag)) { err->kind = OC_ERR_DECLARED; err->tag = json_string_value(tag); }
         json_t *msg = r.json ? json_object_get(r.json, "message") : NULL;
         if (json_is_string(msg)) err->message = json_string_value(msg);
+#endif
         *out = r.json;                  /* caller may inspect the declared error body */
         oc_bytes_free(&r.bytes);
         return -1;

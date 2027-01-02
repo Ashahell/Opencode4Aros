@@ -168,6 +168,22 @@ pub fn call_error(d: bj.Doc, status: i64, body: u32) -> CallErr {
     }
 }
 
+/// ---- C interface (glue_rt.c): the non-2xx decision over the
+/// dumped body bytes. Returns kind | (has_tag << 4) | (has_message
+/// << 5), using the same kinds as oc_err; the C keeps the string
+/// pointers into its json_t. A body that does not parse decides
+/// as no body.
+@export("br_call_error_decision")
+pub fn br_call_error_decision(body: [u8], status: i64) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let j: u32 = d.parse(body) ?? bj.NONE
+    let e: CallErr = call_error(d, status, j)
+    let r: i64 = e.kind
+    if e.tag is .Some(_) { r |= 16 }
+    if e.message is .Some(_) { r |= 32 }
+    r
+}
+
 test "call_error follows oc_call's error decision" {
     let d: bj.Doc = bj.Doc.new()
     let declared: u32 = d.parse(std.bytes.of_str("{\"_tag\":\"Bad\",\"message\":\"no\"}")) ?? 0
@@ -178,4 +194,7 @@ test "call_error follows oc_call's error decision" {
     assert e2.kind == ERR_STATUS && e2.tag == .None && e2.message == .Some("oops")
     let e3: CallErr = call_error(d, 404, bj.NONE)
     assert e3.kind == ERR_STATUS && e3.tag == .None && e3.message == .None
+    assert br_call_error_decision(std.bytes.of_str("{\"_tag\":\"Bad\",\"message\":\"no\"}"), 400) == (ERR_DECLARED | 16 | 32)
+    assert br_call_error_decision(std.bytes.of_str("{\"message\":\"oops\"}"), 500) == (ERR_STATUS | 32)
+    assert br_call_error_decision(std.bytes.of_str(""), 404) == ERR_STATUS
 }

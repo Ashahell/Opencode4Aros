@@ -686,6 +686,13 @@ void app_list_dir_url(oc_buf *q, const char *dir, const char *path);
 void app_read_file_url(oc_buf *q, const char *dir, const char *path);
 void app_permit_url(char *path, size_t n, const char *selected, const char *request);
 int app_permit_decision_ok(const char *decision);
+json_t *app_create_body(const char *title, const char *agent, const char *model, const char *location);
+json_t *app_prompt_body(const char *text, const char *dir, const unsigned char *picked, size_t picked_len,
+                        const char *attached, size_t attached_len);
+json_t *app_revert_body(const char *message);
+json_t *app_permit_body(const char *decision);
+json_t *app_agent_body(const char *agent);
+char *app_last_turn_dup(const char *messages, size_t len);
 #else
 static void app_diff_turn_url(oc_buf *q, const char *selected, const char *from);
 static void app_diff_working_url(oc_buf *q, const char *dir);
@@ -718,6 +725,13 @@ static json_t *model_ref(const char *model)
 
 #endif /* OC_BLOOD */
 
+#ifdef OC_BLOOD
+static json_t *create_body(oc_app *a, const char *title)
+{
+    json_t *b = app_create_body(title, a->agent, a->model, a->location);
+    return b ? b : json_object();
+}
+#else
 static json_t *create_body(oc_app *a, const char *title)
 {
     json_t *b = json_object();
@@ -728,6 +742,7 @@ static json_t *create_body(oc_app *a, const char *title)
     if (*a->location) json_object_set_new(b, "location", json_pack("{s:s}", "directory", a->location));
     return b;
 }
+#endif
 
 int oc_app_new_session(oc_app *a, const char *title)
 {
@@ -759,6 +774,57 @@ static void file_url(oc_buf *u, const char *dir, const char *rel)
 #endif /* OC_BLOOD */
 
 /* {"text", "files"?}: picked paths still written as "@path" in the text become attachments */
+#ifdef OC_BLOOD
+static json_t *prompt_body(oc_app *a, const char *text)
+{
+    const char *dir = oc_app_work_directory(a);
+    /* Pack the picked names: u32 count, then u32-LE length-prefixed names. */
+    size_t cap = 64, len = 4;
+    unsigned char *packed = malloc(cap);
+    if (!packed) {
+        json_object_clear(a->picked);
+        json_object_clear(a->attached);
+        return json_pack("{s:s}", "text", text);
+    }
+    packed[0] = packed[1] = packed[2] = packed[3] = 0;
+    size_t count = 0;
+    const char *path;
+    json_t *v;
+    json_object_foreach(a->picked, path, v) {
+        size_t n = strlen(path);
+        if (len + 4 + n > cap) {
+            cap = (len + 4 + n) * 2;
+            unsigned char *np = realloc(packed, cap);
+            if (!np) {
+                free(packed);
+                json_object_clear(a->picked);
+                json_object_clear(a->attached);
+                return json_pack("{s:s}", "text", text);
+            }
+            packed = np;
+        }
+        packed[len++] = (unsigned char)n;
+        packed[len++] = (unsigned char)(n >> 8);
+        packed[len++] = (unsigned char)(n >> 16);
+        packed[len++] = (unsigned char)(n >> 24);
+        memcpy(packed + len, path, n);
+        len += n;
+        count++;
+    }
+    packed[0] = (unsigned char)count;
+    packed[1] = (unsigned char)(count >> 8);
+    packed[2] = (unsigned char)(count >> 16);
+    packed[3] = (unsigned char)(count >> 24);
+    char *attached = json_object_size(a->attached) ? json_dumps(a->attached, 0) : NULL;
+    json_t *b = app_prompt_body(text, dir, packed, len,
+                                attached, attached ? strlen(attached) : 0);
+    free(packed);
+    free(attached);
+    json_object_clear(a->picked);
+    json_object_clear(a->attached);
+    return b ? b : json_pack("{s:s}", "text", text);
+}
+#else
 static json_t *prompt_body(oc_app *a, const char *text)
 {
     json_t *b = json_pack("{s:s}", "text", text);
@@ -791,6 +857,7 @@ static json_t *prompt_body(oc_app *a, const char *text)
     json_object_clear(a->attached);
     return b;
 }
+#endif
 
 int oc_app_prompt(oc_app *a, const char *text)
 {
@@ -823,7 +890,12 @@ int oc_app_permit(oc_app *a, const char *request, const char *decision)
     if (!app_permit_decision_ok(decision)) return -1;
     char path[320];
     app_permit_url(path, sizeof path, a->selected, request);
+#ifdef OC_BLOOD
+    json_t *b = app_permit_body(decision);
+    if (!b) b = json_pack("{s:s}", "decision", decision);
+#else
     json_t *b = json_pack("{s:s}", "decision", decision);
+#endif
     int rc = enqueue(a, RQ_PERMIT, "POST", path, b, a->selected, NULL);
     json_decref(b);
     return rc;
@@ -890,6 +962,21 @@ const char *oc_app_search(oc_app *a) { return a->search; }
 
 /* ---------------------------------------------------------------- diffs and revert */
 
+#ifdef OC_BLOOD
+const char *oc_app_last_turn(oc_app *a)
+{
+    json_t *m = *a->selected ? oc_store_messages(oc_core_store(a->core), a->selected) : NULL;
+    if (!m) return NULL;
+    static char *owned;
+    char *text = json_dumps(m, 0);
+    if (!text) return NULL;
+    char *id = app_last_turn_dup(text, strlen(text));
+    free(text);
+    free(owned);
+    owned = id;
+    return owned;
+}
+#else
 const char *oc_app_last_turn(oc_app *a)
 {
     json_t *m = *a->selected ? oc_store_messages(oc_core_store(a->core), a->selected) : NULL;
@@ -900,6 +987,7 @@ const char *oc_app_last_turn(oc_app *a)
     }
     return NULL;
 }
+#endif
 
 
 #ifndef OC_BLOOD
@@ -1042,7 +1130,12 @@ int oc_app_revert(oc_app *a, const char *message)
     if (!*a->selected || !message || !*message) return -1;
     char path[256];
     session_path(path, sizeof path, a->selected, "/revert/stage");
+#ifdef OC_BLOOD
+    json_t *b = app_revert_body(message);
+    if (!b) b = json_pack("{s:s,s:b}", "messageID", message, "files", 1);
+#else
     json_t *b = json_pack("{s:s,s:b}", "messageID", message, "files", 1);
+#endif
     int rc = enqueue(a, RQ_REVERT, "POST", path, b, a->selected, NULL);
     json_decref(b);
     return rc;
@@ -1179,7 +1272,12 @@ int oc_app_set_agent(oc_app *a, const char *agent)
     if (!*a->selected) return 0;
     char path[256];
     session_path(path, sizeof path, a->selected, "/agent");
+#ifdef OC_BLOOD
+    json_t *b = app_agent_body(agent);
+    if (!b) b = json_pack("{s:s}", "agent", agent);
+#else
     json_t *b = json_pack("{s:s}", "agent", agent);
+#endif
     int rc = enqueue(a, RQ_AGENT, "POST", path, b, a->selected, NULL);
     json_decref(b);
     return rc;
