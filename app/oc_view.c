@@ -16,6 +16,7 @@ static double jnum(const json_t *o, const char *k)
     return json_is_number(v) ? json_number_value(v) : 0;
 }
 
+#ifndef OC_BLOOD
 void oc_view_count(double v, char *buf, size_t n)
 {
     if (v >= 1e6) snprintf(buf, n, "%.1fM", v / 1e6);
@@ -25,6 +26,7 @@ void oc_view_count(double v, char *buf, size_t n)
 
 /* ---------------------------------------------------------------- rows */
 
+#endif /* OC_BLOOD */
 static int by_updated(const void *a, const void *b)
 {
     const oc_view_row *x = a, *y = b;
@@ -211,6 +213,7 @@ int oc_view_locations(oc_store *s, const json_t *listed, const char *project, oc
     return n;
 }
 
+#ifndef OC_BLOOD
 int oc_view_location_resolve(const char *root, const char *text, char *out, size_t n)
 {
     while (text && (*text == ' ' || *text == '\t')) text++;
@@ -245,6 +248,7 @@ int oc_view_location_resolve(const char *root, const char *text, char *out, size
     return 0;
 }
 
+#endif /* OC_BLOOD */
 int oc_view_commands(oc_store *s, oc_view_item *items, int max)
 {
     size_t i;
@@ -261,6 +265,7 @@ int oc_view_commands(oc_store *s, oc_view_item *items, int max)
     return n;
 }
 
+#ifndef OC_BLOOD
 void oc_view_session_choice(const json_t *session, char *agent, size_t an, char *model, size_t mn)
 {
     snprintf(agent, an, "%s", jstr(session, "agent"));
@@ -269,6 +274,8 @@ void oc_view_session_choice(const json_t *session, char *agent, size_t an, char 
     else if (mn) *model = 0;
 }
 
+#endif /* OC_BLOOD */
+#ifndef OC_BLOOD
 void oc_view_used_choice(const json_t *session, const json_t *messages, char *agent, size_t an, char *model, size_t mn)
 {
     oc_view_session_choice(session, agent, an, model, mn);
@@ -282,6 +289,7 @@ void oc_view_used_choice(const json_t *session, const json_t *messages, char *ag
     }
 }
 
+#endif /* OC_BLOOD */
 int oc_view_parse_command(oc_store *s, const char *text, char *name, size_t n, const char **args)
 {
     if (!text || text[0] != '/' || !n) return 0;
@@ -362,6 +370,7 @@ static void first_line(const char *t, char *buf, size_t n)
     buf[len] = 0;
 }
 
+#ifndef OC_BLOOD
 void oc_view_tool_summary(const json_t *tool, char *buf, size_t n)
 {
     static const char *const keys[] = { "filePath", "path", "command", "pattern", "url", "query", "description", NULL };
@@ -382,6 +391,7 @@ void oc_view_tool_summary(const json_t *tool, char *buf, size_t n)
     snprintf(buf, n, "%s%s%s", *name ? name : "tool", *one ? " " : "", one);
 }
 
+#endif /* OC_BLOOD */
 static void tool_output(const json_t *state, oc_buf *out)
 {
     json_t *content = json_object_get(state, "content");
@@ -394,6 +404,7 @@ static void tool_output(const json_t *state, oc_buf *out)
     }
 }
 
+#ifndef OC_BLOOD
 void oc_view_tool(const json_t *tool, unsigned flags, oc_buf *out)
 {
     char sum[200];
@@ -417,6 +428,8 @@ void oc_view_tool(const json_t *tool, unsigned flags, oc_buf *out)
     if (text.p) put_block(out, text.p, flags & OC_VIEW_TOOLS_FULL ? 0 : OC_VIEW_TOOL_LINES);
     oc_buf_free(&text);
 }
+
+#endif /* OC_BLOOD */
 
 /* Click-to-toggle state for one transcript build; lines are counted as out grows. */
 static const json_t *g_toggled;
@@ -508,6 +521,7 @@ const char *oc_view_anchor_at(const json_t *anchors, long line)
     return NULL;
 }
 
+#ifndef OC_BLOOD
 void oc_view_last_reply(const json_t *messages, oc_buf *out)
 {
     size_t i, from = 0;
@@ -526,6 +540,7 @@ void oc_view_last_reply(const json_t *messages, oc_buf *out)
     }
 }
 
+#endif /* OC_BLOOD */
 void oc_view_transcript(const json_t *messages, unsigned flags, oc_buf *out)
 {
     size_t i;
@@ -569,6 +584,7 @@ void oc_view_transcript(const json_t *messages, unsigned flags, oc_buf *out)
 
 /* ---------------------------------------------------------------- status, permissions */
 
+#ifndef OC_BLOOD
 void oc_view_status(const json_t *session, int running, char *buf, size_t n)
 {
     json_t *tok = json_object_get(session, "tokens");
@@ -578,6 +594,8 @@ void oc_view_status(const json_t *session, int running, char *buf, size_t n)
     snprintf(buf, n, "%s in, %s out, $%.4f%s", in, outc, jnum(session, "cost"), running ? ", running" : "");
 }
 
+#endif /* OC_BLOOD */
+#ifndef OC_BLOOD
 void oc_view_permission(const json_t *req, char *buf, size_t n)
 {
     size_t used = (size_t)snprintf(buf, n, "%s:", jstr(req, "action"));
@@ -589,6 +607,8 @@ void oc_view_permission(const json_t *req, char *buf, size_t n)
     }
 }
 
+#endif /* OC_BLOOD */
+#ifndef OC_BLOOD
 void oc_view_pending(const json_t *pending, oc_buf *out)
 {
     size_t i;
@@ -615,6 +635,7 @@ void oc_view_pending(const json_t *pending, oc_buf *out)
 
 /* ---------------------------------------------------------------- status panel */
 
+#endif /* OC_BLOOD */
 static int put_item(oc_view_item *items, int n, int max, const char *id, const char *label)
 {
     if (n >= max) return n;
@@ -623,6 +644,7 @@ static int put_item(oc_view_item *items, int n, int max, const char *id, const c
     return n + 1;
 }
 
+#ifndef OC_BLOOD
 int oc_view_mcp(const json_t *servers, oc_view_item *items, int max)
 {
     int n = 0;
@@ -642,6 +664,8 @@ int oc_view_mcp(const json_t *servers, oc_view_item *items, int max)
     return n;
 }
 
+#endif /* OC_BLOOD */
+#ifndef OC_BLOOD
 int oc_view_providers(const json_t *providers, oc_view_item *items, int max)
 {
     int n = 0;
@@ -657,6 +681,8 @@ int oc_view_providers(const json_t *providers, oc_view_item *items, int max)
     return n;
 }
 
+#endif /* OC_BLOOD */
+#ifndef OC_BLOOD
 int oc_view_plugins(const json_t *plugins, oc_view_item *items, int max)
 {
     int n = 0, builtin = 0, broken = 0;
@@ -690,6 +716,8 @@ int oc_view_plugins(const json_t *plugins, oc_view_item *items, int max)
     return n;
 }
 
+#endif /* OC_BLOOD */
+#ifndef OC_BLOOD
 int oc_view_vcs_files(const json_t *status, oc_view_item *items, int max)
 {
     int n = 0;
@@ -707,6 +735,8 @@ int oc_view_vcs_files(const json_t *status, oc_view_item *items, int max)
     return n;
 }
 
+#endif /* OC_BLOOD */
+#ifndef OC_BLOOD
 void oc_view_vcs(const json_t *vcs, const json_t *status, const json_t *branches, char *buf, size_t n)
 {
     if (!n) return;
@@ -735,8 +765,10 @@ void oc_view_vcs(const json_t *vcs, const json_t *status, const json_t *branches
         snprintf(buf, n, "%s, on %s%s%s; no changes", prov, *cur ? cur : "no branch", other, nb);
 }
 
+#endif /* OC_BLOOD */
 static void money(double v, char *buf, size_t n) { snprintf(buf, n, "$%.2f", v); }
 
+#ifndef OC_BLOOD
 void oc_view_usage(const json_t *usage, char *buf, size_t n)
 {
     if (!n) return;
@@ -774,6 +806,7 @@ void oc_view_usage(const json_t *usage, char *buf, size_t n)
 
 /* ---------------------------------------------------------------- keys, worktrees, tabs */
 
+#endif /* OC_BLOOD */
 static const json_t *integration_of(const json_t *list, const char *id)
 {
     size_t i;
@@ -782,6 +815,7 @@ static const json_t *integration_of(const json_t *list, const char *id)
     return NULL;
 }
 
+#ifndef OC_BLOOD
 const char *oc_view_integration_credential(const json_t *integrations, const char *id)
 {
     size_t i;
@@ -791,6 +825,8 @@ const char *oc_view_integration_credential(const json_t *integrations, const cha
     return NULL;
 }
 
+#endif /* OC_BLOOD */
+#ifndef OC_BLOOD
 int oc_view_integration_takes_key(const json_t *integrations, const char *id)
 {
     size_t i;
@@ -800,6 +836,8 @@ int oc_view_integration_takes_key(const json_t *integrations, const char *id)
     return 0;
 }
 
+#endif /* OC_BLOOD */
+#ifndef OC_BLOOD
 int oc_view_integrations(const json_t *integrations, oc_view_item *items, int max)
 {
     static const char *const popular[] = { "opencode-go", "opencode", "openai", "anthropic", "claude-agent",
@@ -828,6 +866,8 @@ int oc_view_integrations(const json_t *integrations, oc_view_item *items, int ma
     return n;
 }
 
+#endif /* OC_BLOOD */
+#ifndef OC_BLOOD
 int oc_view_worktrees(const json_t *worktrees, oc_view_item *items, int max)
 {
     int n = 0;
@@ -845,6 +885,7 @@ int oc_view_worktrees(const json_t *worktrees, oc_view_item *items, int max)
     return n;
 }
 
+#endif /* OC_BLOOD */
 void oc_view_tab_label(oc_store *s, const json_t *listed, const char *id, const char *untitled, int max_chars,
                        char *buf, size_t n)
 {

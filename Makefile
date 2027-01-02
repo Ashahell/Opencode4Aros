@@ -124,10 +124,13 @@ $(B)/glue_noise.o: blood/glue_noise.c blood/ocb_lock.h $(BLOOD_OUT)/ocb.h | $(B)
 $(B)/glue_conn.o: blood/glue_conn.c blood/ocb_lock.h ocore/include/oc_sse.h $(BLOOD_OUT)/ocb.h | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -I$(BLOOD_OUT) -c $< -o $@
 
+$(B)/glue_view.o: blood/glue_view.c blood/ocb_lock.h app/oc_view.h $(BLOOD_OUT)/ocb.h | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iapp -I$(BLOOD_OUT) -c $< -o $@
+
 $(B)/glue_app.o: blood/glue_app.c blood/ocb_lock.h ocore/include/oc_rt.h $(BLOOD_OUT)/ocb.h | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -I$(BLOOD_OUT) -c $< -o $@
 
-$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/glue_lh5.o $(B)/glue_ws.o $(B)/glue_mfs.o $(B)/glue_mproc.o $(B)/glue_update.o $(B)/glue_why.o $(B)/glue_noise.o $(B)/glue_conn.o $(B)/glue_app.o $(B)/ocb_lock.o
+$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/glue_lh5.o $(B)/glue_ws.o $(B)/glue_mfs.o $(B)/glue_mproc.o $(B)/glue_update.o $(B)/glue_why.o $(B)/glue_noise.o $(B)/glue_conn.o $(B)/glue_app.o $(B)/glue_view.o $(B)/ocb_lock.o
 	rm -f $@ && ar rcs $@ $^
 
 # make BLOOD=1 blood-locktest: two tasks, one in the diff and one in the parser. The second
@@ -225,7 +228,7 @@ $(B)/test_undo: tests/live/test_undo.c $(APP_SRC) $(CORE_SRC) $(BLOOD_TEST) | $(
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Iapp -Itests/unit $^ -ljansson -lcurl -lpthread $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
 $(B)/test_big: tests/unit/test_big.c app/oc_view.c app/oc_form.c ocore/src/oc_store.c ocore/src/oc_rt.c | $(B)
-	$(CC) $(HOSTCFLAGS) -O2 -Iocore/include -Iapp -Itests/unit $^ $(HOSTLIBS) -lm -o $@
+	$(CC) $(filter-out -DOC_BLOOD,$(HOSTCFLAGS)) -O2 -Iocore/include -Iapp -Itests/unit $^ $(HOSTLIBS) -lm -o $@
 
 $(B)/test_view: tests/unit/test_view.c app/oc_view.c app/oc_form.c ocore/src/oc_store.c ocore/src/oc_rt.c $(BLOOD_TEST) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iapp -Itests/unit $^ $(HOSTLIBS) -lm -o $@
@@ -376,6 +379,7 @@ FZBLOOD_update := $(BLOOD_TEST)
 FZBLOOD_lha    := $(BLOOD_TEST)
 FZBLOOD_mfs    := $(BLOOD_TEST)
 FZBLOOD_link   := $(BLOOD_TEST)
+FZBLOOD_view   := $(BLOOD_TEST)
 FZLIBS   := -lcurl -lm $(HOSTLIBS)
 FZDICT_store := -dict=tests/fuzz/store.dict
 

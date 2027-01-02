@@ -1163,3 +1163,194 @@ test "tab_label follows oc_view_tab_label's rules" {
     feed(mut s, "{\"type\":\"form.created\",\"data\":{\"form\":{\"id\":\"f1\",\"sessionID\":\"ses_b\",\"state\":{\"status\":\"pending\"}}}}")
     assert tab_label(s, bj.NONE, "ses_b", .None, 20) == "! New session"
 }
+
+/// ---- C interface (glue_view.c): the JSON-subtree helpers over
+/// bytes. `json` is the dumped C json_t* ("" for NULL, except
+/// bv_vcs/bv_usage where "" means NULL); -1 means no value.
+/// Item lists: packed as u32 total, then per pair u32 length + id,
+/// u32 length + label (all pairs, the glue caps at `max`).
+priv fn lossy(s: [u8]) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_bytes(s)
+    b.into_str_lossy()
+}
+
+priv fn write_out(mut out: [u8], s: str) -> i64 {
+    let bytes: Vec<u8> = std.bytes.of_str(s)
+    if bytes.len() > out.len() { return bytes.len().to_i64() }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    bytes.len().to_i64()
+}
+
+priv fn parse_json(mut d: bj.Doc, json: [u8]) -> u32 {
+    if json.is_empty() { return bj.NONE }
+    d.parse(std.bytes.of_str(lossy(json))) ?? bj.NONE
+}
+
+priv fn pack_pairs(items: Vec<(str, str)>) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let n: u32 = items.len().to_u32()
+    out.push((n & 255).to_u8()); out.push(((n >> 8) & 255).to_u8())
+    out.push(((n >> 16) & 255).to_u8()); out.push(((n >> 24) & 255).to_u8())
+    for i in 0..items.len() {
+        let id: str = items[i].0.clone()
+        let lab: str = items[i].1.clone()
+        let il: u32 = id.len().to_u32()
+        out.push((il & 255).to_u8()); out.push(((il >> 8) & 255).to_u8())
+        out.push(((il >> 16) & 255).to_u8()); out.push(((il >> 24) & 255).to_u8())
+        for c in std.bytes.of_str(id) { out.push(c) }
+        let ll: u32 = lab.len().to_u32()
+        out.push((ll & 255).to_u8()); out.push(((ll >> 8) & 255).to_u8())
+        out.push(((ll >> 16) & 255).to_u8()); out.push(((ll >> 24) & 255).to_u8())
+        for c in std.bytes.of_str(lab) { out.push(c) }
+    }
+    out
+}
+
+priv fn write_packed(mut out: [u8], packed: Vec<u8>) -> i64 {
+    if packed.len() > out.len() { return packed.len().to_i64() }
+    for i in 0..packed.len() { out[i] = packed[i] }
+    packed.len().to_i64()
+}
+
+@export("bv_count")
+pub fn bv_count(v: f64, mut out: [u8]) -> i64 { write_out(mut out, count(v)) }
+
+@export("bv_status")
+pub fn bv_status(json: [u8], running: i64, mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_out(mut out, status(d, parse_json(mut d, json), running != 0))
+}
+
+@export("bv_permission")
+pub fn bv_permission(json: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_out(mut out, permission(d, parse_json(mut d, json)))
+}
+
+@export("bv_pending")
+pub fn bv_pending(json: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_out(mut out, pending(d, parse_json(mut d, json)))
+}
+
+@export("bv_last_reply")
+pub fn bv_last_reply(json: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_out(mut out, last_reply(d, parse_json(mut d, json)))
+}
+
+@export("bv_tool")
+pub fn bv_tool(json: [u8], flags: i64, mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_out(mut out, tool(d, parse_json(mut d, json), flags))
+}
+
+@export("bv_tool_summary")
+pub fn bv_tool_summary(json: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_out(mut out, tool_summary(d, parse_json(mut d, json)))
+}
+
+@export("bv_session_choice")
+pub fn bv_session_choice(json: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let (agent, model): (str, str) = session_choice(d, parse_json(mut d, json))
+    write_packed(mut out, pack_pairs([(agent, model)]))
+}
+
+@export("bv_used_choice")
+pub fn bv_used_choice(session: [u8], messages: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let (agent, model): (str, str) = used_choice(d, parse_json(mut d, session), parse_json(mut d, messages))
+    write_packed(mut out, pack_pairs([(agent, model)]))
+}
+
+@export("bv_location_resolve")
+pub fn bv_location_resolve(root: [u8], text: [u8], mut out: [u8]) -> i64 {
+    let r: Option<str> = location_resolve(lossy(root), lossy(text))
+    if r is .Some(v) { write_out(mut out, v) } else { -1 }
+}
+
+@export("bv_mcp")
+pub fn bv_mcp(json: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_packed(mut out, pack_pairs(mcp(d, parse_json(mut d, json), 1_000_000_000)))
+}
+
+@export("bv_providers")
+pub fn bv_providers(json: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_packed(mut out, pack_pairs(providers(d, parse_json(mut d, json), 1_000_000_000)))
+}
+
+@export("bv_plugins")
+pub fn bv_plugins(json: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_packed(mut out, pack_pairs(plugins(d, parse_json(mut d, json), 1_000_000_000)))
+}
+
+@export("bv_vcs_files")
+pub fn bv_vcs_files(json: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_packed(mut out, pack_pairs(vcs_files(d, parse_json(mut d, json), 1_000_000_000)))
+}
+
+@export("bv_integrations")
+pub fn bv_integrations(json: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_packed(mut out, pack_pairs(integrations(d, parse_json(mut d, json), 1_000_000_000)))
+}
+
+@export("bv_worktrees")
+pub fn bv_worktrees(json: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_packed(mut out, pack_pairs(worktrees(d, parse_json(mut d, json), 1_000_000_000)))
+}
+
+@export("bv_vcs")
+pub fn bv_vcs(vcs_j: [u8], status_j: [u8], branches_j: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_out(mut out, vcs(d, parse_json(mut d, vcs_j), parse_json(mut d, status_j), parse_json(mut d, branches_j)))
+}
+
+@export("bv_usage")
+pub fn bv_usage(json: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_out(mut out, usage(d, parse_json(mut d, json)))
+}
+
+@export("bv_integration_credential")
+pub fn bv_integration_credential(json: [u8], id: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let r: Option<str> = integration_credential(d, parse_json(mut d, json), lossy(id))
+    if r is .Some(v) { write_out(mut out, v) } else { -1 }
+}
+
+@export("bv_integration_takes_key")
+pub fn bv_integration_takes_key(json: [u8], id: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    if integration_takes_key(d, parse_json(mut d, json), lossy(id)) { 1 } else { 0 }
+}
+
+test "bv exports follow the C signatures" {
+    let out: [u8; 256] = [0; 256]
+    assert bv_count(1234.0, mut out) == 4
+    assert bv_status(std.bytes.of_str("{}"), 0, mut out) == 20
+    assert bv_permission(std.bytes.of_str("{\"action\":\"read\",\"resources\":[\"a\"]}"), mut out) == 7
+    assert bv_pending(std.bytes.of_str("[]"), mut out) == 0
+    assert bv_last_reply(std.bytes.of_str("[]"), mut out) == 0
+    assert bv_tool_summary(std.bytes.of_str("{\"name\":\"read\"}"), mut out) > 0
+    assert bv_location_resolve(std.bytes.of_str("/w"), std.bytes.of_str("/w/x"), mut out) == 4
+    assert bv_location_resolve(std.bytes.of_str("w"), std.bytes.of_str("x"), mut out) == -1
+    assert bv_mcp(std.bytes.of_str("[{\"name\":\"srv\",\"status\":{\"status\":\"connected\"}}]"), mut out) > 0
+    assert bv_integration_takes_key(std.bytes.of_str("[{\"id\":\"x\",\"methods\":[{\"type\":\"key\"}]}]"), std.bytes.of_str("x")) == 1
+    assert bv_integration_takes_key(std.bytes.of_str("[{\"id\":\"x\",\"methods\":[]}]"), std.bytes.of_str("x")) == 0
+    assert bv_usage(std.bytes.of_str("null"), mut out) == 40
+}
+
+test "bv string json parses" {
+    let out: [u8; 128] = [0; 128]
+    assert bv_usage(std.bytes.of_str("\"HTTP 500\""), mut out) == 15
+    assert bv_vcs(std.bytes.of_str("\"HTTP 500\""), std.bytes.of_str(""), std.bytes.of_str(""), mut out) == 25
+}
