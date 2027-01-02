@@ -1,0 +1,88 @@
+/// bp - the pure halves of ocore/src/oc_mproc.c: the AROS Shell
+/// command-line quoting, the output-run slicing, the signal names
+/// and the exit code. Process starting, pipes and waiting stay in
+/// C, as with bt, bf, bo, br, bv, bm, bw, be, bs, bd, bu, bx, by, bz.
+namespace bp;
+
+/// Like oc_mproc_cmdline: the shell -c line as-is, else each
+/// argument quoted when it is empty or holds " \t\"*;<>|`\n"
+/// (with *" and ** inside, newline as *n). None for empty argv.
+pub fn cmdline(shell: Option<str>, argv: Vec<str>) -> Option<str> {
+    if argv.is_empty() { return .None }
+    if argv.len() == 3 && shell is .Some(sh) && argv[0].clone() == sh && argv[1].clone() == "-c" {
+        return .Some(argv[2].clone())
+    }
+    let out: str = ""
+    for i in 0..argv.len() {
+        let s: str = argv[i].clone()
+        let plain: bool = !s.is_empty() && !s.contains(" ") && !s.contains("\t") && !s.contains("\"") &&
+            !s.contains("*") && !s.contains(";") && !s.contains("<") && !s.contains(">") &&
+            !s.contains("|") && !s.contains("`") && !s.contains("\n")
+        if i > 0 { out = br.put(out, " ") }
+        if !plain { out = br.put(out, "\"") }
+        for j in 0..s.len() {
+            let c: u8 = s.byte(j)
+            if !plain && (c == 34 || c == 42) { out = br.put(out, "*") }
+            if !plain && c == 10 { out = br.put(out, "*n"); continue }
+            out = br.put(out, s[j..j + 1].clone())
+        }
+        if !plain { out = br.put(out, "\"") }
+    }
+    .Some(out)
+}
+
+/// One output run: bytes up to `end` came on stderr (err) or stdout.
+@derive(Copy)
+pub struct Run {
+    pub err: bool
+    pub end: u64
+}
+
+/// Like oc_mproc_output: (stream is stderr, byte count) for the
+/// run covering `from`, capped at `max`; None when tofile, from is
+/// past the end, or no run covers it.
+pub fn output_at(runs: Vec<Run>, total: u64, tofile: bool, from: u64, max: u64) -> Option<(bool, u64)> {
+    if tofile || from >= total { return .None }
+    for r in runs {
+        if from < r.end {
+            let n: u64 = if r.end - from > max { max } else { r.end - from }
+            return .Some((r.err, n))
+        }
+    }
+    .None
+}
+
+/// Like signame (host signal numbers; default SIGTERM).
+pub fn signame(s: i64) -> str {
+    if s == 15 { "SIGTERM" } else if s == 9 { "SIGKILL" } else if s == 2 { "SIGINT" }
+    else if s == 1 { "SIGHUP" } else if s == 13 { "SIGPIPE" } else if s == 11 { "SIGSEGV" }
+    else if s == 6 { "SIGABRT" } else { "SIGTERM" }
+}
+
+/// Like oc_mproc_code: -1 when a signal name is set, else the code.
+pub fn exit_code(signal: Option<str>, code: i64) -> i64 {
+    if signal is .Some(s) && !s.is_empty() { -1 } else { code }
+}
+
+test "cmdline follows test_mproc's quoting" {
+    assert cmdline(.Some("Shell"), ["Shell", "-c", "echo hi"]) == .Some("echo hi")
+    assert cmdline(.Some("Shell"), ["Copy", "RAM:a b", "say \"x\"*"]) == .Some("Copy \"RAM:a b\" \"say *\"x*\"**\"")
+    assert cmdline(.None, []) == .None
+    assert cmdline(.None, ["echo", "hi"]) == .Some("echo hi")
+    assert cmdline(.None, [""]) == .Some("\"\"")
+    assert cmdline(.None, ["a\nb"]) == .Some("\"a*nb\"")
+    assert cmdline(.Some("Shell"), ["Shell", "-c"]) == .Some("Shell -c")
+}
+
+test "output_at, signame and exit_code follow the C" {
+    let runs: Vec<Run> = [Run { err: false, end: 4 }, Run { err: true, end: 9 }]
+    assert output_at(runs, 9, false, 0, 100) == .Some((false, 4))
+    assert output_at(runs, 9, false, 4, 3) == .Some((true, 3))
+    assert output_at(runs, 9, false, 9, 100) == .None
+    assert output_at(runs, 9, true, 0, 100) == .None
+    assert output_at(runs, 9, false, 10, 100) == .None
+    assert signame(15) == "SIGTERM" && signame(9) == "SIGKILL" && signame(2) == "SIGINT" &&
+        signame(1) == "SIGHUP" && signame(13) == "SIGPIPE" && signame(11) == "SIGSEGV" &&
+        signame(6) == "SIGABRT" && signame(99) == "SIGTERM"
+    assert exit_code(.None, 3) == 3 && exit_code(.Some("SIGKILL"), 3) == -1 && exit_code(.Some(""), 2) == 2
+}
