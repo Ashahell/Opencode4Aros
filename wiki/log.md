@@ -930,3 +930,8 @@
 - Disposition: Update
 - Raw: raw/port/2027-01-02-blood-app-watch-wired.md
 - Updated: Blood on AROS
+
+## [2027-01-02] ingest | Blood on AROS
+- Disposition: Update
+- Raw: raw/port/2027-01-02-blood-view-helpers-wired.md
+- Updated: Blood on AROS
