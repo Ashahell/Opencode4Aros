@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef OC_BLOOD
 typedef struct { const char *p; size_t n; } line;
 
 /* the length of a line break at s (0: none), per str.splitlines */
@@ -278,3 +279,4 @@ void h2_unified_diff(h2_sb *o, const char *atext, const char *btext, const char 
     free(a);
     free(b);
 }
+#endif /* OC_BLOOD */
