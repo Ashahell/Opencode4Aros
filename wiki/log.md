@@ -1072,3 +1072,8 @@
 - Disposition: Update
 - Raw: raw/port/2027-01-02-blood-bi-h2-tree.md
 - Updated: Blood on AROS
+
+## [2027-01-02] ingest | Blood on AROS
+- Disposition: Update
+- Raw: raw/port/2027-01-02-blood-hl-ledger.md
+- Updated: Blood on AROS
