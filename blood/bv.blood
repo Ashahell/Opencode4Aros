@@ -1116,3 +1116,50 @@ test "locations follow test_view's locations case" {
     let (r2, rn2): (Vec<Row>, i64) = rows(s, listed, .Some("p1"), .Some("/w/app/lib"), 8)
     assert rn2 == 1 && r2[0].id == "e"
 }
+
+/// Like oc_view_tab_label: "! " when a permission or pending form waits,
+/// "* " when running, the title cut at max_chars characters on a
+/// character boundary, "..." when cut.
+pub fn tab_label(s: bt.Store, listed: u32, id: str, untitled: Option<str>, max_chars: i64) -> str {
+    let d: bj.Doc = s.doc
+    let info: u32 = s.session(id)
+    let shown: u32 = if info != bj.NONE { info } else { d.get(listed, id) }
+    let forms: u32 = s.forms(id)
+    let pending: i64 = 0
+    if d.is_list(forms) {
+        for i in 0..d.len(forms) {
+            let st: str = jstr(d, d.get(d.at(forms, i), "state"), "status")
+            if st.is_empty() || st == "pending" { pending += 1 }
+        }
+    }
+    let perms: u32 = s.permissions(id)
+    let mark: str = if (d.is_list(perms) && d.len(perms) > 0) || pending > 0 { "! " } else if s.running(id) { "* " } else { "" }
+    let title: str = jstr(d, shown, "title")
+    let t: str = if !title.is_empty() { title } else if untitled is .Some(u) { u.clone() } else { "New session" }
+    let end: u64 = 0
+    let chars: i64 = 0
+    while end < t.len() && chars < max_chars {
+        end += 1
+        while end < t.len() && (t.byte(end) & 0xC0) == 0x80 { end += 1 }
+        chars += 1
+    }
+    "${mark}${t[0..end].clone()}${if end < t.len() { "..." } else { "" }}"
+}
+
+test "tab_label follows oc_view_tab_label's rules" {
+    let s: bt.Store = bt.Store.new("/w")
+    feed(mut s, "{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_a\",\"info\":{\"id\":\"ses_a\",\"title\":\"héllo wörld\",\"time\":{\"updated\":1}}}}")
+    feed(mut s, "{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_b\",\"info\":{\"id\":\"ses_b\",\"time\":{\"updated\":2}}}}")
+    assert tab_label(s, bj.NONE, "ses_a", .None, 20) == "héllo wörld"
+    assert tab_label(s, bj.NONE, "ses_a", .None, 5) == "héllo..."
+    assert tab_label(s, bj.NONE, "ses_b", .Some("Untitled"), 20) == "Untitled"
+    assert tab_label(s, bj.NONE, "ses_b", .None, 20) == "New session"
+    let listed: u32 = s.doc.parse(std.bytes.of_str("{\"ses_c\":{\"id\":\"ses_c\",\"title\":\"listed\"}}")) ?? 0
+    assert tab_label(s, listed, "ses_c", .None, 20) == "listed"
+    feed(mut s, "{\"type\":\"session.execution.started\",\"data\":{\"sessionID\":\"ses_a\"}}")
+    assert tab_label(s, bj.NONE, "ses_a", .None, 20) == "* héllo wörld"
+    feed(mut s, "{\"type\":\"permission.asked\",\"data\":{\"id\":\"p1\",\"sessionID\":\"ses_a\"}}")
+    assert tab_label(s, bj.NONE, "ses_a", .None, 20) == "! héllo wörld"
+    feed(mut s, "{\"type\":\"form.created\",\"data\":{\"form\":{\"id\":\"f1\",\"sessionID\":\"ses_b\",\"state\":{\"status\":\"pending\"}}}}")
+    assert tab_label(s, bj.NONE, "ses_b", .None, 20) == "! New session"
+}
