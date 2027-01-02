@@ -83,12 +83,15 @@ static char *fill(const char *tpl, const char *name, const char *desc)
     return sb_take(&b);
 }
 
+#ifndef OC_BLOOD
 long h2_chars(const char *s)
 {
     long n = 0;
     for (; s && *s; s++) n += ((unsigned char)*s & 0xC0) != 0x80;
     return n;
 }
+
+#endif /* OC_BLOOD */
 
 /* the first 600 characters, as tree.py's [:600] */
 static char *head600(const char *s)
@@ -195,6 +198,7 @@ static int m_plugin(const h2_surface *s, const char *rel)
     return is_name(rel + pl + 1, rl - pl - 4);
 }
 
+#ifndef OC_BLOOD
 int h2_normalize_rel(const char *rel, char *out, size_t n)
 {
     sb b = { 0 };
@@ -229,6 +233,8 @@ int h2_is_allowed(const h2_surface *s, const char *rel)
     for (int i = 0; s->always_on[i]; i++) if (!strcmp(r, s->always_on[i])) return 1;
     return m_skill(s, r, NULL, NULL) || m_skill_script(s, r) || m_subagent(r, NULL, NULL) || m_script(r) || m_plugin(s, r);
 }
+
+#endif /* OC_BLOOD */
 
 static json_t *names(const h2_surface *s, const json_t *tree, int skills)
 {
@@ -291,6 +297,7 @@ static char *fm_value(const char *fm, const char *key)
     return NULL;
 }
 
+#ifndef OC_BLOOD
 char *h2_frontmatter(const char *text, const char *key)
 {
     char *fm = head600(text ? text : "");
@@ -298,6 +305,8 @@ char *h2_frontmatter(const char *text, const char *key)
     free(fm);
     return v;
 }
+
+#endif /* OC_BLOOD */
 
 /* ^key:\s*\S */
 static int fm_has(const char *fm, const char *key)
