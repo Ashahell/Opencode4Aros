@@ -750,3 +750,8 @@
 - Disposition: Update
 - Raw: raw/port/2027-01-01-blood-fork-known-failures-fixed.md
 - Updated: Blood on AROS
+
+## [2027-01-02] ingest | Blood on AROS
+- Disposition: Update
+- Raw: raw/port/2027-01-02-blood-local-settings.md
+- Updated: Blood on AROS
