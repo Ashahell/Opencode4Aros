@@ -102,3 +102,47 @@ void oc_mproc_signame(int s, char *buf, size_t n)
     if (trap != 0 || r != need) { buf[0] = 0; return; }
     buf[r] = 0;
 }
+
+/* The POSIX poll state step: wait_kind 0 still running, 1 signaled
+ * (sig), 2 exited (waited). Sets *changed, *exited, *drained, *code
+ * and *signal (-1 when none). On a trap the state is left as it was. */
+int oc_mproc_poll_decision(int wait_kind, int sig, int waited, int drained_changed,
+                           int exited, int drained, int code, int fd_out, int fd_err,
+                           int *changed, int *exited_out, int *drained_out, int *code_out, int *signal_out)
+{
+    uint8_t buf[19];
+    int64_t r;
+    ocb_enter();
+    r = bp_poll_step(wait_kind, sig, waited, drained_changed ? 1 : 0, exited ? 1 : 0,
+                     drained ? 1 : 0, code, fd_out, fd_err, (uint8_t *)buf, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r != 19) return -1;
+    ocb_enter();
+    int64_t r2 = bp_poll_step(wait_kind, sig, waited, drained_changed ? 1 : 0, exited ? 1 : 0,
+                              drained ? 1 : 0, code, fd_out, fd_err, buf, sizeof buf);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != 19) return -1;
+    uint64_t cu = 0, su = 0;
+    for (int k = 0; k < 8; k++) cu |= (uint64_t)buf[3 + k] << (k * 8);
+    for (int k = 0; k < 8; k++) su |= (uint64_t)buf[11 + k] << (k * 8);
+    int64_t c = (int64_t)cu, s = (int64_t)su;
+    *changed = buf[0] != 0;
+    *exited_out = buf[1] != 0;
+    *drained_out = buf[2] != 0;
+    *code_out = (int)c;
+    *signal_out = (int)s;
+    return 0;
+}
+
+/* The POSIX kill name parse: 1 SIGKILL, 2 SIGINT, 3 SIGTERM. */
+int oc_mproc_kill_signal(const char *name)
+{
+    int64_t r;
+    ocb_enter();
+    r = bp_kill_signal((const uint8_t *)(name ? name : ""), name ? strlen(name) : 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    return trap != 0 ? 3 : (int)r;
+}

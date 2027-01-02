@@ -76,6 +76,10 @@ int oc_mproc_code_decision(int has_signal, int code);
 int oc_mproc_output_decision(const unsigned char *packed, size_t packed_len,
                              size_t total, int tofile, size_t from, size_t max,
                              int *is_err, size_t *n);
+int oc_mproc_poll_decision(int wait_kind, int sig, int waited, int drained_changed,
+                           int exited, int drained, int code, int fd_out, int fd_err,
+                           int *changed, int *exited_out, int *drained_out, int *code_out, int *signal_out);
+int oc_mproc_kill_signal(const char *name);
 
 int oc_mproc_code(const oc_mproc *p, const char **signal)
 {
@@ -296,6 +300,30 @@ static const char *signame(int s)
 }
 #endif
 
+#ifdef OC_BLOOD
+int oc_mproc_poll(oc_mproc *p)
+{
+    int changed = drain(p, &p->fd_out, 0) | drain(p, &p->fd_err, 1);
+    int wait_kind = 0, sig = 0, code = 0;
+    if (!p->exited) {
+        int status;
+        if (waitpid((pid_t)p->pid, &status, WNOHANG) == (pid_t)p->pid) {
+            if (WIFSIGNALED(status)) { wait_kind = 1; sig = WTERMSIG(status); }
+            else { wait_kind = 2; code = WEXITSTATUS(status); }
+        }
+    }
+    int ex = p->exited, dr = p->drained, c = p->code, s = -1, ch = changed;
+    if (oc_mproc_poll_decision(wait_kind, sig, code, changed, p->exited, p->drained,
+                               p->code, p->fd_out, p->fd_err, &ch, &ex, &dr, &c, &s) == 0) {
+        p->exited = ex;
+        p->drained = dr;
+        p->code = c;
+        if (s >= 0) snprintf(p->signal, sizeof p->signal, "%s", signame(s));
+        changed = ch;
+    }
+    return changed;
+}
+#else
 int oc_mproc_poll(oc_mproc *p)
 {
     int changed = drain(p, &p->fd_out, 0) | drain(p, &p->fd_err, 1);
@@ -311,6 +339,7 @@ int oc_mproc_poll(oc_mproc *p)
     if (p->exited && !p->drained && p->fd_out < 0 && p->fd_err < 0) { p->drained = 1; changed = 1; }
     return changed;
 }
+#endif
 
 int oc_mproc_stdin(oc_mproc *p, const unsigned char *data, size_t n)
 {
@@ -333,12 +362,22 @@ int oc_mproc_stdin_close(oc_mproc *p)
     return 0;
 }
 
+#ifdef OC_BLOOD
+int oc_mproc_kill(oc_mproc *p, const char *signal)
+{
+    if (p->exited) return 0;
+    int which = oc_mproc_kill_signal(signal);
+    int s = which == 1 ? SIGKILL : which == 2 ? SIGINT : SIGTERM;
+    return kill(-(pid_t)p->pid, s) && kill((pid_t)p->pid, s) ? -1 : 0;
+}
+#else
 int oc_mproc_kill(oc_mproc *p, const char *signal)
 {
     if (p->exited) return 0;
     int s = !strcmp(signal, "SIGKILL") ? SIGKILL : !strcmp(signal, "SIGINT") ? SIGINT : SIGTERM;
     return kill(-(pid_t)p->pid, s) && kill((pid_t)p->pid, s) ? -1 : 0;
 }
+#endif
 
 void oc_mproc_free(oc_mproc *p)
 {

@@ -64,6 +64,28 @@ pub fn exit_code(signal: Option<str>, code: i64) -> i64 {
     if signal is .Some(s) && !s.is_empty() { -1 } else { code }
 }
 
+/// Like the POSIX oc_mproc_kill's name parse: 1 SIGKILL, 2 SIGINT,
+/// 3 SIGTERM (anything else). The C maps the code to its SIG*.
+pub fn kill_signal(name: str) -> i64 {
+    if name == "SIGKILL" { 1 } else if name == "SIGINT" { 2 } else { 3 }
+}
+
+/// Like the POSIX oc_mproc_poll's state step, given what the syscalls
+/// reported: wait_kind 0 still running, 1 signaled (sig), 2 exited
+/// (waited). Returns (changed, exited, drained, code, signal), signal
+/// -1 when none. drained_changed is drain()'s result.
+pub fn poll_step(wait_kind: i64, sig: i64, waited: i64, drained_changed: bool,
+                 exited: bool, drained: bool, code: i64, fd_out: i64, fd_err: i64) -> (bool, bool, bool, i64, i64) {
+    let changed: bool = drained_changed
+    let ex: bool = exited
+    let dr: bool = drained
+    let ex2: bool = if !ex && wait_kind != 0 { true } else { ex }
+    let s2: i64 = if !ex && wait_kind == 1 { sig } else { -1 }
+    let c2: i64 = if !ex && wait_kind == 2 { waited } else { code }
+    let dr2: bool = if ex2 && !dr && fd_out < 0 && fd_err < 0 { true } else { dr }
+    (changed || ex2 != ex || dr2 != dr, ex2, dr2, c2, s2)
+}
+
 /// ---- C interface (glue_mproc.c): `cmdline` over bytes. argv is a
 /// packed buffer of u32-LE length-prefixed entries, as the glue
 /// packs the C's json array. Returns the result length, -1 for an
@@ -115,6 +137,25 @@ pub fn bp_exit_code(has_signal: i64, code: i64) -> i64 {
     exit_code(if has_signal != 0 { .Some("x") } else { .None }, code)
 }
 
+@export("bp_kill_signal")
+pub fn bp_kill_signal(name: [u8]) -> i64 {
+    kill_signal(lossy(name))
+}
+
+@export("bp_poll_step")
+pub fn bp_poll_step(wait_kind: i64, sig: i64, waited: i64, drained_changed: i64, exited: i64, drained: i64, code: i64, fd_out: i64, fd_err: i64, mut out: [u8]) -> i64 {
+    let (changed, ex, dr, c, s): (bool, bool, bool, i64, i64) = poll_step(wait_kind, sig, waited, drained_changed != 0, exited != 0, drained != 0, code, fd_out, fd_err)
+    let packed: Vec<u8> = []
+    packed.push(if changed { 1 } else { 0 })
+    packed.push(if ex { 1 } else { 0 })
+    packed.push(if dr { 1 } else { 0 })
+    for k in 0..8 { packed.push(((c.to_u64() >> (k * 8)) & 255).to_u8()) }
+    for k in 0..8 { packed.push(((s.to_u64() >> (k * 8)) & 255).to_u8()) }
+    if packed.len() > out.len() { return packed.len().to_i64() }
+    for i in 0..packed.len() { out[i] = packed[i] }
+    packed.len().to_i64()
+}
+
 @export("bp_output_at")
 pub fn bp_output_at(runs: [u8], total: i64, tofile: i64, from: i64, max: i64, mut out: [u8]) -> i64 {
     if runs.len() < 4 { return -1 }
@@ -146,6 +187,25 @@ test "bp exports follow the C signatures" {
     assert bp_output_at(packed, 9, 0, 0, 100, mut flag) == 4 && flag[0] == 0
     assert bp_output_at(packed, 9, 0, 9, 100, mut flag) == -1
     assert bp_output_at(packed, 9, 1, 0, 100, mut flag) == -1
+}
+
+test "kill_signal and poll_step follow the POSIX oc_mproc" {
+    assert kill_signal("SIGKILL") == 1
+    assert kill_signal("SIGINT") == 2
+    assert kill_signal("SIGTERM") == 3
+    assert kill_signal("SIGHUP") == 3
+    let (ch, ex, dr, c, s): (bool, bool, bool, i64, i64) = poll_step(0, 0, 0, false, false, false, 7, 3, 4)
+    assert !ch && !ex && !dr && c == 7 && s == -1
+    let (ch, ex, dr, c, s): (bool, bool, bool, i64, i64) = poll_step(0, 0, 0, true, false, false, 7, 3, 4)
+    assert ch && !ex && !dr && c == 7 && s == -1
+    let (ch, ex, dr, c, s): (bool, bool, bool, i64, i64) = poll_step(1, 15, 0, false, false, false, 7, -1, -1)
+    assert ch && ex && dr && c == 7 && s == 15
+    let (ch, ex, dr, c, s): (bool, bool, bool, i64, i64) = poll_step(2, 0, 42, false, false, false, 7, 3, -1)
+    assert ch && ex && !dr && c == 42 && s == -1
+    let (ch, ex, dr, c, s): (bool, bool, bool, i64, i64) = poll_step(2, 0, 99, false, true, false, 42, -1, -1)
+    assert ch && ex && dr && c == 42 && s == -1
+    let (ch, ex, dr, c, s): (bool, bool, bool, i64, i64) = poll_step(0, 0, 0, false, true, false, 42, 3, -1)
+    assert !ch && ex && !dr && c == 42 && s == -1
 }
 
 test "bp_cmdline export follows the C" {
