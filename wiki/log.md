@@ -825,3 +825,8 @@
 - Disposition: Update
 - Raw: raw/port/2027-01-02-blood-app-requests.md
 - Updated: Blood on AROS
+
+## [2027-01-02] ingest | Blood on AROS
+- Disposition: Update
+- Raw: raw/port/2027-01-02-blood-app-tabs.md
+- Updated: Blood on AROS
