@@ -89,6 +89,7 @@ json_t *oc_local_server(json_t *doc, const char *name)
     return NULL;
 }
 
+#ifndef OC_BLOOD
 void oc_local_set_server(json_t *doc, const char *name, const char *base, const char *user, const char *password)
 {
     json_t *s = json_pack("{s:s,s:s,s:s}", "name", name, "base", base, "user", user ? user : "opencode");
@@ -103,13 +104,17 @@ void oc_local_set_server(json_t *doc, const char *name, const char *base, const 
         }
     json_array_append_new(arr, s);
 }
+#endif /* OC_BLOOD */
 
+#ifndef OC_BLOOD
 const char *oc_local_pick(json_t *doc, const char *base, const char *kind)
 {
     const char *v = json_string_value(json_object_get(json_object_get(json_object_get(doc, "picks"), base ? base : ""), kind));
     return v ? v : "";
 }
+#endif /* OC_BLOOD */
 
+#ifndef OC_BLOOD
 void oc_local_set_pick(json_t *doc, const char *base, const char *kind, const char *value)
 {
     if (!doc || !base || !kind || !value) return;
@@ -119,7 +124,9 @@ void oc_local_set_pick(json_t *doc, const char *base, const char *kind, const ch
     if (!json_is_object(b)) { b = json_object(); json_object_set_new(p, base, b); }
     json_object_set_new(b, kind, json_string(value));
 }
+#endif /* OC_BLOOD */
 
+#ifndef OC_BLOOD
 int oc_local_remove_server(json_t *doc, const char *name)
 {
     json_t *arr = json_object_get(doc, "servers"), *s;
@@ -131,3 +138,4 @@ int oc_local_remove_server(json_t *doc, const char *name)
         }
     return 0;
 }
+#endif /* OC_BLOOD */

@@ -55,6 +55,7 @@ for f in core unsupported; do "$AROS_CC" $AROS_CFLAGS -c "$F/rt/$f.c" -o "$D/rt_
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$AROS_DEPS/include" -I"$D" -c blood/glue_conn.c -o "$D/glue_conn.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$AROS_DEPS/include" -I"$D" -c blood/glue_app.c -o "$D/glue_app.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -Iapp -I"$AROS_DEPS/include" -I"$D" -c blood/glue_view.c -o "$D/glue_view.o"
+"$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$AROS_DEPS/include" -I"$D" -c blood/glue_local.c -o "$D/glue_local.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -c blood/ocb_lock.c -o "$D/ocb_lock.o"
 # -DOC_BLOOD leaves the oc_conn policy out of oc_sse.c: glue_conn (be_conn_*)
 # is the only definition, as with the host BLOOD=1 build
@@ -66,9 +67,11 @@ for f in core unsupported; do "$AROS_CC" $AROS_CFLAGS -c "$F/rt/$f.c" -o "$D/rt_
 # likewise for oc_ws: the -DOC_BLOOD one (URL builder out) goes before
 # libocore, so its member is never pulled and glue_ws is the only oc_ws_url
 "$AROS_CC" $AROS_CFLAGS $INC -DOC_BLOOD -c ocore/src/oc_ws.c -o "$D/oc_ws.o"
+# likewise for oc_local: the document operations go through glue_local
+"$AROS_CC" $AROS_CFLAGS $INC -DOC_BLOOD -c ocore/src/oc_local.c -o "$D/oc_local.o"
 # -DOC_BLOOD empties app/oc_diff.c and the -lh5- decoder, so the glue objects are the only
 # definitions there
-BL="$D/glue_diff.o $D/glue_sse.o $D/glue_lh5.o $D/glue_ws.o $D/glue_update.o $D/glue_conn.o $D/glue_app.o $D/glue_view.o $D/ref.o $D/oc_update.o $D/oc_ws.o $D/ocb_lock.o $D/libocb.a $D/rt_core.o $D/rt_unsupported.o"
+BL="$D/glue_diff.o $D/glue_sse.o $D/glue_lh5.o $D/glue_ws.o $D/glue_update.o $D/glue_conn.o $D/glue_app.o $D/glue_view.o $D/glue_local.o $D/ref.o $D/oc_update.o $D/oc_ws.o $D/oc_local.o $D/ocb_lock.o $D/libocb.a $D/rt_core.o $D/rt_unsupported.o"
 
 app() { "$AROS_CC" $AROS_CFLAGS -Wno-pointer-sign $(var ACFLAGS) -Iapp -Iapp/aros -I"$AROS_DEPS/include" -DOC_UPDATE_TARGET="\"$T\"" \
         $SRC $1 $LIBS -liffparse -llocale $3 -o "$2"; }
@@ -100,10 +103,13 @@ for f in OpenCode OCUpdate oclive locktest locktest-nolock; do
   for sym in bu_version_cmp bu_host_check bu_cfg_field bu_cfg_check bu_feed_url ba_parse_args; do
     "$NM" "$D/$f" | grep -q " $sym\$" || { echo "FAIL $f: no $sym"; exit 1; }
   done
-  for sym in oc_diff_parse oc_diff_text oc_diff_free oc_sse_init oc_sse_feed oc_sse_reset oc_sse_free oc_ws_url oc_update_cfg_set oc_update_feed_url oc_version_cmp oc_update_host_check oc_update_parse_args oc_conn_init oc_conn_poll oc_conn_opened oc_conn_activity oc_conn_connected oc_conn_closed oc_conn_deadline session_path file_url model_ref app_diff_turn_url app_diff_working_url app_info_url app_location_url app_worktree_url app_relist_url app_mcp_url app_list_dir_url app_read_file_url app_permit_url app_permit_decision_ok oc_view_transcript oc_view_transcript_tools oc_view_history_push oc_view_anchor_at oc_view_count oc_view_location_resolve oc_view_session_choice oc_view_used_choice oc_view_tool_summary oc_view_tool oc_view_last_reply oc_view_status oc_view_permission oc_view_pending oc_view_mcp oc_view_providers oc_view_plugins oc_view_vcs_files oc_view_vcs oc_view_usage oc_view_integration_credential oc_view_integration_takes_key oc_view_integrations oc_view_worktrees app_tab_index app_open_tab app_tab_next app_close_tab app_connection_word app_classify app_pending_forms app_watch app_reply_ok app_kind_name app_reply_error app_def_model app_server_version app_info_data app_projects_entry; do
+  for sym in oc_diff_parse oc_diff_text oc_diff_free oc_sse_init oc_sse_feed oc_sse_reset oc_sse_free oc_ws_url oc_update_cfg_set oc_update_feed_url oc_version_cmp oc_update_host_check oc_update_parse_args oc_local_set_server oc_local_pick oc_local_set_pick oc_local_remove_server oc_conn_init oc_conn_poll oc_conn_opened oc_conn_activity oc_conn_connected oc_conn_closed oc_conn_deadline session_path file_url model_ref app_diff_turn_url app_diff_working_url app_info_url app_location_url app_worktree_url app_relist_url app_mcp_url app_list_dir_url app_read_file_url app_permit_url app_permit_decision_ok oc_view_transcript oc_view_transcript_tools oc_view_history_push oc_view_anchor_at oc_view_count oc_view_location_resolve oc_view_session_choice oc_view_used_choice oc_view_tool_summary oc_view_tool oc_view_last_reply oc_view_status oc_view_permission oc_view_pending oc_view_mcp oc_view_providers oc_view_plugins oc_view_vcs_files oc_view_vcs oc_view_usage oc_view_integration_credential oc_view_integration_takes_key oc_view_integrations oc_view_worktrees app_tab_index app_open_tab app_tab_next app_close_tab app_connection_word app_classify app_pending_forms app_watch app_reply_ok app_kind_name app_reply_error app_def_model app_server_version app_info_data app_projects_entry; do
     [ "$("$NM" "$D/$f" | grep -c " $sym\$")" = 1 ] || { echo "FAIL $f: $sym not defined exactly once"; exit 1; }
   done
   for sym in bv_transcript bv_history_push bv_anchor_at bv_count bv_status bv_permission bv_pending bv_last_reply bv_tool bv_tool_summary bv_session_choice bv_used_choice bv_location_resolve bv_mcp bv_providers bv_plugins bv_vcs_files bv_integrations bv_worktrees bv_vcs bv_usage bv_integration_credential bv_integration_takes_key; do
+    "$NM" "$D/$f" | grep -q " $sym\$" || { echo "FAIL $f: no $sym"; exit 1; }
+  done
+  for sym in bo_set_server bo_set_pick bo_remove_server bo_pick; do
     "$NM" "$D/$f" | grep -q " $sym\$" || { echo "FAIL $f: no $sym"; exit 1; }
   done
   for sym in bz_connection_word bz_tab_index bz_open_tab bz_tab_next bz_close_tab bz_close_next bz_classify bz_pending_forms bz_watch; do

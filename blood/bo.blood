@@ -165,3 +165,84 @@ test "set_pick repairs non-object picks, server matches a missing name as empty"
     assert d.text(d.get(server(d, doc2, "a"), "base")) == "y"
     assert remove_server(mut d, doc2, "") == false
 }
+
+
+priv fn lossy(s: [u8]) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_bytes(s)
+    b.into_str_lossy()
+}
+
+priv fn write_out(mut out: [u8], s: str) -> i64 {
+    let bytes: Vec<u8> = std.bytes.of_str(s)
+    if bytes.len() > out.len() { return bytes.len().to_i64() }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    bytes.len().to_i64()
+}
+
+priv fn parse_json(mut d: bj.Doc, json: [u8]) -> u32 {
+    if json.is_empty() { return bj.NONE }
+    d.parse(std.bytes.of_str(lossy(json))) ?? bj.NONE
+}
+
+/// ---- C interface (glue_local.c): the document operations over
+/// JSON in/out, size-first. user/password are "" when absent.
+priv fn print_doc(d: bj.Doc, doc: u32) -> Option<str> {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    d.print(doc, mut b)
+    let t: str = b.to_str() ?? return .None
+    .Some(t)
+}
+
+@export("bo_set_server")
+pub fn bo_set_server(json: [u8], name: [u8], base: [u8], user: [u8], password: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let doc: u32 = parse_json(mut d, json)
+    if doc == bj.NONE { return -1 }
+    set_server(mut d, doc, lossy(name), lossy(base),
+               if user.is_empty() { .None } else { .Some(lossy(user)) },
+               if password.is_empty() { .None } else { .Some(lossy(password)) })
+    let t: Option<str> = print_doc(d, doc)
+    if t is .Some(v) { write_out(mut out, v) } else { -1 }
+}
+
+@export("bo_set_pick")
+pub fn bo_set_pick(json: [u8], base: [u8], kind: [u8], value: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let doc: u32 = parse_json(mut d, json)
+    if doc == bj.NONE { return -1 }
+    set_pick(mut d, doc, lossy(base), lossy(kind), lossy(value))
+    let t: Option<str> = print_doc(d, doc)
+    if t is .Some(v) { write_out(mut out, v) } else { -1 }
+}
+
+@export("bo_remove_server")
+pub fn bo_remove_server(json: [u8], name: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let doc: u32 = parse_json(mut d, json)
+    if doc == bj.NONE { return -1 }
+    let removed: bool = remove_server(mut d, doc, lossy(name))
+    let t: Option<str> = print_doc(d, doc)
+    if t is .Some(v) {
+        let bytes: Vec<u8> = std.bytes.of_str(v)
+        let need: i64 = (bytes.len() + 1).to_i64()
+        if need > out.len().to_i64() { return need }
+        out[0] = if removed { 1 } else { 0 }
+        for i in 0..bytes.len() { out[i + 1] = bytes[i] }
+        need
+    } else { -1 }
+}
+
+@export("bo_pick")
+pub fn bo_pick(json: [u8], base: [u8], kind: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_out(mut out, pick(d, parse_json(mut d, json), lossy(base), lossy(kind)))
+}
+
+test "bo exports follow oc_local's document operations" {
+    let out: [u8; 512] = [0; 512]
+    assert bo_set_server(std.bytes.of_str("{\"servers\":[]}"), std.bytes.of_str("home"), std.bytes.of_str("http://h:4096"), std.bytes.of_str(""), std.bytes.of_str("secret"), mut out) > 0
+    assert bo_pick(std.bytes.of_str("{\"picks\":{\"http://h\":{\"model\":\"m1\"}}}"), std.bytes.of_str("http://h"), std.bytes.of_str("model"), mut out) == 2
+    assert bo_pick(std.bytes.of_str("{}"), std.bytes.of_str("http://h"), std.bytes.of_str("model"), mut out) == 0
+    assert bo_remove_server(std.bytes.of_str("{\"servers\":[]}"), std.bytes.of_str("home"), mut out) > 0
+}
