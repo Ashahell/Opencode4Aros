@@ -1040,3 +1040,8 @@
 - Disposition: Update
 - Raw: raw/port/2027-01-02-blood-pure-decisions-done.md
 - Updated: Blood on AROS
+
+## [2027-01-02] ingest | Blood on AROS
+- Disposition: Update
+- Raw: raw/port/2027-01-02-blood-dell-test.md
+- Updated: Blood on AROS
