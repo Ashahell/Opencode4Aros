@@ -815,3 +815,8 @@
 - Disposition: Update
 - Raw: raw/port/2027-01-02-blood-update.md
 - Updated: Blood on AROS
+
+## [2027-01-02] ingest | Blood on AROS
+- Disposition: Update
+- Raw: raw/port/2027-01-02-blood-rexx.md
+- Updated: Blood on AROS
