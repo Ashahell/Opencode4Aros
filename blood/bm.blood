@@ -1,0 +1,159 @@
+/// bm - the pure half of ocore/src/oc_mfs.c: POSIX <-> native path mapping,
+/// join/base_name, and base64. The file calls (stat/read/write/list/mkdir/
+/// remove/move) stay in C until the worker logic is in Blood too, as with
+/// bt, bf, bo, br and bv.
+namespace bm;
+
+/// Like normalize in oc_mfs.c: "/a/./b/../c" -> "/a/c". Always absolute,
+/// no trailing slash except the root itself. Unbounded (no PATHMAX).
+pub fn normalize(p: str) -> str {
+    let parts: Vec<str> = []
+    let at: u64 = 0
+    while at < p.len() {
+        while at < p.len() && p.byte(at) == 47 { at += 1 }
+        let s: u64 = at
+        while at < p.len() && p.byte(at) != 47 { at += 1 }
+        let k: u64 = at - s
+        if k == 0 || (k == 1 && p.byte(s) == 46) { continue }
+        if k == 2 && p.byte(s) == 46 && p.byte(s + 1) == 46 {
+            if !parts.is_empty() { let _ = parts.pop() ?? "" }
+            continue
+        }
+        parts.push(p[s..at].clone())
+    }
+    if parts.is_empty() { return "/" }
+    let out: str = ""
+    for part in parts { out = br.put(out, "/${part}") }
+    out
+}
+
+/// Like oc_mfs_native: POSIX path from the home -> native path. `home`
+/// is the POSIX path "~" stands for (None when unset). With `aros`, a
+/// POSIX "/VOL/rest" maps to "VOL:rest"; the root has no AROS name.
+pub fn native(aros: bool, home: Option<str>, posix: str) -> Option<str> {
+    if posix.is_empty() { return .None }
+    let full: str = if posix.byte(0) == 126 && (posix.len() == 1 || posix.byte(1) == 47) {
+        let h: str = home ?? return .None
+        br.put(br.put(h, "/"), posix[1..].clone())
+    } else if posix.byte(0) == 47 {
+        posix.clone()
+    } else {
+        return .None
+    }
+    let norm: str = normalize(full)
+    if !aros { return .Some(norm) }
+    if norm.len() < 2 { return .None }
+    let v: str = norm[1..].clone()
+    let slash: u64 = v.find("/") ?? v.len()
+    let found: bool = slash < v.len()
+    let vl: u64 = if found { slash } else { v.len() }
+    for i in 0..vl {
+        if v.byte(i) == 58 { return .None }
+    }
+    let rest: str = if found { v[slash + 1..].clone() } else { "" }
+    .Some("${v[0..vl]}:${rest}")
+}
+
+/// Like oc_mfs_posix: native AROS path ("RAM:oc", "Work:x/y") -> POSIX
+/// ("/RAM/oc"); a POSIX path is copied.
+pub fn posix(native: str) -> str {
+    let colon: u64 = 0
+    let found: bool = false
+    if !native.is_empty() && native.byte(0) != 47 {
+        for i in 0..native.len() {
+            if native.byte(i) == 58 { colon = i; found = true; break }
+        }
+    }
+    if !found { return native.clone() }
+    let rest: u64 = colon + 1
+    while rest < native.len() && native.byte(rest) == 47 { rest += 1 }
+    let tail: str = native[rest..].clone()
+    let out: str = if tail.is_empty() { "/${native[0..colon]}" } else { "/${native[0..colon]}/${tail}" }
+    let len: u64 = out.len()
+    while len > 1 && out.byte(len - 1) == 47 { len -= 1 }
+    out[0..len].clone()
+}
+
+/// Like join: a native folder and a name ("RAM:" + "x" -> "RAM:x",
+/// "RAM:a" + "x" -> "RAM:a/x").
+pub fn join(dir: str, name: str) -> str {
+    if !dir.is_empty() && dir.byte(dir.len() - 1) != 47 && dir.byte(dir.len() - 1) != 58 {
+        br.put(br.put(dir, "/"), name)
+    } else {
+        br.put(dir, name)
+    }
+}
+
+/// Like base_name: the part after the last '/' or ':'.
+pub fn base_name(p: str) -> str {
+    let cut: u64 = 0
+    for i in 0..p.len() {
+        if p.byte(i) == 47 || p.byte(i) == 58 { cut = i + 1 }
+    }
+    p[cut..].clone()
+}
+
+/// Like oc_b64_encode (standard alphabet, padded), via std.enc.
+pub fn b64_encode(data: [u8]) -> str {
+    std.enc.base64_str(data, .Standard)
+}
+
+/// Like oc_b64_decode: None when the length is not a multiple of 4 or
+/// the text is not valid padded base64.
+pub fn b64_decode(s: str) -> Option<Vec<u8>> {
+    if s.len() % 4 != 0 { return .None }
+    if s.is_empty() { return .Some([]) }
+    try { .Some(std.enc.base64_decode_vec(std.bytes.of_str(s), .Standard)?) } catch { std.Malformed { .. } => .None }
+}
+
+test "normalize resolves dots like test_mfs" {
+    assert normalize("/a/./b/../c") == "/a/c"
+    assert normalize("/tmp//a/./b/") == "/tmp/a/b"
+    assert normalize("/..") == "/"
+    assert normalize("/") == "/"
+    assert normalize("/a/../../b") == "/b"
+}
+
+test "native follows test_mfs's mapping cases" {
+    assert native(true, .Some("/RAM/home"), "/RAM/a/b.txt") == .Some("RAM:a/b.txt")
+    assert native(true, .Some("/RAM/home"), "/RAM") == .Some("RAM:")
+    assert native(true, .Some("/RAM/home"), "/Work/x/../y/./z") == .Some("Work:y/z")
+    assert native(true, .Some("/RAM/home"), "~/notes") == .Some("RAM:home/notes")
+    assert native(true, .Some("/RAM/home"), "~") == .Some("RAM:home")
+    assert native(true, .Some("/RAM/home"), "/") == .None
+    assert native(true, .Some("/RAM/home"), "relative/x") == .None
+    assert native(true, .Some("/RAM/home"), "/A:B/x") == .None
+    assert native(true, .None, "~/notes") == .None
+    assert native(false, .Some("/RAM/home"), "/tmp//a/./b/") == .Some("/tmp/a/b")
+    assert native(false, .Some("/RAM/home"), "/..") == .Some("/")
+}
+
+test "posix follows test_mfs's mapping cases" {
+    assert posix("RAM:oc") == "/RAM/oc"
+    assert posix("Work:") == "/Work"
+    assert posix("/home/x") == "/home/x"
+    assert posix("RAM:/oc") == "/RAM/oc"
+    assert posix("RAM:oc/") == "/RAM/oc"
+    assert posix("RAM:") == "/RAM"
+}
+
+test "join and base_name" {
+    assert join("RAM:", "x") == "RAM:x"
+    assert join("RAM:a", "x") == "RAM:a/x"
+    assert join("/a/", "x") == "/a/x"
+    assert join("/a", "x") == "/a/x"
+    assert base_name("RAM:a/b") == "b"
+    assert base_name("/a") == "a"
+    assert base_name("RAM:") == ""
+    assert base_name("plain") == "plain"
+}
+
+test "base64 follows test_mfs" {
+    assert b64_encode(std.bytes.of_str("hi!?")) == "aGkhPw=="
+    let d: Vec<u8> = b64_decode("aGkhPw==") ?? []
+    assert d.len() == 4 && d[0] == 104 && d[1] == 105 && d[2] == 33 && d[3] == 63
+    assert (b64_decode("") ?? []).is_empty()
+    assert b64_decode("abc") == .None
+    assert b64_decode("aGkhPw") == .None
+    assert b64_encode(std.bytes.of_str("hello")) == "aGVsbG8="
+}

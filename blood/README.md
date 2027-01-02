@@ -3,7 +3,7 @@
 This branch moves the app to Blood, with as little C as possible. Three modules are in the app so far, all proven equal to the C: the diff
 (`app/oc_diff.c`; `bd.blood` + `glue_diff.c`), the event-stream parser (`ocore/src/oc_sse.c`;
 `bs.blood` + `glue_sse.c`) and the -lh5- decoder with its CRC-16 (`ocore/src/oc_update.c`;
-`bl.blood` + `glue_lh5.c`, compared by `lh5test.c`). The session store, the form helpers (`app/oc_form.c`; `bf.blood`), the local settings document (`ocore/src/oc_local.c`; `bo.blood`), the pure half of the protocol runtime (`ocore/src/oc_rt.c`; `br.blood`) and the store-free view helpers (`app/oc_view.c`; `bv.blood`) are ported too, but not in the app yet (below). The event queue, the connection policy and the rest of the updater are still C.
+`bl.blood` + `glue_lh5.c`, compared by `lh5test.c`). The session store, the form helpers (`app/oc_form.c`; `bf.blood`), the local settings document (`ocore/src/oc_local.c`; `bo.blood`), the pure half of the protocol runtime (`ocore/src/oc_rt.c`; `br.blood`) and the store-free view helpers (`app/oc_view.c`; `bv.blood`) and the pure half of the file worker (`ocore/src/oc_mfs.c`; `bm.blood`) are ported too, but not in the app yet (below). The event queue, the connection policy and the rest of the updater are still C.
 ## Build and test
 `make BLOOD=1 <targets>` builds with the Blood modules into `build/host-blood`; plain `make`
 builds the C ones exactly as before. `make BLOOD=1 test` runs the whole suite that way,
@@ -36,6 +36,9 @@ and scalar decoders/encoders over `bj.Doc` (including the JS safe-integer rule),
 tool summaries, session/used choices, history, location path handling, status/permission/
 pending rendering, and last-reply extraction, tested against `tests/unit/test_view.c`; the
 store-backed rows and pickers and the transcript builder stay in C.
+`bm.blood` holds the `oc_mfs.c` pure half: path normalization, POSIX <-> native
+mapping (`~`, AROS volumes), `join`/`base_name`, and base64 via `std.enc`, tested
+against `tests/unit/test_mfs.c`; the file calls stay in C (POSIX/OpenSSL).
 ## The lock rule
 On AROS Blood's thread-locals are ordinary globals: two tasks must never be inside Blood at
 once. ocb_enter()/ocb_leave() (ocb_lock.c) guard every Blood call: taken just before it,
