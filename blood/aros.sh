@@ -53,6 +53,7 @@ for f in core unsupported; do "$AROS_CC" $AROS_CFLAGS -c "$F/rt/$f.c" -o "$D/rt_
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$D" -c blood/glue_ws.c -o "$D/glue_ws.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -Iocore/gen -I"$D" -c blood/glue_update.c -o "$D/glue_update.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$AROS_DEPS/include" -I"$D" -c blood/glue_conn.c -o "$D/glue_conn.o"
+"$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$AROS_DEPS/include" -I"$D" -c blood/glue_app.c -o "$D/glue_app.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -c blood/ocb_lock.c -o "$D/ocb_lock.o"
 # -DOC_BLOOD leaves the oc_conn policy out of oc_sse.c: glue_conn (be_conn_*)
 # is the only definition, as with the host BLOOD=1 build
@@ -66,7 +67,7 @@ for f in core unsupported; do "$AROS_CC" $AROS_CFLAGS -c "$F/rt/$f.c" -o "$D/rt_
 "$AROS_CC" $AROS_CFLAGS $INC -DOC_BLOOD -c ocore/src/oc_ws.c -o "$D/oc_ws.o"
 # -DOC_BLOOD empties app/oc_diff.c and the -lh5- decoder, so the glue objects are the only
 # definitions there
-BL="$D/glue_diff.o $D/glue_sse.o $D/glue_lh5.o $D/glue_ws.o $D/glue_update.o $D/glue_conn.o $D/ref.o $D/oc_update.o $D/oc_ws.o $D/ocb_lock.o $D/libocb.a $D/rt_core.o $D/rt_unsupported.o"
+BL="$D/glue_diff.o $D/glue_sse.o $D/glue_lh5.o $D/glue_ws.o $D/glue_update.o $D/glue_conn.o $D/glue_app.o $D/ref.o $D/oc_update.o $D/oc_ws.o $D/ocb_lock.o $D/libocb.a $D/rt_core.o $D/rt_unsupported.o"
 
 app() { "$AROS_CC" $AROS_CFLAGS -Wno-pointer-sign $(var ACFLAGS) -Iapp -Iapp/aros -I"$AROS_DEPS/include" -DOC_UPDATE_TARGET="\"$T\"" \
         $SRC $1 $LIBS -liffparse -llocale $3 -o "$2"; }
@@ -98,7 +99,7 @@ for f in OpenCode OCUpdate oclive locktest locktest-nolock; do
   for sym in bu_version_cmp bu_host_check bu_cfg_field bu_cfg_check bu_feed_url; do
     "$NM" "$D/$f" | grep -q " $sym\$" || { echo "FAIL $f: no $sym"; exit 1; }
   done
-  for sym in oc_diff_parse oc_diff_text oc_diff_free oc_sse_init oc_sse_feed oc_sse_reset oc_sse_free oc_ws_url oc_update_cfg_set oc_update_feed_url oc_version_cmp oc_update_host_check oc_conn_init oc_conn_poll oc_conn_opened oc_conn_activity oc_conn_connected oc_conn_closed oc_conn_deadline; do
+  for sym in oc_diff_parse oc_diff_text oc_diff_free oc_sse_init oc_sse_feed oc_sse_reset oc_sse_free oc_ws_url oc_update_cfg_set oc_update_feed_url oc_version_cmp oc_update_host_check oc_conn_init oc_conn_poll oc_conn_opened oc_conn_activity oc_conn_connected oc_conn_closed oc_conn_deadline session_path file_url model_ref app_diff_turn_url app_diff_working_url app_info_url app_location_url app_worktree_url app_relist_url app_mcp_url app_list_dir_url app_read_file_url app_permit_url app_permit_decision_ok; do
     [ "$("$NM" "$D/$f" | grep -c " $sym\$")" = 1 ] || { echo "FAIL $f: $sym not defined exactly once"; exit 1; }
   done
   for sym in be_conn_init be_conn_poll be_conn_opened be_conn_activity be_conn_connected be_conn_closed be_conn_deadline; do

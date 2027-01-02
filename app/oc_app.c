@@ -521,6 +521,35 @@ static int enqueue(oc_app *a, int kind, const char *method, const char *path, js
     return 0;
 }
 
+#ifdef OC_BLOOD
+/* The pure request builders are in Blood under OC_BLOOD
+ * (blood/by.blood + glue_app.c). */
+void session_path(char *buf, size_t n, const char *id, const char *tail);
+void file_url(oc_buf *u, const char *dir, const char *rel);
+json_t *model_ref(const char *model);
+void app_diff_turn_url(oc_buf *q, const char *selected, const char *from);
+void app_diff_working_url(oc_buf *q, const char *dir);
+void app_info_url(oc_buf *q, const char *path, const char *dir);
+void app_location_url(oc_buf *q, const char *dir);
+void app_worktree_url(oc_buf *q, const char *proj);
+void app_relist_url(oc_buf *q, const char *location, const char *project, const char *search);
+void app_mcp_url(oc_buf *q, const char *server, int connect, const char *dir);
+void app_list_dir_url(oc_buf *q, const char *dir, const char *path);
+void app_read_file_url(oc_buf *q, const char *dir, const char *path);
+void app_permit_url(char *path, size_t n, const char *selected, const char *request);
+int app_permit_decision_ok(const char *decision);
+#else
+static void app_diff_turn_url(oc_buf *q, const char *selected, const char *from);
+static void app_diff_working_url(oc_buf *q, const char *dir);
+static void app_info_url(oc_buf *q, const char *path, const char *dir);
+static void app_location_url(oc_buf *q, const char *dir);
+static void app_worktree_url(oc_buf *q, const char *proj);
+static void app_relist_url(oc_buf *q, const char *location, const char *project, const char *search);
+static void app_mcp_url(oc_buf *q, const char *server, int connect, const char *dir);
+static void app_list_dir_url(oc_buf *q, const char *dir, const char *path);
+static void app_read_file_url(oc_buf *q, const char *dir, const char *path);
+static void app_permit_url(char *path, size_t n, const char *selected, const char *request);
+static int app_permit_decision_ok(const char *decision);
 static void session_path(char *buf, size_t n, const char *id, const char *tail)
 {
     oc_buf e = { 0 };
@@ -538,6 +567,8 @@ static json_t *model_ref(const char *model)
     json_object_set_new(m, "id", json_string(slash + 1));
     return m;
 }
+
+#endif /* OC_BLOOD */
 
 static json_t *create_body(oc_app *a, const char *title)
 {
@@ -559,6 +590,7 @@ int oc_app_new_session(oc_app *a, const char *title)
 }
 
 /* file:// URL for a path relative to the location; '/' kept, the rest escaped */
+#ifndef OC_BLOOD
 static void file_url(oc_buf *u, const char *dir, const char *rel)
 {
     static const char hex[] = "0123456789ABCDEF";
@@ -575,6 +607,8 @@ static void file_url(oc_buf *u, const char *dir, const char *rel)
         }
     }
 }
+
+#endif /* OC_BLOOD */
 
 /* {"text", "files"?}: picked paths still written as "@path" in the text become attachments */
 static json_t *prompt_body(oc_app *a, const char *text)
@@ -638,13 +672,9 @@ int oc_app_abort(oc_app *a)
 int oc_app_permit(oc_app *a, const char *request, const char *decision)
 {
     if (!*a->selected || !request || !decision) return -1;
-    if (strcmp(decision, "once") && strcmp(decision, "always") && strcmp(decision, "reject")) return -1;
-    char tail[200], path[320];
-    oc_buf e = { 0 };
-    oc_buf_put_escaped(&e, request);
-    snprintf(tail, sizeof tail, "/permission/%s/reply", e.p ? e.p : "");
-    oc_buf_free(&e);
-    session_path(path, sizeof path, a->selected, tail);
+    if (!app_permit_decision_ok(decision)) return -1;
+    char path[320];
+    app_permit_url(path, sizeof path, a->selected, request);
     json_t *b = json_pack("{s:s}", "decision", decision);
     int rc = enqueue(a, RQ_PERMIT, "POST", path, b, a->selected, NULL);
     json_decref(b);
@@ -659,16 +689,8 @@ const char *oc_app_project(oc_app *a) { return a->project; }
 void oc_app_relist(oc_app *a)
 {
     oc_buf q = { 0 };
-    int first = 1;
-    oc_buf_put(&q, "/api/session");
-    oc_buf_query(&q, &first, "limit", "200");
-    oc_buf_query(&q, &first, "order", "desc");
-    oc_buf_query(&q, &first, "parentID", "null");
-    oc_buf_query(&q, &first, "archived", "false");
     /* an exact directory is enough; outside git a sub-directory may be its own project */
-    if (*a->location) oc_buf_query(&q, &first, "directory", a->location);
-    else if (*a->project) oc_buf_query(&q, &first, "project", a->project);
-    if (*a->search) oc_buf_query(&q, &first, "search", a->search);
+    app_relist_url(&q, a->location, a->project, a->search);
     a->list_gen++;
     enqueue(a, RQ_LIST, "GET", q.p, NULL, NULL, NULL);
     oc_buf_free(&q);
@@ -731,16 +753,115 @@ const char *oc_app_last_turn(oc_app *a)
     return NULL;
 }
 
+
+#ifndef OC_BLOOD
+static void app_diff_turn_url(oc_buf *q, const char *selected, const char *from)
+{
+    char path[256];
+    session_path(path, sizeof path, selected, "/diff");
+    int first = 1;
+    oc_buf_put(q, path);
+    if (from && *from) oc_buf_query(q, &first, "from", from);
+    oc_buf_query(q, &first, "context", "3");
+}
+
+static void app_diff_working_url(oc_buf *q, const char *dir)
+{
+    int first = 1;
+    oc_buf_put(q, "/api/vcs/diff");
+    oc_buf_query(q, &first, "location[directory]", dir);
+    oc_buf_query(q, &first, "mode", "working");
+    oc_buf_query(q, &first, "context", "3");
+}
+
+static void app_info_url(oc_buf *q, const char *path, const char *dir)
+{
+    int first = 1;
+    oc_buf_put(q, path);
+    oc_buf_query(q, &first, "location[directory]", dir);
+}
+
+static void app_location_url(oc_buf *q, const char *dir)
+{
+    int first = 1;
+    oc_buf_put(q, "/api/location");
+    oc_buf_query(q, &first, "location[directory]", dir);
+}
+
+static void app_worktree_url(oc_buf *q, const char *proj)
+{
+    int first = 1;
+    oc_buf_put(q, "/api/worktree");
+    oc_buf_query(q, &first, "projectID", proj);
+}
+
+static void app_relist_url(oc_buf *q, const char *location, const char *project, const char *search)
+{
+    int first = 1;
+    oc_buf_put(q, "/api/session");
+    oc_buf_query(q, &first, "limit", "200");
+    oc_buf_query(q, &first, "order", "desc");
+    oc_buf_query(q, &first, "parentID", "null");
+    oc_buf_query(q, &first, "archived", "false");
+    if (*location) oc_buf_query(q, &first, "directory", location);
+    else if (*project) oc_buf_query(q, &first, "project", project);
+    if (*search) oc_buf_query(q, &first, "search", search);
+}
+
+static void app_mcp_url(oc_buf *q, const char *server, int connect, const char *dir)
+{
+    oc_buf e = { 0 };
+    int first = 1;
+    oc_buf_put_escaped(&e, server);
+    oc_buf_put(q, "/api/experimental/mcp/");
+    oc_buf_put(q, e.p);
+    oc_buf_put(q, connect ? "/connect" : "/disconnect");
+    oc_buf_query(q, &first, "location[directory]", dir);
+    oc_buf_free(&e);
+}
+
+static void app_list_dir_url(oc_buf *q, const char *dir, const char *path)
+{
+    int first = 1;
+    oc_buf_put(q, "/api/fs/list");
+    oc_buf_query(q, &first, "location[directory]", dir);
+    if (*path) oc_buf_query(q, &first, "path", path);
+}
+
+static void app_read_file_url(oc_buf *q, const char *dir, const char *path)
+{
+    oc_buf u = { 0 };
+    int first = 1;
+    oc_buf_put(q, "/api/fs/read/");
+    file_url(&u, "", path);                 /* "file:///path": reuse its escaping */
+    const char *rel = u.p + strlen("file://");
+    while (*rel == '/') rel++;
+    oc_buf_put(q, rel);
+    oc_buf_free(&u);
+    oc_buf_query(q, &first, "location[directory]", dir);
+}
+
+static void app_permit_url(char *path, size_t n, const char *selected, const char *request)
+{
+    char tail[200];
+    oc_buf e = { 0 };
+    oc_buf_put_escaped(&e, request);
+    snprintf(tail, sizeof tail, "/permission/%s/reply", e.p ? e.p : "");
+    oc_buf_free(&e);
+    session_path(path, n, selected, tail);
+}
+
+static int app_permit_decision_ok(const char *decision)
+{
+    return !strcmp(decision, "once") || !strcmp(decision, "always") || !strcmp(decision, "reject");
+}
+#endif /* OC_BLOOD */
+
 int oc_app_diff_turn(oc_app *a, const char *from)
 {
     if (!*a->selected) return -1;
-    char path[256];
-    session_path(path, sizeof path, a->selected, "/diff");
     oc_buf q = { 0 };
-    int first = 1;
-    oc_buf_put(&q, path);
-    if (from && *from) oc_buf_query(&q, &first, "from", from);
-    oc_buf_query(&q, &first, "context", "3");
+    app_diff_turn_url(&q, a->selected, from);
     a->diff_gen++;
     int rc = enqueue(a, RQ_DIFF, "GET", q.p, NULL, a->selected, NULL);
     oc_buf_free(&q);
@@ -752,11 +873,7 @@ int oc_app_diff_working(oc_app *a)
     const char *dir = oc_app_work_directory(a);
     if (!dir) return -1;
     oc_buf q = { 0 };
-    int first = 1;
-    oc_buf_put(&q, "/api/vcs/diff");
-    oc_buf_query(&q, &first, "location[directory]", dir);
-    oc_buf_query(&q, &first, "mode", "working");
-    oc_buf_query(&q, &first, "context", "3");
+    app_diff_working_url(&q, dir);
     a->diff_gen++;
     int rc = enqueue(a, RQ_DIFF, "GET", q.p, NULL, NULL, NULL);
     oc_buf_free(&q);
@@ -806,13 +923,11 @@ static int info_get(oc_app *a, const char *key, const char *path)
     const char *dir = oc_app_work_directory(a);
     if (!dir) return -1;
     oc_buf q = { 0 };
-    int first = 1;
     if (!path) {                         /* worktrees: by project, not by location */
         const char *proj = oc_app_work_project(a);
         if (!*proj && !json_object_get(a->projects, dir)) {
             /* a folder the store has not seen a project for yet: the server's location names it */
-            oc_buf_put(&q, "/api/location");
-            oc_buf_query(&q, &first, "location[directory]", dir);
+            app_location_url(&q, dir);
             int rc = enqueue(a, RQ_PROJECTS, "GET", q.p, NULL, NULL, dir);
             oc_buf_free(&q);
             return rc;
@@ -822,14 +937,12 @@ static int info_get(oc_app *a, const char *key, const char *path)
             a->extra |= OC_APP_INFO;
             return 0;
         }
-        oc_buf_put(&q, "/api/worktree");
-        oc_buf_query(&q, &first, "projectID", proj);
+        app_worktree_url(&q, proj);
         int rc = enqueue(a, RQ_INFO, "GET", q.p, NULL, NULL, key);
         oc_buf_free(&q);
         return rc;
     }
-    oc_buf_put(&q, path);
-    oc_buf_query(&q, &first, "location[directory]", dir);
+    app_info_url(&q, path, dir);
     int rc = enqueue(a, RQ_INFO, "GET", q.p, NULL, NULL, key);
     oc_buf_free(&q);
     return rc;
@@ -866,16 +979,10 @@ int oc_app_mcp(oc_app *a, const char *server, int connect)
 {
     const char *dir = oc_app_work_directory(a);
     if (!dir || !server || !*server) return -1;
-    oc_buf q = { 0 }, e = { 0 };
-    int first = 1;
-    oc_buf_put_escaped(&e, server);
-    oc_buf_put(&q, "/api/experimental/mcp/");
-    oc_buf_put(&q, e.p);
-    oc_buf_put(&q, connect ? "/connect" : "/disconnect");
-    oc_buf_query(&q, &first, "location[directory]", dir);
+    oc_buf q = { 0 };
+    app_mcp_url(&q, server, connect, dir);
     int rc = enqueue(a, RQ_MCP, "POST", q.p, NULL, NULL, NULL);
     oc_buf_free(&q);
-    oc_buf_free(&e);
     return rc;
 }
 
@@ -887,10 +994,7 @@ int oc_app_list_dir(oc_app *a, const char *path)
     if (!dir) return -1;
     snprintf(a->dir_path, sizeof a->dir_path, "%s", path ? path : "");
     oc_buf q = { 0 };
-    int first = 1;
-    oc_buf_put(&q, "/api/fs/list");
-    oc_buf_query(&q, &first, "location[directory]", dir);
-    if (*a->dir_path) oc_buf_query(&q, &first, "path", a->dir_path);
+    app_list_dir_url(&q, dir, a->dir_path);
     a->dir_gen++;
     int rc = enqueue(a, RQ_DIR, "GET", q.p, NULL, NULL, NULL);
     oc_buf_free(&q);
@@ -906,15 +1010,7 @@ int oc_app_read_file(oc_app *a, const char *path)
     if (!dir || !path || !*path) return -1;
     snprintf(a->file_path, sizeof a->file_path, "%s", path);
     oc_buf q = { 0 };
-    int first = 1;
-    oc_buf_put(&q, "/api/fs/read/");
-    oc_buf u = { 0 };
-    file_url(&u, "", path);                 /* "file:///path": reuse its escaping */
-    const char *rel = u.p + strlen("file://");
-    while (*rel == '/') rel++;
-    oc_buf_put(&q, rel);
-    oc_buf_free(&u);
-    oc_buf_query(&q, &first, "location[directory]", dir);
+    app_read_file_url(&q, dir, path);
     a->file_gen++;
     int rc = enqueue(a, RQ_READ, "GET", q.p, NULL, NULL, NULL);
     oc_buf_free(&q);

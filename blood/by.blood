@@ -310,3 +310,117 @@ test "permit, relist, mcp and file URLs follow oc_app" {
     assert last_turn(d, m) == .Some("u2")
     assert last_turn(d, bj.NONE) == .None
 }
+
+/// ---- C interface (glue_app.c): the pure string builders over
+/// bytes, size-first like bw_url (returns the needed length when
+/// `out` is too small, -1 on a trap-free failure). model_ref
+/// returns the JSON bytes of the {"providerID", "id"} object, or
+/// -1 when there is no slash with both sides set.
+priv fn lossy(s: [u8]) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_bytes(s)
+    b.into_str_lossy()
+}
+
+priv fn write_out(mut out: [u8], s: str) -> i64 {
+    let bytes: Vec<u8> = std.bytes.of_str(s)
+    if bytes.len() > out.len() { return bytes.len().to_i64() }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    bytes.len().to_i64()
+}
+
+@export("by_session_path")
+pub fn by_session_path(id: [u8], tail: [u8], mut out: [u8]) -> i64 {
+    write_out(mut out, session_path(lossy(id), lossy(tail)))
+}
+
+@export("by_file_url")
+pub fn by_file_url(dir: [u8], rel: [u8], mut out: [u8]) -> i64 {
+    write_out(mut out, file_url(lossy(dir), lossy(rel)))
+}
+
+@export("by_diff_turn_url")
+pub fn by_diff_turn_url(selected: [u8], has_from: i64, from: [u8], mut out: [u8]) -> i64 {
+    write_out(mut out, diff_turn_url(lossy(selected), if has_from != 0 { .Some(lossy(from)) } else { .None }))
+}
+
+@export("by_diff_working_url")
+pub fn by_diff_working_url(dir: [u8], mut out: [u8]) -> i64 {
+    write_out(mut out, diff_working_url(lossy(dir)))
+}
+
+@export("by_info_url")
+pub fn by_info_url(path: [u8], dir: [u8], mut out: [u8]) -> i64 {
+    write_out(mut out, info_url(lossy(path), lossy(dir)))
+}
+
+@export("by_location_url")
+pub fn by_location_url(dir: [u8], mut out: [u8]) -> i64 {
+    write_out(mut out, location_url(lossy(dir)))
+}
+
+@export("by_worktree_url")
+pub fn by_worktree_url(proj: [u8], mut out: [u8]) -> i64 {
+    write_out(mut out, worktree_url(lossy(proj)))
+}
+
+@export("by_relist_url")
+pub fn by_relist_url(location: [u8], project: [u8], search: [u8], mut out: [u8]) -> i64 {
+    write_out(mut out, relist_url(lossy(location), lossy(project), lossy(search)))
+}
+
+@export("by_mcp_url")
+pub fn by_mcp_url(server: [u8], connect: i64, dir: [u8], mut out: [u8]) -> i64 {
+    write_out(mut out, mcp_url(lossy(server), connect != 0, lossy(dir)))
+}
+
+@export("by_list_dir_url")
+pub fn by_list_dir_url(dir: [u8], has_path: i64, path: [u8], mut out: [u8]) -> i64 {
+    write_out(mut out, list_dir_url(lossy(dir), if has_path != 0 { .Some(lossy(path)) } else { .None }))
+}
+
+@export("by_read_file_url")
+pub fn by_read_file_url(dir: [u8], path: [u8], mut out: [u8]) -> i64 {
+    write_out(mut out, read_file_url(lossy(dir), lossy(path)))
+}
+
+@export("by_permit_url")
+pub fn by_permit_url(selected: [u8], request: [u8], mut out: [u8]) -> i64 {
+    write_out(mut out, permit_url(lossy(selected), lossy(request)))
+}
+
+@export("by_permit_ok")
+pub fn by_permit_ok(decision: [u8]) -> i64 {
+    if permit_decision_ok(lossy(decision)) { 1 } else { 0 }
+}
+
+@export("by_model_ref")
+pub fn by_model_ref(model: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let m: u32 = model_ref(mut d, lossy(model))
+    if m == bj.NONE { return -1 }
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    d.print(m, mut b)
+    let s: str = b.to_str() ?? return -1
+    write_out(mut out, s)
+}
+
+test "by exports follow the C signatures" {
+    let out: [u8; 256] = [0; 256]
+    assert by_session_path(std.bytes.of_str("ses/a b"), std.bytes.of_str("/prompt"), mut out) == 31
+    assert out[0] == 47 && out[16] == 37
+    assert by_file_url(std.bytes.of_str("/w"), std.bytes.of_str("src/a b.txt"), mut out) == 23
+    assert by_diff_turn_url(std.bytes.of_str("ses_1"), 0, std.bytes.of_str(""), mut out) == 33
+    assert by_diff_working_url(std.bytes.of_str("/w d"), mut out) == 69
+    assert by_info_url(std.bytes.of_str("/api/mcp"), std.bytes.of_str("/w"), mut out) == 37
+    assert by_location_url(std.bytes.of_str("/w"), mut out) == 42
+    assert by_worktree_url(std.bytes.of_str("p1"), mut out) == 26
+    assert by_relist_url(std.bytes.of_str("/w"), std.bytes.of_str("p"), std.bytes.of_str("q"), mut out) == 86
+    assert by_mcp_url(std.bytes.of_str("srv 1"), 1, std.bytes.of_str("/w"), mut out) == 66
+    assert by_list_dir_url(std.bytes.of_str("/w"), 1, std.bytes.of_str("sub"), mut out) == 50
+    assert by_read_file_url(std.bytes.of_str("/w"), std.bytes.of_str("/a b/c.txt"), mut out) == 53
+    assert by_permit_url(std.bytes.of_str("ses 1"), std.bytes.of_str("req/1"), mut out) == 45
+    assert by_permit_ok(std.bytes.of_str("once")) == 1 && by_permit_ok(std.bytes.of_str("never")) == 0
+    assert by_model_ref(std.bytes.of_str("anthropic/claude-4"), mut out) == 42
+    assert by_model_ref(std.bytes.of_str("noslash"), mut out) == -1
+}
