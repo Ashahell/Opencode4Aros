@@ -1,0 +1,244 @@
+/// bv - the store-free pure helpers of app/oc_view.c, over bj.Doc instead of
+/// jansson and br instead of oc_buf. The store-backed pickers and rows stay
+/// in C until the app logic is in Blood too, as with bt, bf, bo and br.
+namespace bv;
+
+priv fn jstr(d: bj.Doc, o: u32, k: str) -> str { d.text(d.get(o, k)) }
+
+/// Rounds to an integer, ties to even, as printf's %.0f does.
+priv fn round_even(x: f64) -> i64 {
+    let n: i64 = x.to_i64()
+    let f: f64 = x - n.to_f64()
+    if f > 0.5f64 || (f == 0.5f64 && n % 2 != 0) { n + 1 } else { n }
+}
+
+/// One decimal, ties to even, as printf's %.1f does.
+priv fn one_decimal(x: f64) -> str {
+    let n: i64 = round_even(x * 10.0f64)
+    "${n / 10}.${n % 10}"
+}
+
+/// Like oc_view_count: "999", "1.2K", "2.5M".
+pub fn count(v: f64) -> str {
+    if v >= 1000000.0f64 { "${one_decimal(v / 1000000.0f64)}M" }
+    else if v >= 1000.0f64 { "${one_decimal(v / 1000.0f64)}K" }
+    else { "${round_even(v)}" }
+}
+
+/// Like first_line: up to the first newline.
+pub fn first_line(t: str) -> str {
+    let i: u64 = 0
+    while i < t.len() && t.byte(i) != 10 { i += 1 }
+    t[0..i].clone()
+}
+
+/// Like put_text: t as paragraphs, always ending in a blank line.
+pub fn put_text(out: str, t: str) -> str {
+    if t.is_empty() { return out.clone() }
+    let o: str = br.put(out, t)
+    if t.byte(t.len() - 1) != 10 { br.put(o, "\n\n") } else { br.put(o, "\n") }
+}
+
+/// Like put_block: at most `lines` lines of t inside a ``` block (lines <= 0
+/// shows all), a fence inside is prefixed with a space, and a note says how
+/// many lines were left out.
+pub fn put_block(out: str, t: str, lines: i64) -> str {
+    if t.is_empty() { return out.clone() }
+    let acc: str = br.put(out, "```\n")
+    let shown: i64 = 0
+    let total: i64 = 0
+    let p: u64 = 0
+    while p < t.len() {
+        let e: u64 = p
+        while e < t.len() && t.byte(e) != 10 { e += 1 }
+        total += 1
+        if lines <= 0 || shown < lines {
+            if e - p >= 3 && t.byte(p) == 96 && t.byte(p + 1) == 96 && t.byte(p + 2) == 96 { acc = br.put(acc, " ") }
+            acc = br.putn(acc, t[p..e], e - p)
+            acc = br.put(acc, "\n")
+            shown += 1
+        }
+        p = if e < t.len() { e + 1 } else { e }
+    }
+    let o: str = br.put(acc, "```\n")
+    if shown < total { br.put(br.put(o, "(${total - shown} more lines)\n"), "\n") } else { br.put(o, "\n") }
+}
+
+/// Like oc_view_tool_summary: the tool name plus its first useful input
+/// string (known keys first, then any string member), first line only.
+pub fn tool_summary(d: bj.Doc, tool: u32) -> str {
+    let name: str = jstr(d, tool, "name")
+    let input: u32 = d.get(d.get(tool, "state"), "input")
+    let arg: str = ""
+    for k in ["filePath", "path", "command", "pattern", "url", "query", "description"] {
+        let v: u32 = d.get(input, k)
+        if d.is_str(v) && !d.text(v).is_empty() { arg = d.text(v); break }
+    }
+    if arg.is_empty() {
+        for i in 0..d.len(input) {
+            let v: u32 = d.at(input, i)
+            if d.is_str(v) && !d.text(v).is_empty() { arg = d.text(v); break }
+        }
+    }
+    let one: str = first_line(arg)
+    let who: str = if name.is_empty() { "tool" } else { name }
+    let suffix: str = if one.is_empty() { "" } else { " ${one}" }
+    "${who}${suffix}"
+}
+
+/// Like oc_view_session_choice.
+pub fn session_choice(d: bj.Doc, session: u32) -> (str, str) {
+    let model: u32 = d.get(session, "model")
+    if d.is_obj(model) && !jstr(d, model, "id").is_empty() {
+        (jstr(d, session, "agent"), "${jstr(d, model, "providerID")}/${jstr(d, model, "id")}")
+    } else {
+        (jstr(d, session, "agent"), "")
+    }
+}
+
+/// Like oc_view_used_choice: the session's own choice wins; otherwise the
+/// last assistant message that has one.
+pub fn used_choice(d: bj.Doc, session: u32, messages: u32) -> (str, str) {
+    let (agent, model): (str, str) = session_choice(d, session)
+    if !d.is_list(messages) { return (agent, model) }
+    let i: u64 = d.len(messages)
+    while i > 0 && (agent.is_empty() || model.is_empty()) {
+        i -= 1
+        let m: u32 = d.at(messages, i)
+        if jstr(d, m, "type") == "assistant" {
+            if agent.is_empty() { agent = jstr(d, m, "agent") }
+            let mo: u32 = d.get(m, "model")
+            if model.is_empty() && d.is_obj(mo) && !jstr(d, mo, "id").is_empty() {
+                model = "${jstr(d, mo, "providerID")}/${jstr(d, mo, "id")}"
+            }
+        }
+    }
+    (agent, model)
+}
+
+/// Like oc_view_history_push: appends, unless empty or already last, and
+/// drops from the front past `max`.
+pub fn history_push(mut d: bj.Doc, doc: u32, text: str, max: i64) {
+    if doc == bj.NONE || text.is_empty() { return }
+    let h: u32 = d.get(doc, "history")
+    if !d.is_list(h) { let fresh: u32 = d.list(); d.set(doc, "history", fresh); h = fresh }
+    let n: u64 = d.len(h)
+    if n > 0 && d.text(d.at(h, n - 1)) == text { return }
+    d.push(h, d.str(text))
+    while d.len(h).to_i64() > max { d.remove(h, 0) }
+}
+
+/// Like below: "" for the root itself, "sub/dir" below it, else the whole path.
+pub fn below(root: str, dir: str) -> str {
+    let rl: u64 = root.len()
+    let rlen: u64 = rl
+    while rlen > 1 && root.byte(rlen - 1) == 47 { rlen -= 1 }
+    if rlen > 0 && dir.len() >= rlen && dir[0..rlen] == root[0..rlen] && (dir.len() == rlen || dir.byte(rlen) == 47) {
+        let i: u64 = rlen
+        while i < dir.len() && dir.byte(i) == 47 { i += 1 }
+        dir[i..].clone()
+    } else {
+        dir.clone()
+    }
+}
+
+/// Like oc_view_location_resolve: joins a relative text onto the root and
+/// normalises (no "." parts, ".." goes up, no doubled or trailing slashes).
+/// None when the text is empty, a relative text has no absolute root, or
+/// there are more than 128 parts.
+pub fn location_resolve(root: str, text: str) -> Option<str> {
+    let t: u64 = 0
+    while t < text.len() && (text.byte(t) == 32 || text.byte(t) == 9) { t += 1 }
+    if t >= text.len() { return .None }
+    let joined: str = if text.byte(t) != 47 {
+        if root.is_empty() || root.byte(0) != 47 { return .None }
+        br.put(br.put(root, "/"), text[t..].clone())
+    } else {
+        text[t..].clone()
+    }
+    let parts: Vec<str> = []
+    let p: u64 = 0
+    while p < joined.len() {
+        let e: u64 = p
+        while e < joined.len() && joined.byte(e) != 47 { e += 1 }
+        let part: str = joined[p..e].clone()
+        while !part.is_empty() && (part.byte(part.len() - 1) == 32 || part.byte(part.len() - 1) == 9) {
+            part = part[0..part.len() - 1].clone()
+        }
+        if !part.is_empty() && part != "." {
+            if part == ".." {
+                if !parts.is_empty() { let _ = parts.pop() ?? "" }
+            } else {
+                if parts.len() >= 128 { return .None }
+                parts.push(part)
+            }
+        }
+        p = if e < joined.len() { e + 1 } else { e }
+    }
+    if parts.is_empty() { return .Some("/") }
+    let out: str = ""
+    for part in parts { out = br.put(out, "/${part}") }
+    .Some(out)
+}
+
+test "count formats like test_view's misc" {
+    assert count(999.0f64) == "999"
+    assert count(1234.0f64) == "1.2K"
+    assert count(2500000.0f64) == "2.5M"
+    assert count(1250.0f64) == "1.2K"
+    assert count(1350.0f64) == "1.4K"
+}
+
+test "put_text and put_block render like the C transcript helpers" {
+    assert put_text("", "hi") == "hi\n\n"
+    assert put_text("", "hi\n") == "hi\n\n"
+    assert put_text("", "").is_empty()
+    assert put_block("", "a\nb\nc", 2) == "```\na\nb\n```\n(1 more lines)\n\n"
+    assert put_block("", "```x\nb", 0) == "```\n ```x\nb\n```\n\n"
+    assert put_block("", "", 2).is_empty()
+}
+
+test "tool_summary and choices follow test_view" {
+    let d: bj.Doc = bj.Doc.new()
+    let t: u32 = d.parse(std.bytes.of_str("{\"name\":\"\",\"state\":{\"input\":{}}}")) ?? 0
+    assert tool_summary(d, t) == "tool"
+    let t2: u32 = d.parse(std.bytes.of_str("{\"name\":\"read\",\"state\":{\"input\":{\"filePath\":\"a.c\",\"command\":\"ls\"}}}")) ?? 0
+    assert tool_summary(d, t2) == "read a.c"
+    let t3: u32 = d.parse(std.bytes.of_str("{\"name\":\"bash\",\"state\":{\"input\":{\"other\":\"first\\nsecond\"}}}")) ?? 0
+    assert tool_summary(d, t3) == "bash first"
+    let s: u32 = d.parse(std.bytes.of_str("{\"agent\":\"plan\",\"model\":{\"id\":\"big-pickle\",\"providerID\":\"opencode\"}}")) ?? 0
+    assert session_choice(d, s) == ("plan", "opencode/big-pickle")
+    assert session_choice(d, d.parse(std.bytes.of_str("{}")) ?? 0) == ("", "")
+    let m: u32 = d.parse(std.bytes.of_str("[{\"type\":\"user\",\"text\":\"q\"},{\"type\":\"assistant\",\"agent\":\"build\",\"model\":{\"id\":\"big-pickle\",\"providerID\":\"opencode\"},\"content\":[]}]")) ?? 0
+    assert used_choice(d, d.parse(std.bytes.of_str("{\"id\":\"s\"}")) ?? 0, m) == ("build", "opencode/big-pickle")
+    assert used_choice(d, s, m) == ("plan", "opencode/big-pickle")
+    assert used_choice(d, s, bj.NONE) == ("plan", "opencode/big-pickle")
+}
+
+test "history_push keeps the last max, skipping repeats and empties" {
+    let d: bj.Doc = bj.Doc.new()
+    let doc: u32 = d.parse(std.bytes.of_str("{\"servers\":[]}")) ?? 0
+    history_push(mut d, doc, "a", 3)
+    history_push(mut d, doc, "a", 3)
+    history_push(mut d, doc, "b", 3)
+    history_push(mut d, doc, "", 3)
+    history_push(mut d, doc, "c", 3)
+    history_push(mut d, doc, "d", 3)
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    d.print(d.get(doc, "history"), mut b)
+    assert (b.to_str() ?? "") == "[\"b\",\"c\",\"d\"]"
+}
+
+test "below and location_resolve follow test_view's locations" {
+    assert below("/w/app", "/w/app") == ""
+    assert below("/w/app/", "/w/app/src/ui") == "src/ui"
+    assert below("/w/app", "/other/x") == "/other/x"
+    assert below("/w/app", "/w/application") == "/w/application"
+    assert location_resolve("/w/app", "src/ui") == .Some("/w/app/src/ui")
+    assert location_resolve("/w/app/", " ./src//ui/ ") == .Some("/w/app/src/ui")
+    assert location_resolve("/w/app", "../lib") == .Some("/w/lib")
+    assert location_resolve("/w/app", "/abs/x") == .Some("/abs/x")
+    assert location_resolve("/w", "../..") == .Some("/")
+    assert location_resolve("", "rel") == .None
+    assert location_resolve("/w", "  ") == .None
+}
