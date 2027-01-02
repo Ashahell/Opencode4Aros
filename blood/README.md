@@ -3,7 +3,7 @@
 This branch moves the app to Blood, with as little C as possible. Three modules are in the app so far, all proven equal to the C: the diff
 (`app/oc_diff.c`; `bd.blood` + `glue_diff.c`), the event-stream parser (`ocore/src/oc_sse.c`;
 `bs.blood` + `glue_sse.c`) and the -lh5- decoder with its CRC-16 (`ocore/src/oc_update.c`;
-`bl.blood` + `glue_lh5.c`, compared by `lh5test.c`). The session store, the form helpers (`app/oc_form.c`; `bf.blood`), the local settings document (`ocore/src/oc_local.c`; `bo.blood`), the pure half of the protocol runtime (`ocore/src/oc_rt.c`; `br.blood`) and the store-free view helpers (`app/oc_view.c`; `bv.blood`) and the pure half of the file worker (`ocore/src/oc_mfs.c`; `bm.blood`) and the websocket URL builder (`ocore/src/oc_ws.c`; `bw.blood`) are ported too, but not in the app yet (below). The event queue, the connection policy and the rest of the updater are still C.
+`bl.blood` + `glue_lh5.c`, compared by `lh5test.c`). The session store, the form helpers (`app/oc_form.c`; `bf.blood`), the local settings document (`ocore/src/oc_local.c`; `bo.blood`), the pure half of the protocol runtime (`ocore/src/oc_rt.c`; `br.blood`) and the store-free view helpers (`app/oc_view.c`; `bv.blood`) and the pure half of the file worker (`ocore/src/oc_mfs.c`; `bm.blood`) and the websocket URL builder (`ocore/src/oc_ws.c`; `bw.blood`) and the SSE batches and connection policy (`ocore/src/oc_sse.c`; `be.blood`) are ported too, but not in the app yet (below). The event queue, the connection policy and the rest of the updater are still C.
 ## Build and test
 `make BLOOD=1 <targets>` builds with the Blood modules into `build/host-blood`; plain `make`
 builds the C ones exactly as before. `make BLOOD=1 test` runs the whole suite that way,
@@ -43,6 +43,10 @@ against `tests/unit/test_mfs.c`; the file calls stay in C (POSIX/OpenSSL).
 `bw.blood` holds `oc_ws_url`: http(s) base -> ws/wss URL with path joining and
 query-pair replace/drop/append, escaping via `br.put_escaped`, tested against
 `tests/net/test_ws.c`; the socket code stays in C (curl, tasks, locks).
+`be.blood` holds the `oc_sse.c` batches and connection policy: delta merging
+over `bj.Doc`, the bounded batch queue, and the reconnect policy on a fake
+clock, tested against `tests/unit/test_sse.c`; the byte parser stays in `bs`
+and the network task in C.
 ## The lock rule
 On AROS Blood's thread-locals are ordinary globals: two tasks must never be inside Blood at
 once. ocb_enter()/ocb_leave() (ocb_lock.c) guard every Blood call: taken just before it,

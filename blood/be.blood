@@ -1,0 +1,222 @@
+/// be - the batches and connection policy of ocore/src/oc_sse.c: delta
+/// merging over bj.Doc instead of jansson, the bounded batch queue, and
+/// the reconnect policy on a fake clock. The byte parser stays in bs
+/// (glue_sse.c); the network task stays in C, as with bt, bf, bo, br,
+/// bv, bm and bw.
+namespace be;
+
+/// Like oc_event_merge: folds `next` into `prev` when both are deltas of
+/// the same part, concatenating the delta field. Returns whether merged.
+pub fn merge(mut d: bj.Doc, prev: u32, next: u32) -> bool {
+    let t: u32 = d.get(prev, "type")
+    let u: u32 = d.get(next, "type")
+    if !d.is_str(t) || !d.is_str(u) || d.text(t) != d.text(u) { return false }
+    let type: str = d.text(t)
+    let a: u32 = d.get(prev, "data")
+    let b: u32 = d.get(next, "data")
+    let field: str = if type == "session.text.delta" || type == "session.reasoning.delta" {
+        if !same(d, a, b, "sessionID") || !same(d, a, b, "assistantMessageID") || !same(d, a, b, "ordinal") { return false }
+        "delta"
+    } else if type == "session.tool.input.delta" {
+        if !same(d, a, b, "sessionID") || !same(d, a, b, "assistantMessageID") || !same(d, a, b, "id") { return false }
+        "delta"
+    } else if type == "session.compaction.delta" {
+        if !same(d, a, b, "sessionID") { return false }
+        "text"
+    } else {
+        return false
+    }
+    let x: u32 = d.get(a, field)
+    let y: u32 = d.get(b, field)
+    if !d.is_str(x) || !d.is_str(y) { return false }
+    d.set(a, field, d.str(br.put(d.text(x), d.text(y))))
+    true
+}
+
+priv fn same(d: bj.Doc, a: u32, b: u32, k: str) -> bool {
+    let x: u32 = d.get(a, k)
+    let y: u32 = d.get(b, k)
+    x != bj.NONE && y != bj.NONE && d.equal(x, y)
+}
+
+/// The bounded batch queue (oc_evq): `cur` collects, `batches` are the
+/// flushed ones in order, `n` counts them.
+pub struct Evq {
+    pub cur: u32
+    pub batches: Vec<u32>
+    pub head: u64
+    pub n: i64
+    pub limit: i64
+    pub overflow: bool
+    pub merged: i64
+    pub events: i64
+}
+
+pub fn Evq.new(limit: i64) -> Evq {
+    Evq { cur: bj.NONE, batches: [], head: 0, n: 0, limit: if limit > 0 { limit } else { 256 }, overflow: false, merged: 0, events: 0 }
+}
+
+pub fn push(mut d: bj.Doc, mut q: Evq, ev: u32) {
+    q.events += 1
+    if q.cur == bj.NONE { q.cur = d.list() }
+    let n: u64 = d.len(q.cur)
+    if n > 0 && merge(mut d, d.at(q.cur, n - 1), ev) {
+        q.merged += 1
+        return
+    }
+    d.push(q.cur, ev)
+}
+
+/// Ends the current batch: 0, or -1 (and overflow) when the queue is full.
+pub fn flush(d: bj.Doc, mut q: Evq) -> i64 {
+    if q.cur == bj.NONE || d.len(q.cur) == 0 { return 0 }
+    if q.n >= q.limit { q.overflow = true; return -1 }
+    q.batches.push(q.cur)
+    q.cur = bj.NONE
+    q.n += 1
+    0
+}
+
+/// The oldest flushed batch, or bj.NONE.
+pub fn pop(mut q: Evq) -> u32 {
+    if q.head >= q.batches.len() { return bj.NONE }
+    let b: u32 = q.batches[q.head]
+    q.head += 1
+    q.n -= 1
+    b
+}
+
+pub fn clear(mut q: Evq) {
+    q.batches.clear()
+    q.head = 0
+    q.cur = bj.NONE
+    q.n = 0
+    q.overflow = false
+}
+
+/// Connection policy options, as oc_conn_opts (flush_ms is unused here).
+@derive(Copy)
+pub struct Opts {
+    pub flush_ms: i64
+    pub idle_ms: i64
+    pub connect_ms: i64
+    pub reconnect_ms: i64
+    pub stall_grace_ms: i64
+}
+
+pub const DEFAULTS: Opts = Opts { flush_ms: 10, idle_ms: 45000, connect_ms: 2000, reconnect_ms: 1000, stall_grace_ms: 1000 }
+
+pub const CONNECTING: i64 = 0
+pub const CONNECTED: i64 = 1
+pub const RECONNECTING: i64 = 2
+pub const ACT_NONE: i64 = 0
+pub const ACT_OPEN: i64 = 1
+pub const ACT_DROP: i64 = 2
+
+pub struct Conn {
+    pub o: Opts
+    pub status: i64
+    pub attempt: i64
+    pub open: bool
+    pub opened_at: i64
+    pub last_activity: i64
+    pub next_open: i64
+    pub skip_delay: bool
+    pub error: str
+}
+
+pub fn conn_init(o: Option<Opts>, now: i64) -> Conn {
+    Conn { o: o ?? DEFAULTS, status: CONNECTING, attempt: 0, open: false, opened_at: 0, last_activity: 0, next_open: now, skip_delay: false, error: "" }
+}
+
+pub fn poll(mut c: Conn, now: i64) -> i64 {
+    if !c.open { return if now >= c.next_open { ACT_OPEN } else { ACT_NONE } }
+    if c.status != CONNECTED {
+        if now - c.opened_at > c.o.connect_ms && now - c.last_activity > c.o.connect_ms {
+            c.error = "no server.connected within ${c.o.connect_ms} ms"
+            return ACT_DROP
+        }
+        return ACT_NONE
+    }
+    if now - c.last_activity > c.o.idle_ms + c.o.stall_grace_ms {
+        c.error = "stream silent for ${now - c.last_activity} ms"
+        return ACT_DROP
+    }
+    ACT_NONE
+}
+
+pub fn opened(mut c: Conn, now: i64) {
+    c.open = true
+    c.opened_at = now
+    c.last_activity = now
+}
+
+pub fn activity(mut c: Conn, now: i64) { c.last_activity = now }
+
+pub fn connected(mut c: Conn) {
+    c.status = CONNECTED
+    c.attempt = 0
+    c.error = ""
+}
+
+pub fn closed(mut c: Conn, now: i64, why: Option<str>, resolved: bool) {
+    c.open = false
+    c.status = RECONNECTING
+    c.attempt += 1
+    if why is .Some(w) { c.error = w.clone() }
+    c.next_open = if resolved && !c.skip_delay { now } else { now + c.o.reconnect_ms }
+    c.skip_delay = resolved
+}
+
+pub fn deadline(c: Conn) -> i64 {
+    if !c.open { return c.next_open }
+    if c.status != CONNECTED { return c.opened_at + c.o.connect_ms + 1 }
+    c.last_activity + c.o.idle_ms + c.o.stall_grace_ms + 1
+}
+
+test "batches follow test_sse's batches case" {
+    let d: bj.Doc = bj.Doc.new()
+    let q: Evq = Evq.new(2)
+    push(mut d, mut q, d.parse(std.bytes.of_str("{\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"s\",\"assistantMessageID\":\"m\",\"ordinal\":0,\"delta\":\"he\"}}")) ?? 0)
+    push(mut d, mut q, d.parse(std.bytes.of_str("{\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"s\",\"assistantMessageID\":\"m\",\"ordinal\":0,\"delta\":\"llo\"}}")) ?? 0)
+    push(mut d, mut q, d.parse(std.bytes.of_str("{\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"s\",\"assistantMessageID\":\"m\",\"ordinal\":1,\"delta\":\"!\"}}")) ?? 0)
+    push(mut d, mut q, d.parse(std.bytes.of_str("{\"type\":\"session.compaction.delta\",\"data\":{\"sessionID\":\"s\",\"text\":\"a\"}}")) ?? 0)
+    push(mut d, mut q, d.parse(std.bytes.of_str("{\"type\":\"session.compaction.delta\",\"data\":{\"sessionID\":\"s\",\"text\":\"b\"}}")) ?? 0)
+    push(mut d, mut q, d.parse(std.bytes.of_str("{\"type\":\"session.tool.input.delta\",\"data\":{\"sessionID\":\"s\",\"assistantMessageID\":\"m\",\"id\":\"c\",\"delta\":\"{\"}}")) ?? 0)
+    push(mut d, mut q, d.parse(std.bytes.of_str("{\"type\":\"session.tool.input.delta\",\"data\":{\"sessionID\":\"s\",\"assistantMessageID\":\"m\",\"id\":\"c\",\"delta\":\"}\"}}")) ?? 0)
+    assert flush(d, mut q) == 0
+    let b: u32 = pop(mut q)
+    assert d.len(b) == 4 && q.merged == 3
+    assert d.text(d.get(d.get(d.at(b, 0), "data"), "delta")) == "hello"
+    assert d.text(d.get(d.get(d.at(b, 2), "data"), "text")) == "ab"
+    assert d.text(d.get(d.get(d.at(b, 3), "data"), "delta")) == "{}"
+    for _ in 0..3 {
+        push(mut d, mut q, d.parse(std.bytes.of_str("{\"type\":\"x\"}")) ?? 0)
+        let _ = flush(d, mut q)
+    }
+    assert q.overflow && q.n == 2
+    clear(mut q)
+    assert !q.overflow && q.n == 0
+}
+
+test "policy follows test_sse's policy case on a fake clock" {
+    let c: Conn = conn_init(.None, 0)
+    assert poll(mut c, 0) == ACT_OPEN
+    opened(mut c, 0)
+    assert poll(mut c, 1000) == ACT_NONE
+    assert poll(mut c, 2001) == ACT_DROP
+    closed(mut c, 2001, .Some("timeout"), false)
+    assert c.attempt == 1 && poll(mut c, 2500) == ACT_NONE && poll(mut c, 3001) == ACT_OPEN
+    opened(mut c, 3001)
+    connected(mut c)
+    assert c.attempt == 0 && c.status == CONNECTED
+    activity(mut c, 10000)
+    assert poll(mut c, 10000 + 46000) == ACT_NONE
+    assert poll(mut c, 10000 + 46001) == ACT_DROP
+    closed(mut c, 60000, .Some("idle"), true)
+    assert poll(mut c, 60000) == ACT_OPEN
+    opened(mut c, 60000)
+    closed(mut c, 60001, .Some("again"), true)
+    assert poll(mut c, 60001) == ACT_NONE
+    assert deadline(c) == 61001
+}
