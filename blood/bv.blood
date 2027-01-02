@@ -1392,3 +1392,21 @@ test "bv_transcript export follows oc_view_transcript" {
     assert r == 4 + 12 + 4
     assert bv_transcript(std.bytes.of_str("[]"), 0, std.bytes.of_str(""), 0, mut out) == 8
 }
+
+/// ---- history (glue_view.c): the whole doc as JSON in and out.
+@export("bv_history_push")
+pub fn bv_history_push(json: [u8], text: [u8], max: i64, mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let doc: u32 = parse_json(mut d, json)
+    if doc == bj.NONE { return -1 }
+    history_push(mut d, doc, lossy(text), max)
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    d.print(doc, mut b)
+    write_out(mut out, b.to_str() ?? return -1)
+}
+
+test "bv_history_push export follows oc_view_history_push" {
+    let out: [u8; 256] = [0; 256]
+    assert bv_history_push(std.bytes.of_str("{}"), std.bytes.of_str("ls"), 3, mut out) == 18
+    assert bv_history_push(std.bytes.of_str("{}"), std.bytes.of_str(""), 3, mut out) == 2
+}

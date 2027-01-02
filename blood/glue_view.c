@@ -500,3 +500,39 @@ void oc_view_transcript_tools(const json_t *messages, unsigned flags, const json
 {
     transcript_call(messages, flags, toggled, 1, out, anchors);
 }
+
+/* ---- history (blood/bv.blood) ---- */
+
+void oc_view_history_push(json_t *doc, const char *text, int max)
+{
+    if (!doc || !text || !*text) return;
+    char *d = dump_json(doc);
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = bv_history_push((const uint8_t *)(d ? d : ""), d ? strlen(d) : 0,
+                        (const uint8_t *)text, strlen(text), (int64_t)max, (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    free(d);
+    if (trap != 0 || r < 0) return;
+    char *out = malloc((size_t)r + 1);
+    if (!out) return;
+    /* second call needs the dump again */
+    d = dump_json(doc);
+    ocb_enter();
+    int64_t r2 = bv_history_push((const uint8_t *)(d ? d : ""), d ? strlen(d) : 0,
+                                 (const uint8_t *)text, strlen(text), (int64_t)max, (uint8_t *)out, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    free(d);
+    if (trap != 0 || r2 != r) { free(out); return; }
+    out[r] = 0;
+    json_t *fresh = json_loadb(out, (size_t)r, 0, NULL);
+    free(out);
+    if (!fresh || !json_is_object(fresh)) { json_decref(fresh); return; }
+    json_object_clear(doc);
+    const char *key; json_t *v;
+    json_object_foreach(fresh, key, v) json_object_set_new(doc, key, json_incref(v));
+    json_decref(fresh);
+}

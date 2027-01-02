@@ -311,6 +311,7 @@ int oc_view_parse_command(oc_store *s, const char *text, char *name, size_t n, c
     return 0;
 }
 
+#ifndef OC_BLOOD
 void oc_view_history_push(json_t *doc, const char *text, int max)
 {
     if (!doc || !text || !*text) return;
@@ -321,6 +322,8 @@ void oc_view_history_push(json_t *doc, const char *text, int max)
     json_array_append_new(h, json_string(text));
     while ((int)json_array_size(h) > max) json_array_remove(h, 0);
 }
+
+#endif /* OC_BLOOD */
 
 /* ---------------------------------------------------------------- transcript */
 
