@@ -775,3 +775,8 @@
 - Disposition: Update
 - Raw: raw/port/2027-01-02-blood-mfs-pure.md
 - Updated: Blood on AROS
+
+## [2027-01-02] ingest | Blood on AROS
+- Disposition: Update
+- Raw: raw/port/2027-01-02-blood-ws-url.md
+- Updated: Blood on AROS
