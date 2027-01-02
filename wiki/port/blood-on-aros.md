@@ -350,3 +350,20 @@ OpenSSL and the AROS GUI as C-library boundaries. Next:
 `open`/`stat`/`fstat` plus an AROS layout in `~/Work/blood-aros`,
 design note first. See `raw/port/2027-01-02-blood-syscall-surface.md`
 and `.handoff/2027-01-02-blood-runtime-fs.md`.
+
+## AROS runtime file calls landed, 2027-01-02
+
+`~/Work/blood-aros` (`460db8436`) now serves the file calls over
+posixc — `open`/`stat`/`fstat`/`lstat`/`fstatat`/`mkdir`/`unlink`/
+`rename`/`lseek`/`pread`/`fcntl`/`chdir`/`getcwd`/`fsync`/
+`ftruncate`/`readlink`/`link`/`fchmod` and friends — translating
+Linux flags and repacking `struct stat` into Linux x86-64 words, so
+`std.sys` needs no AROS branch. `pwrite` and the `*at` variants posixc
+does not serve stay `ENOSYS`; `O_NOFOLLOW` is refused. Verified
+build-only there (`aros/build-rt.sh`, `aros/tests/build.sh`, 6
+programs, `aros_lint` 0 ERR) and here (`blood test` 133,
+`blood/aros.sh aros-x86_64-dell` PASS against the new runtime).
+See `raw/port/2027-01-02-blood-aros-runtime-files.md`. Next:
+`oc_ws`/`oc_net` frame and request decisions, then the pump, the
+worker and the Zune GUI — still blocked on socket/poll support in
+the runtime.
