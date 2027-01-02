@@ -2,8 +2,10 @@
  * unchanged, on top of the Blood library (blood/bv.blood). The
  * glue dumps each json_t* with json_dumps, calls the Blood export
  * (size-first, trap-checked under ocb_lock), and copies the result
- * back. Store-backed helpers (rows, pickers, tab label, transcript
- * anchors) stay in C until the app logic is in Blood. */
+ * back. The store-backed helpers (rows, pickers, locations, tab label,
+ * parse_command) restore a bt.Store from the snapshot bytes
+ * glue_store holds, via ocb_store_state, and run the same Blood logic
+ * the JSON-subtree helpers use. */
 #include <stdlib.h>
 #include <string.h>
 #include <jansson.h>
@@ -11,6 +13,7 @@
 #include "oc_view.h"
 #include "ocb.h"
 #include "ocb_lock.h"
+#include "ocb_store.h"
 
 static char *dump_json(const json_t *j)
 {
@@ -565,4 +568,244 @@ const char *oc_view_anchor_at(const json_t *anchors, long line)
     snprintf(buf, sizeof buf, "%s", s);
     free(s);
     return buf;
+}
+
+/* ---- store-backed helpers (blood/bv.blood) ---- */
+
+static int store_state(oc_store *s, const uint8_t **p, size_t *len)
+{
+    return s && ocb_store_state(s, p, len);
+}
+
+/* Run a (state, ..., out) export size-first; on success *outp holds a
+ * malloc'd buffer of *r bytes. The state is only read, never mutated. */
+#define STORE_CALL(fn, ...) do { \
+    const uint8_t empty[1] = { 0 }; \
+    int64_t r; \
+    int trap; \
+    ocb_enter(); \
+    r = fn(__VA_ARGS__, (uint8_t *)empty, 0); \
+    trap = blood_last_trap_code(); \
+    ocb_leave(); \
+    if (trap != 0 || r < 0) return 0; \
+    uint8_t *buf = malloc((size_t)r + 1); \
+    if (!buf) return 0; \
+    ocb_enter(); \
+    int64_t r2 = fn(__VA_ARGS__, buf, (size_t)r); \
+    trap = blood_last_trap_code(); \
+    ocb_leave(); \
+    if (trap != 0 || r2 != r) { free(buf); return 0; } \
+    *outp = buf; *rp = r; \
+    return 1; \
+} while (0)
+
+static int call_state_str(oc_store *s, int64_t (*fn)(const uint8_t *, size_t, const uint8_t *, size_t, uint8_t *, size_t), const char *arg, uint8_t **outp, int64_t *rp)
+{
+    const uint8_t *st; size_t sl;
+    if (!store_state(s, &st, &sl)) return 0;
+    STORE_CALL(fn, st, sl, (const uint8_t *)(arg ? arg : ""), arg ? strlen(arg) : 0);
+}
+
+static int call_state_str2(oc_store *s, int64_t (*fn)(const uint8_t *, size_t, const uint8_t *, size_t, const uint8_t *, size_t, uint8_t *, size_t), const char *a, const char *b, uint8_t **outp, int64_t *rp)
+{
+    const uint8_t *st; size_t sl;
+    if (!store_state(s, &st, &sl)) return 0;
+    STORE_CALL(fn, st, sl, (const uint8_t *)(a ? a : ""), a ? strlen(a) : 0, (const uint8_t *)(b ? b : ""), b ? strlen(b) : 0);
+}
+
+static int call_state_str4(oc_store *s, int64_t (*fn)(const uint8_t *, size_t, const uint8_t *, size_t, const uint8_t *, size_t, const uint8_t *, size_t, int64_t, uint8_t *, size_t), const char *a, const char *b, const char *c, int64_t arg, uint8_t **outp, int64_t *rp)
+{
+    const uint8_t *st; size_t sl;
+    if (!store_state(s, &st, &sl)) return 0;
+    STORE_CALL(fn, st, sl, (const uint8_t *)(a ? a : ""), a ? strlen(a) : 0, (const uint8_t *)(b ? b : ""), b ? strlen(b) : 0, (const uint8_t *)(c ? c : ""), c ? strlen(c) : 0, arg);
+}
+
+/* Packed pairs (u32 total, then u32 len + id, u32 len + label): fill
+ * up to max, return total (or the filled count when capped). */
+static int fill_items(const uint8_t *out, int64_t r, oc_view_item *items, int max)
+{
+    size_t at = 0;
+    if (at + 4 > (size_t)r) return 0;
+    size_t total = out[at] | (out[at + 1] << 8) | (out[at + 2] << 16) | ((size_t)out[at + 3] << 24);
+    at += 4;
+    int filled = 0;
+    for (size_t i = 0; i < total && at + 8 <= (size_t)r; i++) {
+        size_t il = out[at] | (out[at + 1] << 8) | (out[at + 2] << 16) | ((size_t)out[at + 3] << 24);
+        at += 4;
+        if (at + il + 4 > (size_t)r) break;
+        size_t ll = out[at + il] | (out[at + il + 1] << 8) | (out[at + il + 2] << 16) | ((size_t)out[at + il + 3] << 24);
+        if (filled < max) {
+            snprintf(items[filled].id, sizeof items[filled].id, "%.*s", (int)il, (const char *)out + at);
+            snprintf(items[filled].label, sizeof items[filled].label, "%.*s", (int)ll, (const char *)out + at + il + 4);
+            filled++;
+        }
+        at += il + 4 + ll;
+    }
+    return (int)total;
+}
+
+static int store_pairs(oc_store *s, int64_t (*fn)(const uint8_t *, size_t, uint8_t *, size_t), oc_view_item *items, int max)
+{
+    const uint8_t *st; size_t sl;
+    if (!store_state(s, &st, &sl)) return 0;
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = fn(st, sl, (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r < 0) return 0;
+    uint8_t *buf = malloc((size_t)r ? (size_t)r : 1);
+    if (!buf) return 0;
+    ocb_enter();
+    int64_t r2 = fn(st, sl, buf, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != r) { free(buf); return 0; }
+    int n = fill_items(buf, r, items, max);
+    free(buf);
+    return n;
+}
+
+int oc_view_agents(oc_store *s, oc_view_item *items, int max)
+{
+    return store_pairs(s, bv_store_agents, items, max);
+}
+
+int oc_view_models(oc_store *s, oc_view_item *items, int max)
+{
+    return store_pairs(s, bv_store_models, items, max);
+}
+
+int oc_view_projects(oc_store *s, oc_view_item *items, int max)
+{
+    return store_pairs(s, bv_store_projects, items, max);
+}
+
+int oc_view_commands(oc_store *s, oc_view_item *items, int max)
+{
+    return store_pairs(s, bv_store_commands, items, max);
+}
+
+int oc_view_locations(oc_store *s, const json_t *listed, const char *project, oc_view_item *items, int max)
+{
+    char *d = dump_json(listed);
+    uint8_t *buf; int64_t r;
+    if (!call_state_str2(s, bv_store_locations, d, project, &buf, &r)) { free(d); return 0; }
+    free(d);
+    int n = fill_items(buf, r, items, max);
+    free(buf);
+    return n;
+}
+
+const char *oc_view_project_dir(oc_store *s, const char *project)
+{
+    static char buf[1024];
+    uint8_t *p; int64_t r;
+    if (!call_state_str(s, bv_store_project_dir, project, &p, &r)) { buf[0] = 0; return buf; }
+    p[r] = 0;
+    snprintf(buf, sizeof buf, "%s", (const char *)p);
+    free(p);
+    return buf;
+}
+
+int oc_view_parse_command(oc_store *s, const char *text, char *name, size_t n, const char **args)
+{
+    static char *args_buf;
+    if (!text || text[0] != '/' || !n) return 0;
+    uint8_t *p; int64_t r;
+    if (!call_state_str(s, bv_store_parse_command, text, &p, &r)) return 0;
+    if (r < 12) { free(p); return 0; }
+    size_t at = 4;
+    size_t nl = p[at] | (p[at + 1] << 8) | (p[at + 2] << 16) | ((size_t)p[at + 3] << 24);
+    at += 4;
+    if (nl >= n || at + nl + 4 > (size_t)r) { free(p); return 0; }
+    size_t al = p[at + nl] | (p[at + nl + 1] << 8) | (p[at + nl + 2] << 16) | ((size_t)p[at + nl + 3] << 24);
+    if (at + nl + 4 + al > (size_t)r) { free(p); return 0; }
+    memcpy(name, p + at, nl); name[nl] = 0;
+    free(args_buf);
+    args_buf = malloc(al + 1);
+    if (!args_buf) { free(p); return 0; }
+    memcpy(args_buf, p + at + nl + 4, al); args_buf[al] = 0;
+    *args = args_buf;
+    free(p);
+    return 1;
+}
+
+static char **row_pool;
+static size_t row_pool_n;
+
+static void row_pool_free(void)
+{
+    for (size_t i = 0; i < row_pool_n; i++) free(row_pool[i]);
+    free(row_pool);
+    row_pool = NULL; row_pool_n = 0;
+}
+
+int oc_view_rows_at(oc_store *s, const json_t *listed, const char *project, const char *dir,
+                    oc_view_row *rows, int max)
+{
+    char *d = dump_json(listed);
+    uint8_t *p; int64_t r;
+    if (!call_state_str4(s, bv_store_rows, d, project, dir, (int64_t)max, &p, &r)) { free(d); return 0; }
+    free(d);
+    row_pool_free();
+    size_t at = 0;
+    if (at + 4 > (size_t)r) { free(p); return 0; }
+    size_t total = p[at] | (p[at + 1] << 8) | (p[at + 2] << 16) | ((size_t)p[at + 3] << 24);
+    at += 4;
+    row_pool = malloc((total ? total : 1) * 2 * sizeof *row_pool);
+    if (!row_pool) { free(p); return 0; }
+    int filled = 0;
+    for (size_t i = 0; i < total; i++) {
+        if (at + 4 > (size_t)r) break;
+        size_t il = p[at] | (p[at + 1] << 8) | (p[at + 2] << 16) | ((size_t)p[at + 3] << 24);
+        at += 4;
+        if (at + il + 4 > (size_t)r) break;
+        size_t tl = p[at + il] | (p[at + il + 1] << 8) | (p[at + il + 2] << 16) | ((size_t)p[at + il + 3] << 24);
+        if (at + il + 4 + tl + 8 + 1 + 8 > (size_t)r) break;
+        char *id = malloc(il + 1), *title = malloc(tl + 1);
+        if (!id || !title) { free(id); free(title); break; }
+        memcpy(id, p + at, il); id[il] = 0;
+        memcpy(title, p + at + il + 4, tl); title[tl] = 0;
+        at += il + 4 + tl;
+        uint64_t bits = 0;
+        for (int k = 0; k < 8; k++) bits |= (uint64_t)p[at + k] << (k * 8);
+        double updated;
+        memcpy(&updated, &bits, sizeof updated);
+        at += 8;
+        int running = p[at++];
+        uint64_t ch = 0;
+        for (int k = 0; k < 8; k++) ch |= (uint64_t)p[at + k] << (k * 8);
+        at += 8;
+        row_pool[row_pool_n++] = id;
+        row_pool[row_pool_n++] = title;
+        if (filled < max) {
+            rows[filled].id = id;
+            rows[filled].title = title;
+            rows[filled].updated = updated;
+            rows[filled].running = running;
+            rows[filled].children = (int)ch;
+            filled++;
+        }
+    }
+    free(p);
+    return (int)total;
+}
+
+int oc_view_rows(oc_store *s, const json_t *listed, const char *project, oc_view_row *rows, int max)
+{
+    return oc_view_rows_at(s, listed, project, NULL, rows, max);
+}
+
+void oc_view_tab_label(oc_store *s, const json_t *listed, const char *id, const char *untitled, int max_chars,
+                       char *buf, size_t n)
+{
+    char *d = dump_json(listed);
+    uint8_t *p; int64_t r;
+    if (!call_state_str4(s, bv_store_tab_label, d, id, untitled, (int64_t)max_chars, &p, &r)) { free(d); put_str(buf, n, ""); return; }
+    free(d);
+    p[r] = 0;
+    put_str(buf, n, (const char *)p);
+    free(p);
 }

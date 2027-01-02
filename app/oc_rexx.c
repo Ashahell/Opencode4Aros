@@ -14,6 +14,7 @@ static int sent(int rc) { return rc == 0 ? OC_REXX_OK : OC_REXX_ERROR; }
 
 int oc_rexx_fits(size_t n) { return n <= (size_t)OC_REXX_MAXRESULT; }
 
+#ifndef OC_BLOOD
 int oc_rexx_run(oc_app *a, const char *name, const char *arg, oc_buf *res)
 {
     if (res && res->len) { res->len = 0; if (res->p) res->p[0] = 0; }   /* a result overwrites */
@@ -49,3 +50,4 @@ int oc_rexx_run(oc_app *a, const char *name, const char *arg, oc_buf *res)
     }
     return OC_REXX_UNKNOWN;
 }
+#endif /* OC_BLOOD */

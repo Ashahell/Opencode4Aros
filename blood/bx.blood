@@ -133,3 +133,53 @@ test "decide follows oc_rexx_run's decision rules" {
     assert fits(65535) && !fits(65536)
     assert cmds().len() == 6 && cmds()[0].name == "PROMPT" && cmds()[0].template == "TEXT/F/A"
 }
+
+/// ---- C interface (glue_rexx.c): the store snapshot in, the listed
+/// session list as JSON ("" for NULL), name and arg ("" for absent),
+/// out packed as i64 action, u32 len + arg, u32 len + result.
+/// Action: 1 Prompt, 2 NewSession, 3 Abort, 4 Open, 5 Done, 6 Warn,
+/// 7 Error, 8 Unknown.
+priv fn lossy(s: [u8]) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_bytes(s)
+    b.into_str_lossy()
+}
+
+priv fn opt_of(s: str) -> Option<str> { if s.is_empty() { .None } else { .Some(s.clone()) } }
+
+@export("bx_decide")
+pub fn bx_decide(state: [u8], listed: [u8], selected: [u8], connection: [u8], name: [u8], arg: [u8], mut out: [u8]) -> i64 {
+    let s: bt.Store = bt.Store.restore(state) ?? return -1
+    let l: u32 = if listed.is_empty() { bj.NONE } else { s.doc.parse(std.bytes.of_str(lossy(listed))) ?? bj.NONE }
+    let d: Decision = decide(mut s, l, lossy(selected), lossy(connection), opt_of(lossy(name)), opt_of(lossy(arg)))
+    let code: i64 = match d.action {
+        .Prompt => 1, .NewSession => 2, .Abort => 3, .Open => 4,
+        .Done => 5, .Warn => 6, .Error => 7, .Unknown => 8,
+    }
+    let packed: Vec<u8> = []
+    let c: u64 = code.to_u64()
+    for k in 0..8 { packed.push(((c >> (k * 8)) & 255).to_u8()) }
+    let al: u32 = d.arg.len().to_u32()
+    packed.push((al & 255).to_u8()); packed.push(((al >> 8) & 255).to_u8())
+    packed.push(((al >> 16) & 255).to_u8()); packed.push(((al >> 24) & 255).to_u8())
+    for ch in std.bytes.of_str(d.arg) { packed.push(ch) }
+    let rl: u32 = d.result.len().to_u32()
+    packed.push((rl & 255).to_u8()); packed.push(((rl >> 8) & 255).to_u8())
+    packed.push(((rl >> 16) & 255).to_u8()); packed.push(((rl >> 24) & 255).to_u8())
+    for ch in std.bytes.of_str(d.result) { packed.push(ch) }
+    if packed.len() > out.len() { return packed.len().to_i64() }
+    for i in 0..packed.len() { out[i] = packed[i] }
+    packed.len().to_i64()
+}
+
+test "bx_decide export follows oc_rexx_run's decision rules" {
+    let s: bt.Store = bt.Store.new("/w")
+    feed(mut s, "{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_a\",\"info\":{\"id\":\"ses_a\",\"title\":\"A\"}}}")
+    let snap: Vec<u8> = s.snapshot()
+    let out: [u8; 256] = [0; 256]
+    let r: i64 = bx_decide(snap, std.bytes.of_str(""), std.bytes.of_str("ses_a"), std.bytes.of_str("connected"), std.bytes.of_str("PROMPT"), std.bytes.of_str("hi"), mut out)
+    assert r == 8 + 4 + 2 + 4
+    assert out[0] == 1
+    assert bx_decide(snap, std.bytes.of_str(""), std.bytes.of_str("ses_a"), std.bytes.of_str("connected"), std.bytes.of_str("PROMPT"), std.bytes.of_str(""), mut out) > 0
+    assert bx_decide(snap, std.bytes.of_str(""), std.bytes.of_str("ses_a"), std.bytes.of_str("connected"), std.bytes.of_str("BOGUS"), std.bytes.of_str(""), mut out) > 0
+}

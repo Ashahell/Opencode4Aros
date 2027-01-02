@@ -142,7 +142,10 @@ $(B)/glue_rt.o: blood/glue_rt.c blood/ocb_lock.h ocore/include/oc_rt.h $(BLOOD_O
 $(B)/glue_store.o: blood/glue_store.c blood/ocb_lock.h ocore/include/oc_store.h $(BLOOD_OUT)/ocb.h | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -I$(BLOOD_OUT) -c $< -o $@
 
-$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/glue_lh5.o $(B)/glue_ws.o $(B)/glue_mfs.o $(B)/glue_mproc.o $(B)/glue_update.o $(B)/glue_why.o $(B)/glue_noise.o $(B)/glue_conn.o $(B)/glue_app.o $(B)/glue_view.o $(B)/glue_local.o $(B)/glue_form.o $(B)/glue_rt.o $(B)/glue_store.o $(B)/ocb_lock.o
+$(B)/glue_rexx.o: blood/glue_rexx.c blood/ocb_lock.h blood/ocb_store.h app/oc_rexx.h $(BLOOD_OUT)/ocb.h | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Iapp -I$(BLOOD_OUT) -c $< -o $@
+
+$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/glue_lh5.o $(B)/glue_ws.o $(B)/glue_mfs.o $(B)/glue_mproc.o $(B)/glue_update.o $(B)/glue_why.o $(B)/glue_noise.o $(B)/glue_conn.o $(B)/glue_app.o $(B)/glue_view.o $(B)/glue_local.o $(B)/glue_form.o $(B)/glue_rt.o $(B)/glue_store.o $(B)/glue_rexx.o $(B)/ocb_lock.o
 	rm -f $@ && ar rcs $@ $^
 
 # make BLOOD=1 blood-locktest: two tasks, one in the diff and one in the parser. The second

@@ -27,6 +27,7 @@ void oc_view_count(double v, char *buf, size_t n)
 /* ---------------------------------------------------------------- rows */
 
 #endif /* OC_BLOOD */
+#ifndef OC_BLOOD
 static int by_updated(const void *a, const void *b)
 {
     const oc_view_row *x = a, *y = b;
@@ -310,6 +311,7 @@ int oc_view_parse_command(oc_store *s, const char *text, char *name, size_t n, c
     }
     return 0;
 }
+#endif /* OC_BLOOD */
 
 #ifndef OC_BLOOD
 void oc_view_history_push(json_t *doc, const char *text, int max)
@@ -896,6 +898,7 @@ int oc_view_worktrees(const json_t *worktrees, oc_view_item *items, int max)
 }
 
 #endif /* OC_BLOOD */
+#ifndef OC_BLOOD
 void oc_view_tab_label(oc_store *s, const json_t *listed, const char *id, const char *untitled, int max_chars,
                        char *buf, size_t n)
 {
@@ -916,3 +919,4 @@ void oc_view_tab_label(oc_store *s, const json_t *listed, const char *id, const 
     while (t[end] && chars < max_chars) { end++; while ((t[end] & 0xC0) == 0x80) end++; chars++; }
     snprintf(buf, n, "%s%.*s%s", mark, (int)end, t, t[end] ? "..." : "");
 }
+#endif /* OC_BLOOD */

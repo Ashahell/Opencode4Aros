@@ -1434,3 +1434,118 @@ test "bv_anchor_at export follows oc_view_anchor_at" {
     assert bv_anchor_at(std.bytes.of_str("[[1,3,\"a\"]]"), 9, mut out) == -1
     assert bv_anchor_at(std.bytes.of_str(""), 1, mut out) == -1
 }
+
+/// ---- store-backed (glue_view.c): the snapshot bytes of a bt.Store in,
+/// the listed session list as JSON ("" for NULL), out is packed the same
+/// way as the JSON-subtree exports, except rows, which pack per row
+/// u32 id len + id, u32 title len + title, f64 updated (LE), u8
+/// running, i64 children (LE), after a u32 total.
+priv fn restore_store(state: [u8]) -> Option<bt.Store> { bt.Store.restore(state) }
+
+priv fn parse_listed(mut s: bt.Store, listed: [u8]) -> u32 {
+    if listed.is_empty() { return bj.NONE }
+    s.doc.parse(std.bytes.of_str(lossy(listed))) ?? bj.NONE
+}
+
+priv fn opt_of(s: str) -> Option<str> { if s.is_empty() { .None } else { .Some(s.clone()) } }
+
+@export("bv_store_rows")
+pub fn bv_store_rows(state: [u8], listed: [u8], project: [u8], dir: [u8], max: i64, mut out: [u8]) -> i64 {
+    let s: bt.Store = restore_store(state) ?? return -1
+    let l: u32 = parse_listed(mut s, listed)
+    let (rs, total): (Vec<Row>, i64) = rows(s, l, opt_of(lossy(project)), opt_of(lossy(dir)), max)
+    let packed: Vec<u8> = []
+    let n: u32 = total.to_u32()
+    packed.push((n & 255).to_u8()); packed.push(((n >> 8) & 255).to_u8())
+    packed.push(((n >> 16) & 255).to_u8()); packed.push(((n >> 24) & 255).to_u8())
+    for i in 0..rs.len() {
+        let idl: u32 = rs[i].id.len().to_u32()
+        packed.push((idl & 255).to_u8()); packed.push(((idl >> 8) & 255).to_u8())
+        packed.push(((idl >> 16) & 255).to_u8()); packed.push(((idl >> 24) & 255).to_u8())
+        for c in std.bytes.of_str(rs[i].id) { packed.push(c) }
+        let tl: u32 = rs[i].title.len().to_u32()
+        packed.push((tl & 255).to_u8()); packed.push(((tl >> 8) & 255).to_u8())
+        packed.push(((tl >> 16) & 255).to_u8()); packed.push(((tl >> 24) & 255).to_u8())
+        for c in std.bytes.of_str(rs[i].title) { packed.push(c) }
+        let u: u64 = rs[i].updated.to_bits()
+        for k in 0..8 { packed.push(((u >> (k * 8)) & 255).to_u8()) }
+        packed.push(if rs[i].running { 1 } else { 0 })
+        let ch: u64 = rs[i].children.to_u64()
+        for k in 0..8 { packed.push(((ch >> (k * 8)) & 255).to_u8()) }
+    }
+    write_packed(mut out, packed)
+}
+
+@export("bv_store_agents")
+pub fn bv_store_agents(state: [u8], mut out: [u8]) -> i64 {
+    let s: bt.Store = restore_store(state) ?? return -1
+    let (items, _n): (Vec<(str, str)>, i64) = agents(mut s, 1_000_000_000)
+    write_packed(mut out, pack_pairs(items))
+}
+
+@export("bv_store_models")
+pub fn bv_store_models(state: [u8], mut out: [u8]) -> i64 {
+    let s: bt.Store = restore_store(state) ?? return -1
+    let (items, _n): (Vec<(str, str)>, i64) = models(mut s, 1_000_000_000)
+    write_packed(mut out, pack_pairs(items))
+}
+
+@export("bv_store_projects")
+pub fn bv_store_projects(state: [u8], mut out: [u8]) -> i64 {
+    let s: bt.Store = restore_store(state) ?? return -1
+    let (items, _n): (Vec<(str, str)>, i64) = projects(s, 1_000_000_000)
+    write_packed(mut out, pack_pairs(items))
+}
+
+@export("bv_store_commands")
+pub fn bv_store_commands(state: [u8], mut out: [u8]) -> i64 {
+    let s: bt.Store = restore_store(state) ?? return -1
+    let (items, _n): (Vec<(str, str)>, i64) = commands(mut s, 1_000_000_000)
+    write_packed(mut out, pack_pairs(items))
+}
+
+@export("bv_store_locations")
+pub fn bv_store_locations(state: [u8], listed: [u8], project: [u8], mut out: [u8]) -> i64 {
+    let s: bt.Store = restore_store(state) ?? return -1
+    let l: u32 = parse_listed(mut s, listed)
+    let (items, _n): (Vec<(str, str)>, i64) = locations(s, l, opt_of(lossy(project)), 1_000_000_000)
+    write_packed(mut out, pack_pairs(items))
+}
+
+@export("bv_store_project_dir")
+pub fn bv_store_project_dir(state: [u8], project: [u8], mut out: [u8]) -> i64 {
+    let s: bt.Store = restore_store(state) ?? return -1
+    write_out(mut out, project_dir(s, opt_of(lossy(project))))
+}
+
+@export("bv_store_parse_command")
+pub fn bv_store_parse_command(state: [u8], text: [u8], mut out: [u8]) -> i64 {
+    let s: bt.Store = restore_store(state) ?? return -1
+    let r: Option<(str, str)> = parse_command(mut s, lossy(text))
+    if r is .Some(p) { write_packed(mut out, pack_pairs([p])) } else { -1 }
+}
+
+@export("bv_store_tab_label")
+pub fn bv_store_tab_label(state: [u8], listed: [u8], id: [u8], untitled: [u8], max_chars: i64, mut out: [u8]) -> i64 {
+    let s: bt.Store = restore_store(state) ?? return -1
+    let l: u32 = parse_listed(mut s, listed)
+    write_out(mut out, tab_label(s, l, lossy(id), opt_of(lossy(untitled)), max_chars))
+}
+
+test "bv store exports follow the C signatures" {
+    let s: bt.Store = bt.Store.new("/w")
+    feed(mut s, "{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_a\",\"info\":{\"id\":\"ses_a\",\"title\":\"older\",\"time\":{\"created\":1,\"updated\":10}}}}")
+    feed(mut s, "{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_b\",\"info\":{\"id\":\"ses_b\",\"title\":\"newer\",\"time\":{\"created\":2,\"updated\":20}}}}")
+    let snap: Vec<u8> = s.snapshot()
+    let out: [u8; 512] = [0; 512]
+    assert bv_store_rows(snap, std.bytes.of_str(""), std.bytes.of_str(""), std.bytes.of_str(""), 8, mut out) > 0
+    assert bv_store_rows(snap, std.bytes.of_str(""), std.bytes.of_str(""), std.bytes.of_str(""), 1, mut out) > 0
+    assert bv_store_tab_label(snap, std.bytes.of_str(""), std.bytes.of_str("ses_b"), std.bytes.of_str(""), 20, mut out) == 5
+    assert bv_store_project_dir(snap, std.bytes.of_str("nope"), mut out) == 0
+    assert bv_store_agents(snap, mut out) >= 4
+    assert bv_store_models(snap, mut out) >= 4
+    assert bv_store_projects(snap, mut out) >= 4
+    assert bv_store_commands(snap, mut out) >= 4
+    assert bv_store_locations(snap, std.bytes.of_str(""), std.bytes.of_str("nope"), mut out) >= 4
+    assert bv_store_parse_command(snap, std.bytes.of_str("/nope"), mut out) == -1
+}

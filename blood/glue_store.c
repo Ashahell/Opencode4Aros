@@ -17,6 +17,7 @@
 #include "oc_store.h"
 #include "ocb.h"
 #include "ocb_lock.h"
+#include "ocb_store.h"
 #include <stdlib.h>
 #include <string.h>
 #include <jansson.h>
@@ -34,6 +35,14 @@ struct oc_store {
     struct cache_entry *cache;  /* reader results, freed at the next mutation */
     size_t cache_n, cache_cap;
 };
+
+int ocb_store_state(oc_store *s, const uint8_t **p, size_t *len)
+{
+    if (!s || !s->state) return 0;
+    *p = s->state;
+    *len = s->state_len;
+    return 1;
+}
 
 const char *const oc_catalog_names[OC_CAT_COUNT] = {
     "info", "vcs", "usageLimits", "agent", "command", "config", "integration", "mcpServer",
