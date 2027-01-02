@@ -302,3 +302,21 @@ test` pass, `blood/aros.sh aros-x86_64-dell` passes (7 programs,
 `app/oc_app.c` main loop/pump, `oc_net.c` transport, `oc_ws.c` socket
 part, `oc_mproc.c`/`oc_mfs.c` process/file calls, `worker/ocworker.c`,
 and the Zune GUI.
+
+## oc_mfs file-call decisions wired, 2027-01-02
+
+`oc_mfs_call`'s dispatch, stat kind, info object, read-range
+clamping, errno kind, move target, parent folder, join and
+base_name are decided in `blood/bm.blood` (`bm_plan`, `bm_kind`,
+`bm_info`, `bm_read_range`, ...); syscalls and reply building stay
+in C. Dual `mfs_*` helpers with identical signatures keep one shared
+body for `do_read`/`do_list`/`mkparent`. The AROS build now links
+`glue_mfs.o` and the `-DOC_BLOOD` `oc_mfs.o`. See
+`raw/port/2027-01-02-blood-bm-decisions.md`. Verification: `blood
+test` 132 pass, `make BLOOD=1 test` and `make test` pass,
+`blood/aros.sh aros-x86_64-dell` passes (7 programs, `aros_lint` 0
+ERR). Nothing was run on the Dell in this pass. Next: `oc_mproc`
+process-control decisions, `oc_ws` socket part, `oc_net` transport,
+`app/oc_app.c` pump, `worker/ocworker.c`, and the Zune GUI — all
+syscall/transport-bound, so the AROS runtime in `~/Work/blood-aros`
+(open/stat/poll/socket are ENOSYS stubs there) is the blocker.
