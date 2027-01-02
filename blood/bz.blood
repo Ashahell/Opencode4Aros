@@ -1,0 +1,184 @@
+/// bz - the tab and change-classification pure halves of
+/// app/oc_app.c: the open-tab list, the next-tab choice, the
+/// pending-form count, the connection word, and on_change's bit
+/// classification. The store, the alerts and the pump stay in C,
+/// as with bt, bf, bo, br, bv, bm, bw, be, bs, bd, bu, bx and by.
+namespace bz;
+
+pub const TABS_MAX: u64 = 8
+
+/// The oc_store_touch bits.
+pub const TOUCH_SESSION: u64 = 1
+pub const TOUCH_MESSAGES: u64 = 2
+pub const TOUCH_PENDING: u64 = 4
+pub const TOUCH_PERMS: u64 = 8
+pub const TOUCH_FORMS: u64 = 16
+pub const TOUCH_STATUS: u64 = 32
+pub const TOUCH_PROJECTS: u64 = 64
+pub const TOUCH_LOCATION: u64 = 128
+
+/// The oc_app_pump bits on_change can set.
+pub const ROWS: u64 = 1
+pub const TRANSCRIPT: u64 = 2
+pub const STATUS: u64 = 4
+pub const PERMS: u64 = 8
+pub const SELECTED: u64 = 32
+pub const CATALOG: u64 = 64
+pub const FORMS: u64 = 128
+pub const TABS: u64 = 8192
+pub const ALERT: u64 = 16384
+
+/// The oc_conn_status values.
+pub const CONNECTING: i64 = 0
+pub const CONNECTED: i64 = 1
+pub const RECONNECTING: i64 = 2
+
+/// Like oc_app_connection: "password" when auth failed, else by stream.
+pub fn connection_word(auth_failed: bool, stream: i64) -> str {
+    if auth_failed { return "password" }
+    if stream == CONNECTED { return "connected" }
+    if stream == RECONNECTING { return "reconnecting" }
+    "connecting"
+}
+
+pub fn tab_index(tabs: Vec<str>, id: str) -> i64 {
+    for i in 0..tabs.len() {
+        if tabs[i].clone() == id { return i.to_i64() }
+    }
+    -1
+}
+
+/// Like open_tab: append when new; past TABS_MAX the oldest tab that
+/// is neither the new one nor the selected one goes.
+pub fn open_tab(mut tabs: Vec<str>, selected: str, id: str) -> Vec<str> {
+    if id.is_empty() || tab_index(tabs, id) >= 0 {
+        let out: Vec<str> = []
+        for k in 0..tabs.len() { out.push(tabs[k].clone()) }
+        return out
+    }
+    tabs.push(id.clone())
+    while tabs.len() > TABS_MAX {
+        let victim: i64 = -1
+        for i in 0..tabs.len() {
+            if tabs[i].clone() != id && tabs[i].clone() != selected { victim = i.to_i64(); break }
+        }
+        if victim < 0 { break }
+        let next: Vec<str> = []
+        for i in 0..tabs.len() {
+            if i.to_i64() != victim { next.push(tabs[i].clone()) }
+        }
+        tabs = next
+    }
+    let out: Vec<str> = []
+    for k in 0..tabs.len() { out.push(tabs[k].clone()) }
+    out
+}
+
+/// Like oc_app_tab_next: dir < 0 goes back, else forward, wrapping.
+/// None when there are no tabs.
+pub fn tab_next(tabs: Vec<str>, selected: str, dir: i64) -> Option<str> {
+    if tabs.is_empty() { return .None }
+    let n: i64 = tabs.len().to_i64()
+    let i: i64 = if selected.is_empty() { -1 } else { tab_index(tabs, selected) }
+    if i < 0 { return .Some(tabs[if dir < 0 { n - 1 } else { 0 }.to_u64()].clone()) }
+    .Some(tabs[((i + if dir < 0 { n - 1 } else { 1 }) % n).to_u64()].clone())
+}
+
+/// Like oc_app_close_tab: (new tabs, what to select next). The second
+/// is None only when closing the selected tab left no tabs; closing a
+/// non-selected tab keeps the selection, reported as .Some(selected).
+pub fn close_tab(tabs: Vec<str>, selected: str, session: str) -> (Vec<str>, Option<str>) {
+    let i: i64 = tab_index(tabs, session)
+    if i < 0 { return (tabs.clone(), .Some(selected.clone())) }
+    let next: Vec<str> = []
+    for k in 0..tabs.len() {
+        if k.to_i64() != i { next.push(tabs[k].clone()) }
+    }
+    if session != selected { return (next, .Some(selected.clone())) }
+    if next.is_empty() { return (next, .None) }
+    let pick: u64 = if i.to_u64() < next.len() { i.to_u64() } else { next.len() - 1 }
+    (next, .Some(next[pick].clone()))
+}
+
+/// Like pending_forms: a form counts when its state.status is
+/// missing, empty, or "pending".
+pub fn pending_forms(d: bj.Doc, forms: u32) -> u64 {
+    let n: u64 = 0
+    for i in 0..d.len(forms) {
+        let st: u32 = d.get(d.get(d.at(forms, i), "state"), "status")
+        if st == bj.NONE || !d.is_str(st) || d.text(st).is_empty() || d.text(st) == "pending" { n += 1 }
+    }
+    n
+}
+
+/// One store change, as on_change sees it (session "" when global).
+pub struct Change {
+    pub session: str
+    pub what: u64
+}
+
+/// Like on_change's bit classification. `alerted` says whether the
+/// watch step added an alert for this change.
+pub fn classify(tabs: Vec<str>, selected: str, c: Change, alerted: bool) -> u64 {
+    let bits: u64 = 0
+    if !c.session.is_empty() && c.what & (TOUCH_STATUS | TOUCH_PERMS | TOUCH_FORMS) != 0 && alerted {
+        bits |= ALERT
+    }
+    if !c.session.is_empty() && tab_index(tabs, c.session) >= 0 &&
+        c.what & (TOUCH_SESSION | TOUCH_STATUS | TOUCH_PERMS | TOUCH_FORMS) != 0 {
+        bits |= TABS
+    }
+    if c.what & TOUCH_SESSION != 0 { bits |= ROWS }
+    if c.what & (TOUCH_LOCATION | TOUCH_PROJECTS) != 0 { bits |= CATALOG }
+    let mine: bool = !selected.is_empty() && (c.session.is_empty() || c.session == selected)
+    if mine && c.what & (TOUCH_MESSAGES | TOUCH_PENDING) != 0 { bits |= TRANSCRIPT }
+    if mine && c.what & (TOUCH_SESSION | TOUCH_STATUS) != 0 { bits |= STATUS }
+    if mine && c.what & TOUCH_PERMS != 0 { bits |= PERMS }
+    if mine && c.what & TOUCH_FORMS != 0 { bits |= FORMS }
+    bits
+}
+
+test "tabs follow oc_app's open, next and close" {
+    let tabs: Vec<str> = []
+    tabs = open_tab(mut tabs, "", "a")
+    tabs = open_tab(mut tabs, "", "b")
+    assert tabs.len() == 2 && tab_index(tabs, "b") == 1 && tab_index(tabs, "z") == -1
+    assert open_tab(mut tabs, "", "a").len() == 2
+    assert open_tab(mut tabs, "", "").len() == 2
+    assert tab_next(tabs, "a", 1) == .Some("b")
+    assert tab_next(tabs, "b", 1) == .Some("a")
+    assert tab_next(tabs, "b", -1) == .Some("a")
+    assert tab_next(tabs, "", 1) == .Some("a")
+    assert tab_next(tabs, "", -1) == .Some("b")
+    assert tab_next([], "", 1) == .None
+    let (after, sel): (Vec<str>, Option<str>) = close_tab(tabs, "a", "b")
+    assert after.len() == 1 && sel == .Some("a")
+    let (after2, sel2): (Vec<str>, Option<str>) = close_tab(tabs, "a", "a")
+    assert after2.len() == 1 && sel2 == .Some("b")
+    let (after3, sel3): (Vec<str>, Option<str>) = close_tab(["x"], "x", "x")
+    assert after3.is_empty() && sel3 == .None
+    let (after4, sel4): (Vec<str>, Option<str>) = close_tab(tabs, "a", "z")
+    assert after4.len() == 2 && sel4 == .Some("a")
+    let many: Vec<str> = []
+    for i in 0..8 { many = open_tab(mut many, "s0", "s${i}") }
+    assert many.len() == 8
+    many = open_tab(mut many, "s0", "s8")
+    assert many.len() == 8 && tab_index(many, "s1") < 0 && tab_index(many, "s0") >= 0 && tab_index(many, "s8") >= 0
+}
+
+test "pending_forms, connection_word and classify follow the C" {
+    let d: bj.Doc = bj.Doc.new()
+    let forms: u32 = d.parse(std.bytes.of_str("[{\"state\":{\"status\":\"pending\"}},{\"state\":{\"status\":\"answered\"}},{\"state\":{}},{\"nope\":1}]")) ?? 0
+    assert pending_forms(d, forms) == 3
+    assert connection_word(true, CONNECTED) == "password"
+    assert connection_word(false, CONNECTED) == "connected"
+    assert connection_word(false, RECONNECTING) == "reconnecting"
+    assert connection_word(false, CONNECTING) == "connecting"
+    assert classify(["a"], "a", Change { session: "a", what: TOUCH_PERMS }, true) == (ALERT | TABS | PERMS)
+    assert classify(["a"], "a", Change { session: "a", what: TOUCH_PERMS }, false) == (TABS | PERMS)
+    assert classify(["a"], "a", Change { session: "b", what: TOUCH_SESSION }, false) == ROWS
+    assert classify(["a"], "a", Change { session: "", what: TOUCH_MESSAGES }, false) == TRANSCRIPT
+    assert classify(["a"], "a", Change { session: "", what: TOUCH_LOCATION }, false) == CATALOG
+    assert classify([], "", Change { session: "x", what: TOUCH_STATUS }, true) == ALERT
+    assert classify(["a"], "a", Change { session: "a", what: TOUCH_FORMS }, false) == (TABS | FORMS)
+}
