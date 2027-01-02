@@ -52,8 +52,11 @@ for f in core unsupported; do "$AROS_CC" $AROS_CFLAGS -c "$F/rt/$f.c" -o "$D/rt_
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iblood -I"$D" -c blood/glue_lh5.c -o "$D/glue_lh5.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$D" -c blood/glue_ws.c -o "$D/glue_ws.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -Iocore/gen -I"$D" -c blood/glue_update.c -o "$D/glue_update.o"
+"$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$AROS_DEPS/include" -I"$D" -c blood/glue_conn.c -o "$D/glue_conn.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -c blood/ocb_lock.c -o "$D/ocb_lock.o"
-"$AROS_CC" $AROS_CFLAGS $INC $REF -c ocore/src/oc_sse.c -o "$D/ref.o"
+# -DOC_BLOOD leaves the oc_conn policy out of oc_sse.c: glue_conn (be_conn_*)
+# is the only definition, as with the host BLOOD=1 build
+"$AROS_CC" $AROS_CFLAGS $INC $REF -DOC_BLOOD -c ocore/src/oc_sse.c -o "$D/ref.o"
 # libocore.a holds the C oc_update.o, so the -DOC_BLOOD one (the decoder out, the calls
 # renamed to the glue's oc_lh5_unpack) goes before the library and its member is never pulled
 # in; glue and ref come before libocore.a for the same reason with oc_sse.o
@@ -63,7 +66,7 @@ for f in core unsupported; do "$AROS_CC" $AROS_CFLAGS -c "$F/rt/$f.c" -o "$D/rt_
 "$AROS_CC" $AROS_CFLAGS $INC -DOC_BLOOD -c ocore/src/oc_ws.c -o "$D/oc_ws.o"
 # -DOC_BLOOD empties app/oc_diff.c and the -lh5- decoder, so the glue objects are the only
 # definitions there
-BL="$D/glue_diff.o $D/glue_sse.o $D/glue_lh5.o $D/glue_ws.o $D/glue_update.o $D/ref.o $D/oc_update.o $D/oc_ws.o $D/ocb_lock.o $D/libocb.a $D/rt_core.o $D/rt_unsupported.o"
+BL="$D/glue_diff.o $D/glue_sse.o $D/glue_lh5.o $D/glue_ws.o $D/glue_update.o $D/glue_conn.o $D/ref.o $D/oc_update.o $D/oc_ws.o $D/ocb_lock.o $D/libocb.a $D/rt_core.o $D/rt_unsupported.o"
 
 app() { "$AROS_CC" $AROS_CFLAGS -Wno-pointer-sign $(var ACFLAGS) -Iapp -Iapp/aros -I"$AROS_DEPS/include" -DOC_UPDATE_TARGET="\"$T\"" \
         $SRC $1 $LIBS -liffparse -llocale $3 -o "$2"; }
@@ -95,8 +98,11 @@ for f in OpenCode OCUpdate oclive locktest locktest-nolock; do
   for sym in bu_version_cmp bu_host_check bu_cfg_field bu_cfg_check bu_feed_url; do
     "$NM" "$D/$f" | grep -q " $sym\$" || { echo "FAIL $f: no $sym"; exit 1; }
   done
-  for sym in oc_diff_parse oc_diff_text oc_diff_free oc_sse_init oc_sse_feed oc_sse_reset oc_sse_free oc_ws_url oc_update_cfg_set oc_update_feed_url oc_version_cmp oc_update_host_check; do
+  for sym in oc_diff_parse oc_diff_text oc_diff_free oc_sse_init oc_sse_feed oc_sse_reset oc_sse_free oc_ws_url oc_update_cfg_set oc_update_feed_url oc_version_cmp oc_update_host_check oc_conn_init oc_conn_poll oc_conn_opened oc_conn_activity oc_conn_connected oc_conn_closed oc_conn_deadline; do
     [ "$("$NM" "$D/$f" | grep -c " $sym\$")" = 1 ] || { echo "FAIL $f: $sym not defined exactly once"; exit 1; }
+  done
+  for sym in be_conn_init be_conn_poll be_conn_opened be_conn_activity be_conn_connected be_conn_closed be_conn_deadline; do
+    "$NM" "$D/$f" | grep -q " $sym\$" || { echo "FAIL $f: no $sym"; exit 1; }
   done
 done
 # the -lh5- decoder: oc_lha_unpack once (from the -DOC_BLOOD oc_update.o, not libocore's),
