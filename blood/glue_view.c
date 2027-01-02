@@ -425,3 +425,78 @@ int oc_view_integration_takes_key(const json_t *integrations, const char *id)
     free(d);
     return trap == 0 && v != 0;
 }
+
+/* ---- transcript (blood/bv.blood) ---- */
+
+static int transcript_call(const json_t *messages, unsigned flags, const json_t *toggled,
+                           int collect, oc_buf *out, json_t *anchors)
+{
+    char *m = dump_json(messages), *t = dump_json(toggled);
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = bv_transcript((const uint8_t *)(m ? m : ""), m ? strlen(m) : 0, (int64_t)flags,
+                      (const uint8_t *)(t ? t : ""), t ? strlen(t) : 0, collect ? 1 : 0,
+                      (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r < 0) { free(m); free(t); return -1; }
+    uint8_t *outb = malloc((size_t)r);
+    if (!outb) { free(m); free(t); return -1; }
+    ocb_enter();
+    int64_t r2 = bv_transcript((const uint8_t *)(m ? m : ""), m ? strlen(m) : 0, (int64_t)flags,
+                               (const uint8_t *)(t ? t : ""), t ? strlen(t) : 0, collect ? 1 : 0,
+                               outb, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    free(m); free(t);
+    if (trap != 0 || r2 != r) { free(outb); return -1; }
+    size_t at = 0;
+    if (at + 4 > (size_t)r) { free(outb); return -1; }
+    size_t tl = outb[at] | (outb[at + 1] << 8) | (outb[at + 2] << 16) | ((size_t)outb[at + 3] << 24);
+    at += 4;
+    if (at + tl > (size_t)r) { free(outb); return -1; }
+    if (tl) {
+        char *txt = malloc(tl + 1);
+        if (!txt) { free(outb); return -1; }
+        memcpy(txt, outb + at, tl); txt[tl] = 0;
+        oc_buf_put(out, txt);
+        free(txt);
+    }
+    at += tl;
+    if (anchors) {
+        if (at + 4 > (size_t)r) { free(outb); return -1; }
+        size_t n = outb[at] | (outb[at + 1] << 8) | (outb[at + 2] << 16) | ((size_t)outb[at + 3] << 24);
+        at += 4;
+        for (size_t i = 0; i < n; i++) {
+            if (at + 20 > (size_t)r) break;
+            uint64_t first = 0, end = 0;
+            for (int k = 0; k < 8; k++) { first |= (uint64_t)outb[at + k] << (k * 8); end |= (uint64_t)outb[at + 8 + k] << (k * 8); }
+            at += 16;
+            size_t il = outb[at] | (outb[at + 1] << 8) | (outb[at + 2] << 16) | ((size_t)outb[at + 3] << 24);
+            at += 4;
+            if (at + il > (size_t)r) break;
+            char *id = malloc(il + 1);
+            if (!id) break;
+            memcpy(id, outb + at, il); id[il] = 0;
+            json_array_append_new(anchors, json_pack("[I,I,s]", (json_int_t)first, (json_int_t)end, id));
+            free(id);
+            at += il;
+        }
+    }
+    free(outb);
+    return 0;
+}
+
+void oc_view_transcript(const json_t *messages, unsigned flags, oc_buf *out)
+{
+    if (transcript_call(messages, flags, NULL, 0, out, NULL) != 0) {
+        /* trap: leave out as it was, as a C error does */
+    }
+}
+
+void oc_view_transcript_tools(const json_t *messages, unsigned flags, const json_t *toggled,
+                              json_t *anchors, oc_buf *out)
+{
+    transcript_call(messages, flags, toggled, 1, out, anchors);
+}

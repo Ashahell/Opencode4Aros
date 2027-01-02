@@ -497,6 +497,7 @@ static void shell(const json_t *m, oc_buf *out)
     oc_buf_free(&b);
 }
 
+#ifndef OC_BLOOD
 void oc_view_transcript_tools(const json_t *messages, unsigned flags, const json_t *toggled,
                               json_t *anchors, oc_buf *out)
 {
@@ -511,6 +512,7 @@ void oc_view_transcript_tools(const json_t *messages, unsigned flags, const json
     g_anchors = NULL;
 }
 
+#endif /* OC_BLOOD */
 const char *oc_view_anchor_at(const json_t *anchors, long line)
 {
     size_t i;
@@ -541,6 +543,7 @@ void oc_view_last_reply(const json_t *messages, oc_buf *out)
 }
 
 #endif /* OC_BLOOD */
+#ifndef OC_BLOOD
 void oc_view_transcript(const json_t *messages, unsigned flags, oc_buf *out)
 {
     size_t i;
@@ -585,6 +588,7 @@ void oc_view_transcript(const json_t *messages, unsigned flags, oc_buf *out)
 /* ---------------------------------------------------------------- status, permissions */
 
 #ifndef OC_BLOOD
+#endif /* OC_BLOOD */
 void oc_view_status(const json_t *session, int running, char *buf, size_t n)
 {
     json_t *tok = json_object_get(session, "tokens");

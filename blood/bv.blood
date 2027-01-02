@@ -1354,3 +1354,41 @@ test "bv string json parses" {
     assert bv_usage(std.bytes.of_str("\"HTTP 500\""), mut out) == 15
     assert bv_vcs(std.bytes.of_str("\"HTTP 500\""), std.bytes.of_str(""), std.bytes.of_str(""), mut out) == 25
 }
+
+/// ---- transcript (glue_view.c): packed as u32 text length + text,
+/// then u32 anchor count, per anchor i64 first, i64 end (LE),
+/// u32 length + id. `collect` collects anchors.
+@export("bv_transcript")
+pub fn bv_transcript(messages: [u8], flags: i64, toggled: [u8], collect: i64, mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let m: u32 = parse_json(mut d, messages)
+    let tog: u32 = parse_json(mut d, toggled)
+    let (t, anchors): (str, Vec<(i64, i64, str)>) = transcript(d, m, flags, tog, collect != 0)
+    let packed: Vec<u8> = []
+    let tl: u32 = t.len().to_u32()
+    packed.push((tl & 255).to_u8()); packed.push(((tl >> 8) & 255).to_u8())
+    packed.push(((tl >> 16) & 255).to_u8()); packed.push(((tl >> 24) & 255).to_u8())
+    for c in std.bytes.of_str(t) { packed.push(c) }
+    let n: u32 = anchors.len().to_u32()
+    packed.push((n & 255).to_u8()); packed.push(((n >> 8) & 255).to_u8())
+    packed.push(((n >> 16) & 255).to_u8()); packed.push(((n >> 24) & 255).to_u8())
+    for i in 0..anchors.len() {
+        let f: u64 = anchors[i].0.to_u64()
+        for k in 0..8 { packed.push(((f >> (k * 8)) & 255).to_u8()) }
+        let e: u64 = anchors[i].1.to_u64()
+        for k in 0..8 { packed.push(((e >> (k * 8)) & 255).to_u8()) }
+        let id: str = anchors[i].2.clone()
+        let il: u32 = id.len().to_u32()
+        packed.push((il & 255).to_u8()); packed.push(((il >> 8) & 255).to_u8())
+        packed.push(((il >> 16) & 255).to_u8()); packed.push(((il >> 24) & 255).to_u8())
+        for c in std.bytes.of_str(id) { packed.push(c) }
+    }
+    write_packed(mut out, packed)
+}
+
+test "bv_transcript export follows oc_view_transcript" {
+    let out: [u8; 512] = [0; 512]
+    let r: i64 = bv_transcript(std.bytes.of_str("[{\"type\":\"user\",\"text\":\"hi\"}]"), 0, std.bytes.of_str(""), 0, mut out)
+    assert r == 4 + 12 + 4
+    assert bv_transcript(std.bytes.of_str("[]"), 0, std.bytes.of_str(""), 0, mut out) == 8
+}
