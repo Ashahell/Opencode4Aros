@@ -13,7 +13,10 @@
 
 #define PATHMAX 1024
 
-/* ---------------------------------------------------------------- base64 */
+/* ---------------------------------------------------------------- base64
+ * oc_b64_encode/decode, oc_mfs_native and oc_mfs_posix are in Blood under
+ * OC_BLOOD (blood/bm.blood + glue_mfs.c); the file calls below stay in C. */
+#ifndef OC_BLOOD
 
 long oc_b64_encode(const unsigned char *in, size_t n, char **out)
 {
@@ -111,6 +114,7 @@ int oc_mfs_posix(const char *native, char *out, size_t n)
     while (l > 1 && out[l - 1] == '/') out[--l] = 0;
     return 0;
 }
+#endif /* OC_BLOOD */
 
 /* join a native folder and a name: "RAM:" + "x" -> "RAM:x", "RAM:a" + "x" -> "RAM:a/x" */
 static void join(const char *dir, const char *name, char *out, size_t n)

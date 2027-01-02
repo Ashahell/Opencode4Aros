@@ -41,7 +41,9 @@ pending rendering, last-reply extraction, and the transcript builder
 `tests/unit/test_view.c`; the store-backed rows and pickers stay in C.
 `bm.blood` holds the `oc_mfs.c` pure half: path normalization, POSIX <-> native
 mapping (`~`, AROS volumes), `join`/`base_name`, and base64 via `std.enc`, tested
-against `tests/unit/test_mfs.c`; the file calls stay in C (POSIX/OpenSSL).
+against `tests/unit/test_mfs.c`; the file calls stay in C (POSIX/OpenSSL). The
+four exported pure functions (`oc_mfs_native`, `oc_mfs_posix`, `oc_b64_encode`,
+`oc_b64_decode`) are wired in via `glue_mfs.c` under `OC_BLOOD`.
 `bw.blood` holds `oc_ws_url`: http(s) base -> ws/wss URL with path joining and
 query-pair replace/drop/append, escaping via `br.put_escaped`, tested against
 `tests/net/test_ws.c`; the socket code stays in C (curl, tasks, locks). It is

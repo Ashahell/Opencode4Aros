@@ -106,6 +106,63 @@ pub fn b64_decode(s: str) -> Option<Vec<u8>> {
     try { .Some(std.enc.base64_decode_vec(std.bytes.of_str(s), .Standard)?) } catch { std.Malformed { .. } => .None }
 }
 
+/// ---- C interface (glue_mfs.c): the four exported pure functions,
+/// over bytes. Returns the result length, or -1 for a refused
+/// mapping / bad base64; when `out` is too small (or would leave
+/// no room for the NUL), returns the needed length and writes
+/// nothing, so the caller sizes first.
+priv fn lossy(s: [u8]) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_bytes(s)
+    b.into_str_lossy()
+}
+
+priv fn write_str(mut out: [u8], s: str) -> i64 {
+    if s.len() >= out.len() { return s.len().to_i64() }
+    let bytes: Vec<u8> = std.bytes.of_str(s)
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    s.len().to_i64()
+}
+
+@export("bm_native")
+pub fn bm_native(aros: i64, has_home: i64, home: [u8], posix: [u8], mut out: [u8]) -> i64 {
+    let r: Option<str> = native(aros != 0, if has_home != 0 { .Some(lossy(home)) } else { .None }, lossy(posix))
+    let s: str = r ?? return -1
+    write_str(mut out, s)
+}
+
+@export("bm_posix")
+pub fn bm_posix(native: [u8], mut out: [u8]) -> i64 {
+    write_str(mut out, posix(lossy(native)))
+}
+
+@export("bm_b64_encode")
+pub fn bm_b64_encode(in_: [u8], mut out: [u8]) -> i64 {
+    write_str(mut out, b64_encode(in_))
+}
+
+@export("bm_b64_decode")
+pub fn bm_b64_decode(in_: [u8], mut out: [u8]) -> i64 {
+    let d: Vec<u8> = b64_decode(lossy(in_)) ?? return -1
+    if d.len() > out.len() { return d.len().to_i64() }
+    for i in 0..d.len() { out[i] = d[i] }
+    d.len().to_i64()
+}
+
+test "bm exports follow the C signatures" {
+    let out: [u8; 64] = [0; 64]
+    assert bm_native(1, 1, std.bytes.of_str("/RAM/home"), std.bytes.of_str("~/notes"), mut out) == 14
+    assert out[0] == 82 && out[3] == 58
+    assert bm_native(1, 1, std.bytes.of_str("/RAM/home"), std.bytes.of_str("/"), mut out) == -1
+    assert bm_posix(std.bytes.of_str("RAM:oc"), mut out) == 7 && out[0] == 47
+    assert bm_b64_encode(std.bytes.of_str("hi!?"), mut out) == 8
+    let small: [u8; 4] = [0; 4]
+    assert bm_b64_encode(std.bytes.of_str("hi!?"), mut small) == 8
+    let d: [u8; 16] = [0; 16]
+    assert bm_b64_decode(std.bytes.of_str("aGkhPw=="), mut d) == 4 && d[0] == 104
+    assert bm_b64_decode(std.bytes.of_str("abc"), mut d) == -1
+}
+
 test "normalize resolves dots like test_mfs" {
     assert normalize("/a/./b/../c") == "/a/c"
     assert normalize("/tmp//a/./b/") == "/tmp/a/b"
