@@ -248,3 +248,20 @@ The remaining pure halves are now wired too: `bp` signal/output/exit decisions, 
 Everything pure and JSON-subtree-shaped is now wired into the `BLOOD=1` build (the `oc_view` helpers, transcript, history, anchor, OCUpdate args, `oc_local` document operations, `oc_form` rules, `oc_event_merge`). What is left is stateful: the session store (`bt.Store`) with its request queue and revision tracking, the store-backed rows/pickers/tab label, and the ARexx decision. The Blood FFI is stateless per call, so these need a Blood-side persistent store snapshot.
 
 Findings from the pass: this system's jansson returns NULL from `json_dumps` for a bare string and from `json_loadb` for a bare scalar, so the glue escapes/loads those by hand; `bf_check` encodes failure as `-len` with the error text; `be_merge` returns the JSON length on a sizing call and 1 on the filling call. Verification: `blood test` 120 pass, `blood check` clean, `make BLOOD=1 test` and `make test` pass, `blood/aros.sh aros-x86_64-dell` passes (7 programs, `aros_lint` 0 ERR). Nothing was run on the Dell in this pass.
+
+## The store is wired, 2027-01-02
+
+`ocore/src/oc_store.c` is empty under `-DOC_BLOOD`; `blood/glue_store.c`
+presents the whole `oc_store.h` interface over `bt.Store` snapshots. The
+snapshot is a `bj.Doc` node-graph export (one record per node, kids as
+table indices) plus the queue, change log and session fields, so values
+shared between places stay shared after a restore; the hot delta run is
+dropped on every round trip. Reader results are cached by (export,
+argument) and flushed only at the next mutation, so the same reader
+call returns the same `json_t` (needed because `json_object_foreach`
+re-reads its argument each step). See `raw/port/2027-01-02-blood-store.md`.
+Verification: `blood test` 126 pass, `make BLOOD=1 blood-storetest`
+26507 steps 0 differ, `make BLOOD=1 test` and `make test` pass,
+`blood/aros.sh aros-x86_64-dell` passes (7 programs, `aros_lint` 0 ERR).
+Nothing was run on the Dell in this pass. Next: store-backed `bv`
+rows/pickers/tab label and `bx.decide`.
