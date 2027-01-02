@@ -1062,3 +1062,8 @@
 - Updated: ocb Reference
 
 ## [2027-01-02] lint | 0 issues found, 1 auto-fixed
+
+## [2027-01-02] ingest | Blood on AROS
+- Disposition: Update
+- Raw: raw/port/2027-01-02-blood-bh-h2.md
+- Updated: Blood on AROS
