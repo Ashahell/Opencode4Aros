@@ -58,6 +58,7 @@ for f in core unsupported; do "$AROS_CC" $AROS_CFLAGS -c "$F/rt/$f.c" -o "$D/rt_
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$AROS_DEPS/include" -I"$D" -c blood/glue_local.c -o "$D/glue_local.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iapp -I"$AROS_DEPS/include" -I"$D" -c blood/glue_form.c -o "$D/glue_form.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$AROS_DEPS/include" -I"$D" -c blood/glue_rt.c -o "$D/glue_rt.o"
+"$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$AROS_DEPS/include" -I"$D" -c blood/glue_store.c -o "$D/glue_store.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -c blood/ocb_lock.c -o "$D/ocb_lock.o"
 # -DOC_BLOOD leaves the oc_conn policy out of oc_sse.c: glue_conn (be_conn_*)
 # is the only definition, as with the host BLOOD=1 build
@@ -75,7 +76,7 @@ for f in core unsupported; do "$AROS_CC" $AROS_CFLAGS -c "$F/rt/$f.c" -o "$D/rt_
 "$AROS_CC" $AROS_CFLAGS $INC -DOC_BLOOD -c ocore/src/oc_rt.c -o "$D/oc_rt.o"
 # -DOC_BLOOD empties app/oc_diff.c and the -lh5- decoder, so the glue objects are the only
 # definitions there
-BL="$D/glue_diff.o $D/glue_sse.o $D/glue_lh5.o $D/glue_ws.o $D/glue_update.o $D/glue_conn.o $D/glue_app.o $D/glue_view.o $D/glue_local.o $D/glue_form.o $D/glue_rt.o $D/ref.o $D/oc_update.o $D/oc_ws.o $D/oc_local.o $D/oc_rt.o $D/ocb_lock.o $D/libocb.a $D/rt_core.o $D/rt_unsupported.o"
+BL="$D/glue_diff.o $D/glue_sse.o $D/glue_lh5.o $D/glue_ws.o $D/glue_update.o $D/glue_conn.o $D/glue_app.o $D/glue_view.o $D/glue_local.o $D/glue_form.o $D/glue_rt.o $D/glue_store.o $D/ref.o $D/oc_update.o $D/oc_ws.o $D/oc_local.o $D/oc_rt.o $D/ocb_lock.o $D/libocb.a $D/rt_core.o $D/rt_unsupported.o"
 
 app() { "$AROS_CC" $AROS_CFLAGS -Wno-pointer-sign $(var ACFLAGS) -Iapp -Iapp/aros -I"$AROS_DEPS/include" -DOC_UPDATE_TARGET="\"$T\"" \
         $SRC $1 $LIBS -liffparse -llocale $3 -o "$2"; }

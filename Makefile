@@ -139,7 +139,10 @@ $(B)/glue_app.o: blood/glue_app.c blood/ocb_lock.h ocore/include/oc_rt.h $(BLOOD
 $(B)/glue_rt.o: blood/glue_rt.c blood/ocb_lock.h ocore/include/oc_rt.h $(BLOOD_OUT)/ocb.h | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -I$(BLOOD_OUT) -c $< -o $@
 
-$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/glue_lh5.o $(B)/glue_ws.o $(B)/glue_mfs.o $(B)/glue_mproc.o $(B)/glue_update.o $(B)/glue_why.o $(B)/glue_noise.o $(B)/glue_conn.o $(B)/glue_app.o $(B)/glue_view.o $(B)/glue_local.o $(B)/glue_form.o $(B)/glue_rt.o $(B)/ocb_lock.o
+$(B)/glue_store.o: blood/glue_store.c blood/ocb_lock.h ocore/include/oc_store.h $(BLOOD_OUT)/ocb.h | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -I$(BLOOD_OUT) -c $< -o $@
+
+$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/glue_lh5.o $(B)/glue_ws.o $(B)/glue_mfs.o $(B)/glue_mproc.o $(B)/glue_update.o $(B)/glue_why.o $(B)/glue_noise.o $(B)/glue_conn.o $(B)/glue_app.o $(B)/glue_view.o $(B)/glue_local.o $(B)/glue_form.o $(B)/glue_rt.o $(B)/glue_store.o $(B)/ocb_lock.o
 	rm -f $@ && ar rcs $@ $^
 
 # make BLOOD=1 blood-locktest: two tasks, one in the diff and one in the parser. The second
@@ -211,8 +214,8 @@ $(B)/test_mproc: tests/unit/test_mproc.c ocore/src/oc_mproc.c ocore/src/oc_mfs.c
 $(B)/ocworker: worker/ocworker.c ocore/src/oc_mproc.c ocore/src/oc_mfs.c ocore/src/oc_noise.c ocore/src/oc_sys.c $(BLOOD_TEST) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include $^ $(HOSTLIBS) -lcurl $(BLOOD_LINK) -o $@
 
-$(B)/test_store: tests/unit/test_store.c ocore/src/oc_store.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -ljansson -o $@
+$(B)/test_store: tests/unit/test_store.c ocore/src/oc_store.c $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -ljansson $(BLOOD_LINK) -o $@
 
 $(B)/test_sse: tests/unit/test_sse.c ocore/src/oc_sse.c ocore/src/oc_store.c $(BLOOD_TEST) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ -ljansson $(BLOOD_LINK) -o $@
@@ -385,6 +388,7 @@ FZ_mfs    := ocore/src/oc_mfs.c
 FZBLOOD_event  := $(BLOOD_TEST)
 FZBLOOD_decode := $(BLOOD_TEST)
 FZBLOOD_sse    := $(BLOOD_TEST)
+FZBLOOD_store  := $(BLOOD_TEST)
 FZBLOOD_diff   := $(BLOOD_TEST)
 FZBLOOD_update := $(BLOOD_TEST)
 FZBLOOD_lha    := $(BLOOD_TEST)

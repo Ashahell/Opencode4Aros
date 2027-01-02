@@ -1734,6 +1734,495 @@ pub fn Store.family(mut s: Store, id: str) -> u32 {
     }
     out
 }
+// ---- snapshot: the whole store as one JSON text, for the FFI (glue_store.c) ----
+// The node graph is exported once by bj.Doc.export, so values shared between
+// places (an info in `infos` and in its Sess, a row in a transcript and in
+// the pending list) stay shared after a restore. The hot delta run is not
+// kept: it is flushed at the entry of every mutating call, and dropping it
+// only costs one extra duplicate on the next delta.
+priv fn idx_of(index_of: Vec<i64>, node: u32) -> i64 {
+    if node == bj.NONE || node.to_u64() >= index_of.len() { return -1 }
+    index_of[node.to_u64()]
+}
+
+priv fn node_of(mapping: Vec<u32>, idx: i64) -> u32 {
+    if idx < 0 || idx.to_u64() >= mapping.len() { return bj.NONE }
+    mapping[idx.to_u64()]
+}
+
+pub fn Store.snapshot(mut s: Store) -> Vec<u8> {
+    let roots: Vec<u32> = []
+    roots.push(s.infos)
+    if s.projects != bj.NONE { roots.push(s.projects) }
+    for c in 0..s.cat.len() { if s.cat[c] != bj.NONE { roots.push(s.cat[c]) } }
+    if s.global_forms != bj.NONE { roots.push(s.global_forms) }
+    for p in 0..s.ss.len() {
+        let r: Sess = s.ss[p]
+        for h in [r.info, r.transcript, r.pending, r.perms, r.forms, r.replay] {
+            if h != bj.NONE { roots.push(h) }
+        }
+    }
+    let (nodes_bytes, index_of): (Vec<u8>, Vec<i64>) = s.doc.export(roots)
+    let o: bj.Doc = bj.Doc.new()
+    let root: u32 = o.obj()
+    o.set(root, "v", o.int(1))
+    o.set(root, "dir", o.str(s.dir.clone()))
+    o.set(root, "connected", o.bool(s.connected))
+    o.set(root, "replaying", o.bool(s.replaying))
+    o.set(root, "token", o.int(s.token.to_i64()))
+    o.set(root, "rev", o.int(s.rev.to_i64()))
+    o.set(root, "log_head", o.int(s.log_head.to_i64()))
+    o.set(root, "nodes", o.parse(nodes_bytes) ?? bj.NONE)
+    o.set(root, "infos", o.int(idx_of(index_of, s.infos)))
+    o.set(root, "projects", o.int(idx_of(index_of, s.projects)))
+    o.set(root, "global_forms", o.int(idx_of(index_of, s.global_forms)))
+    let cat: u32 = o.list()
+    for c in 0..s.cat.len() { o.push(cat, o.int(idx_of(index_of, s.cat[c]))) }
+    o.set(root, "cat", cat)
+    let reads: u32 = o.list()
+    for c in 0..s.cat_reads.len() { o.push(reads, o.int(s.cat_reads[c].to_i64())) }
+    o.set(root, "cat_reads", reads)
+    let ssa: u32 = o.list()
+    for p in 0..s.ss.len() {
+        let r: Sess = s.ss[p]
+        let e: u32 = o.obj()
+        o.set(e, "id", o.str(r.id.clone()))
+        o.set(e, "info", o.int(idx_of(index_of, r.info)))
+        o.set(e, "transcript", o.int(idx_of(index_of, r.transcript)))
+        o.set(e, "pending", o.int(idx_of(index_of, r.pending)))
+        o.set(e, "perms", o.int(idx_of(index_of, r.perms)))
+        o.set(e, "forms", o.int(idx_of(index_of, r.forms)))
+        o.set(e, "replay", o.int(idx_of(index_of, r.replay)))
+        o.set(e, "more", o.bool(r.more))
+        o.set(e, "running", o.bool(r.running))
+        o.set(e, "missing", o.bool(r.missing))
+        o.set(e, "stale", o.bool(r.stale))
+        o.set(e, "info_reads", o.int(r.info_reads.to_i64()))
+        o.set(e, "head_reads", o.int(r.head_reads.to_i64()))
+        o.set(e, "head_token", o.int(r.head_token.to_i64()))
+        match r.rename {
+            .Some(t) => o.set(e, "rename", o.str(t)),
+            .None => o.set(e, "rename", o.null()),
+        }
+        o.push(ssa, e)
+    }
+    o.set(root, "ss", ssa)
+    let qa: u32 = o.list()
+    for rq in s.q {
+        let e: u32 = o.obj()
+        o.set(e, "kind", o.int(rq.kind))
+        o.set(e, "catalog", o.int(rq.catalog))
+        o.set(e, "token", o.int(rq.token.to_i64()))
+        o.set(e, "session", o.str(rq.session.clone()))
+        o.set(e, "message", o.str(rq.message.clone()))
+        o.set(e, "path", o.str(rq.path.clone()))
+        let ql: u32 = o.list()
+        for pair in rq.q {
+            let p: u32 = o.list()
+            o.push(p, o.str(pair.k.clone()))
+            o.push(p, o.str(pair.v.clone()))
+            o.push(ql, p)
+        }
+        o.set(e, "q", ql)
+        o.push(qa, e)
+    }
+    o.set(root, "q", qa)
+    let la: u32 = o.list()
+    for c in s.log {
+        let e: u32 = o.obj()
+        o.set(e, "rev", o.int(c.rev.to_i64()))
+        o.set(e, "what", o.int(c.what.to_i64()))
+        o.set(e, "session", o.str(c.session.clone()))
+        o.push(la, e)
+    }
+    o.set(root, "log", la)
+    let bytes: std.bytes.Bytes = std.bytes.Bytes.new()
+    o.print(root, mut bytes)
+    std.bytes.of_str(bytes.to_str() ?? "{}")
+}
+
+pub fn Store.restore(bytes: [u8]) -> Option<Store> {
+    let sd: bj.Doc = bj.Doc.new()
+    let root: u32 = sd.parse(bytes) ?? return .None
+    if !sd.is_obj(root) || sd.int_of(sd.get(root, "v")) != 1 { return .None }
+    let nodesv: u32 = sd.get(root, "nodes")
+    if !sd.is_list(nodesv) { return .None }
+    let nb: std.bytes.Bytes = std.bytes.Bytes.new()
+    sd.print(nodesv, mut nb)
+    let d: bj.Doc = bj.Doc.new()
+    let mapping: Vec<u32> = d.import(std.bytes.of_str(nb.to_str() ?? "[]"))
+    if mapping.is_empty() && sd.len(nodesv) > 0 { return .None }
+    let ss: Vec<Sess> = []
+    let ssa: u32 = sd.get(root, "ss")
+    for i in 0..sd.len(ssa) {
+        let e: u32 = sd.at(ssa, i)
+        let renamev: u32 = sd.get(e, "rename")
+        ss.push(Sess {
+            id: sd.text(sd.get(e, "id")),
+            info: node_of(mapping, sd.int_of(sd.get(e, "info"))),
+            transcript: node_of(mapping, sd.int_of(sd.get(e, "transcript"))),
+            pending: node_of(mapping, sd.int_of(sd.get(e, "pending"))),
+            perms: node_of(mapping, sd.int_of(sd.get(e, "perms"))),
+            forms: node_of(mapping, sd.int_of(sd.get(e, "forms"))),
+            replay: node_of(mapping, sd.int_of(sd.get(e, "replay"))),
+            more: sd.is_true(sd.get(e, "more")),
+            running: sd.is_true(sd.get(e, "running")),
+            missing: sd.is_true(sd.get(e, "missing")),
+            stale: sd.is_true(sd.get(e, "stale")),
+            info_reads: sd.int_of(sd.get(e, "info_reads")).to_u64(),
+            head_reads: sd.int_of(sd.get(e, "head_reads")).to_u64(),
+            head_token: sd.int_of(sd.get(e, "head_token")).to_u64(),
+            rename: if sd.is_str(renamev) { .Some(sd.text(renamev)) } else { .None },
+        })
+    }
+    let index: Map<str, u64> = Map.new()
+    for p in 0..ss.len() { index.insert(ss[p].id.clone(), p) }
+    let cat: Vec<u32> = []
+    let catv: u32 = sd.get(root, "cat")
+    for i in 0..sd.len(catv) { cat.push(node_of(mapping, sd.int_of(sd.at(catv, i)))) }
+    while cat.len() < CAT_COUNT { cat.push(bj.NONE) }
+    let cat_reads: Vec<u64> = []
+    let readsv: u32 = sd.get(root, "cat_reads")
+    for i in 0..sd.len(readsv) { cat_reads.push(sd.int_of(sd.at(readsv, i)).to_u64()) }
+    while cat_reads.len() < CAT_COUNT { cat_reads.push(0) }
+    let q: Vec<Req> = []
+    let qv: u32 = sd.get(root, "q")
+    for i in 0..sd.len(qv) {
+        let e: u32 = sd.at(qv, i)
+        let pairs: Vec<Query> = []
+        let ql: u32 = sd.get(e, "q")
+        for k in 0..sd.len(ql) {
+            let p: u32 = sd.at(ql, k)
+            pairs.push(Query { k: sd.text(sd.at(p, 0)), v: sd.text(sd.at(p, 1)) })
+        }
+        q.push(Req {
+            kind: sd.int_of(sd.get(e, "kind")), catalog: sd.int_of(sd.get(e, "catalog")),
+            token: sd.int_of(sd.get(e, "token")).to_u64(),
+            session: sd.text(sd.get(e, "session")), message: sd.text(sd.get(e, "message")),
+            path: sd.text(sd.get(e, "path")), q: pairs,
+        })
+    }
+    let log: Vec<Change> = []
+    let lv: u32 = sd.get(root, "log")
+    for i in 0..sd.len(lv) {
+        let e: u32 = sd.at(lv, i)
+        log.push(Change {
+            rev: sd.int_of(sd.get(e, "rev")).to_u64(),
+            what: sd.int_of(sd.get(e, "what")).to_u64(),
+            session: sd.text(sd.get(e, "session")),
+        })
+    }
+    .Some(Store {
+        doc: d,
+        dir: sd.text(sd.get(root, "dir")),
+        ss: ss, index: index,
+        infos: node_of(mapping, sd.int_of(sd.get(root, "infos"))),
+        projects: node_of(mapping, sd.int_of(sd.get(root, "projects"))),
+        cat: cat, cat_reads: cat_reads,
+        global_forms: node_of(mapping, sd.int_of(sd.get(root, "global_forms"))),
+        connected: sd.is_true(sd.get(root, "connected")),
+        replaying: sd.is_true(sd.get(root, "replaying")),
+        q: q, token: sd.int_of(sd.get(root, "token")).to_u64(),
+        rev: sd.int_of(sd.get(root, "rev")).to_u64(),
+        log: log, log_head: sd.int_of(sd.get(root, "log_head")).to_u64(),
+        hot_obj: bj.NONE, hot_key: "", hot_node: bj.NONE,
+    })
+}
+
+// ---- C interface (glue_store.c): snapshot in, operate, snapshot out,
+// size-first. Readers print their value as JSON text ("null" when none).
+priv fn lossy(s: [u8]) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_bytes(s)
+    b.into_str_lossy()
+}
+
+priv fn json_text(mut d: bj.Doc, j: u32) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    d.print(j, mut b)
+    b.to_str() ?? "null"
+}
+
+priv fn write_out(mut out: [u8], s: str) -> i64 {
+    let bytes: Vec<u8> = std.bytes.of_str(s)
+    if bytes.len() > out.len() { return bytes.len().to_i64() }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    bytes.len().to_i64()
+}
+
+priv fn write_state(mut out: [u8], bytes: Vec<u8>) -> i64 {
+    if bytes.len() > out.len() { return bytes.len().to_i64() }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    bytes.len().to_i64()
+}
+
+priv fn write_pair(mut out_state: [u8], state_bytes: Vec<u8>, mut out_json: [u8], json_bytes: Vec<u8>) -> i64 {
+    if state_bytes.len() > out_state.len() || json_bytes.len() > out_json.len() {
+        return (state_bytes.len().to_i64() << 32) | (json_bytes.len().to_i64() & 0xffffffff)
+    }
+    for i in 0..state_bytes.len() { out_state[i] = state_bytes[i] }
+    for i in 0..json_bytes.len() { out_json[i] = json_bytes[i] }
+    (state_bytes.len().to_i64() << 32) | (json_bytes.len().to_i64() & 0xffffffff)
+}
+
+priv fn req_from_json(bytes: [u8]) -> Option<Req> {
+    let d: bj.Doc = bj.Doc.new()
+    let o: u32 = d.parse(bytes) ?? return .None
+    if !d.is_obj(o) { return .None }
+    let pairs: Vec<Query> = []
+    let ql: u32 = d.get(o, "q")
+    for k in 0..d.len(ql) {
+        let p: u32 = d.at(ql, k)
+        pairs.push(Query { k: d.text(d.at(p, 0)), v: d.text(d.at(p, 1)) })
+    }
+    .Some(Req {
+        kind: d.int_of(d.get(o, "kind")), catalog: d.int_of(d.get(o, "catalog")),
+        token: d.int_of(d.get(o, "token")).to_u64(),
+        session: d.text(d.get(o, "session")), message: d.text(d.get(o, "message")),
+        path: d.text(d.get(o, "path")), q: pairs,
+    })
+}
+
+priv fn req_to_json(mut d: bj.Doc, rq: Req) -> str {
+    let o: u32 = d.obj()
+    d.set(o, "kind", d.int(rq.kind))
+    d.set(o, "catalog", d.int(rq.catalog))
+    d.set(o, "token", d.int(rq.token.to_i64()))
+    d.set(o, "session", d.str(rq.session.clone()))
+    d.set(o, "message", d.str(rq.message.clone()))
+    d.set(o, "path", d.str(rq.path.clone()))
+    let ql: u32 = d.list()
+    for pair in rq.q {
+        let p: u32 = d.list()
+        d.push(p, d.str(pair.k.clone()))
+        d.push(p, d.str(pair.v.clone()))
+        d.push(ql, p)
+    }
+    d.set(o, "q", ql)
+    json_text(mut d, o)
+}
+
+@export("bt_new")
+pub fn bt_new(dir: [u8], mut out: [u8]) -> i64 {
+    let s: Store = Store.new(lossy(dir))
+    write_state(mut out, s.snapshot())
+}
+
+@export("bt_apply")
+pub fn bt_apply(state: [u8], event: [u8], mut out_state: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    let ev: u32 = s.doc.parse(event) ?? bj.NONE
+    s.apply(ev)
+    write_state(mut out_state, s.snapshot())
+}
+
+@export("bt_complete")
+pub fn bt_complete(state: [u8], req: [u8], status: i64, body: [u8], mut out_state: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    let rq: Req = req_from_json(req) ?? return -1
+    let b: u32 = if body.is_empty() { bj.NONE } else { s.doc.parse(body) ?? bj.NONE }
+    s.complete(rq, status, b)
+    write_state(mut out_state, s.snapshot())
+}
+
+@export("bt_take_request")
+pub fn bt_take_request(state: [u8], mut out_state: [u8], mut out_req: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    let rq: Req = s.take_request() ?? return -1
+    write_pair(mut out_state, s.snapshot(), mut out_req, std.bytes.of_str(req_to_json(mut s.doc, rq)))
+}
+
+@export("bt_sync_session")
+pub fn bt_sync_session(state: [u8], id: [u8], mut out_state: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    s.sync_session(lossy(id))
+    write_state(mut out_state, s.snapshot())
+}
+
+@export("bt_sync_messages")
+pub fn bt_sync_messages(state: [u8], id: [u8], mut out_state: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    s.sync_messages(lossy(id))
+    write_state(mut out_state, s.snapshot())
+}
+
+@export("bt_sync_pending")
+pub fn bt_sync_pending(state: [u8], id: [u8], mut out_state: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    s.sync_pending(lossy(id))
+    write_state(mut out_state, s.snapshot())
+}
+
+@export("bt_sync_permissions")
+pub fn bt_sync_permissions(state: [u8], id: [u8], mut out_state: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    s.sync_permissions(lossy(id))
+    write_state(mut out_state, s.snapshot())
+}
+
+@export("bt_sync_forms")
+pub fn bt_sync_forms(state: [u8], has_id: i64, id: [u8], mut out_state: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    s.sync_forms(if has_id != 0 { .Some(lossy(id)) } else { .None })
+    write_state(mut out_state, s.snapshot())
+}
+
+@export("bt_sync_catalog")
+pub fn bt_sync_catalog(state: [u8], catalog: i64, mut out_state: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    s.sync_catalog(catalog)
+    write_state(mut out_state, s.snapshot())
+}
+
+@export("bt_sync_location")
+pub fn bt_sync_location(state: [u8], mut out_state: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    s.sync_location()
+    write_state(mut out_state, s.snapshot())
+}
+
+@export("bt_sessions")
+pub fn bt_sessions(state: [u8], mut out: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    write_out(mut out, json_text(mut s.doc, s.sessions()))
+}
+
+@export("bt_session")
+pub fn bt_session(state: [u8], id: [u8], mut out: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    let v: u32 = s.session(lossy(id))
+    if v == bj.NONE { return -1 }
+    write_out(mut out, json_text(mut s.doc, v))
+}
+
+@export("bt_family")
+pub fn bt_family(state: [u8], id: [u8], mut out: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    write_out(mut out, json_text(mut s.doc, s.family(lossy(id))))
+}
+
+@export("bt_missing")
+pub fn bt_missing(state: [u8], id: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    if s.missing(lossy(id)) { 1 } else { 0 }
+}
+
+@export("bt_running")
+pub fn bt_running(state: [u8], id: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    if s.running(lossy(id)) { 1 } else { 0 }
+}
+
+@export("bt_messages")
+pub fn bt_messages(state: [u8], id: [u8], mut out_state: [u8], mut out_json: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    let m: u32 = s.messages(lossy(id))
+    let text: Vec<u8> = if m == bj.NONE { [] } else { std.bytes.of_str(json_text(mut s.doc, m)) }
+    write_pair(mut out_state, s.snapshot(), mut out_json, text)
+}
+
+@export("bt_more")
+pub fn bt_more(state: [u8], id: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    if s.more(lossy(id)) { 1 } else { 0 }
+}
+
+@export("bt_stale")
+pub fn bt_stale(state: [u8], id: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    if s.stale(lossy(id)) { 1 } else { 0 }
+}
+
+@export("bt_pending")
+pub fn bt_pending(state: [u8], id: [u8], mut out: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    let v: u32 = s.pending(lossy(id))
+    if v == bj.NONE { return -1 }
+    write_out(mut out, json_text(mut s.doc, v))
+}
+
+@export("bt_permissions")
+pub fn bt_permissions(state: [u8], id: [u8], mut out: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    let v: u32 = s.permissions(lossy(id))
+    if v == bj.NONE { return -1 }
+    write_out(mut out, json_text(mut s.doc, v))
+}
+
+@export("bt_forms")
+pub fn bt_forms(state: [u8], owner: [u8], mut out: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    let v: u32 = s.forms(lossy(owner))
+    if v == bj.NONE { return -1 }
+    write_out(mut out, json_text(mut s.doc, v))
+}
+
+@export("bt_projects")
+pub fn bt_projects(state: [u8], mut out: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    let v: u32 = s.projects()
+    if v == bj.NONE { return -1 }
+    write_out(mut out, json_text(mut s.doc, v))
+}
+
+@export("bt_catalog")
+pub fn bt_catalog(state: [u8], catalog: i64, mut out_state: [u8], mut out_json: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    let c: u32 = s.catalog(catalog)
+    let text: Vec<u8> = if c == bj.NONE { [] } else { std.bytes.of_str(json_text(mut s.doc, c)) }
+    write_pair(mut out_state, s.snapshot(), mut out_json, text)
+}
+
+@export("bt_shells")
+pub fn bt_shells(state: [u8], mut out: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    let v: u32 = s.shells()
+    if v == bj.NONE { return -1 }
+    write_out(mut out, json_text(mut s.doc, v))
+}
+
+@export("bt_revision")
+pub fn bt_revision(state: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    s.revision().to_i64()
+}
+
+@export("bt_changes_since")
+pub fn bt_changes_since(state: [u8], rev: i64, mut out: [u8]) -> i64 {
+    let s: Store = Store.restore(state) ?? return -1
+    let (old, changes): (i64, Vec<Change>) = s.changes_since(rev.to_u64())
+    let d: bj.Doc = bj.Doc.new()
+    let o: u32 = d.obj()
+    d.set(o, "old", d.int(old))
+    let la: u32 = d.list()
+    for c in changes {
+        let e: u32 = d.list()
+        d.push(e, d.int(c.rev.to_i64()))
+        d.push(e, d.int(c.what.to_i64()))
+        d.push(e, d.str(c.session.clone()))
+        d.push(la, e)
+    }
+    d.set(o, "changes", la)
+    write_out(mut out, json_text(mut d, o))
+}
+
+@export("bt_req_line")
+pub fn bt_req_line(req: [u8], mut out: [u8]) -> i64 {
+    let rq: Req = req_from_json(req) ?? return -1
+    write_out(mut out, Store.new("").req_line(rq))
+}
+
+@export("bt_req_url")
+pub fn bt_req_url(req: [u8], mut out: [u8]) -> i64 {
+    let rq: Req = req_from_json(req) ?? return -1
+    write_out(mut out, Store.new("").req_url(rq))
+}
+
+@export("bt_catalog_name")
+pub fn bt_catalog_name(catalog: i64, mut out: [u8]) -> i64 {
+    write_out(mut out, catalog_name(catalog.to_u64()))
+}
+
 // ---- tests (storecases.py compares far more with the C store; these pin the rules by name) ----
 priv fn feed(mut s: Store, text: str) { s.apply(s.doc.parse(std.bytes.of_str(text)) ?? bj.NONE) }
 priv fn reply(mut s: Store, rq: Req, status: i64, text: str) {
@@ -1837,6 +2326,39 @@ test "addresses are escaped, and a long one stops at the C's 1399 bytes" {
     let rq: Req = Req { kind: 1, catalog: 0, token: 1, session: "", message: "", path: "/x", q: [p] }
     let n: u64 = s.req_url(rq).len()
     assert n > 1390 && n < 1400
+}
+
+test "a snapshot restores the store, sharing and queue included" {
+    let s: Store = started()
+    feed(mut s, "{\"type\":\"session.text.started\",\"data\":{\"sessionID\":\"ses_a\",\"assistantMessageID\":\"m1\",\"ordinal\":0}}")
+    feed(mut s, "{\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"ses_a\",\"assistantMessageID\":\"m1\",\"delta\":\"Hel\"}}")
+    s.sync_messages("ses_a")
+    let snap: Vec<u8> = s.snapshot()
+    let r: Store = Store.restore(snap) ?? Store.new("")
+    assert r.revision() == s.revision()
+    assert shown(r, r.messages("ses_a")) == shown(s, s.messages("ses_a"))
+    assert shown(r, r.session("ses_a")) == shown(s, s.session("ses_a"))
+    let rq: Req = r.take_request() ?? Req { kind: 0, catalog: 0, token: 0, session: "", message: "", path: "", q: [] }
+    assert rq.kind == READ_MESSAGES && rq.path == "/api/session/ses_a/message"
+    let (old, changes): (i64, Vec<Change>) = r.changes_since(0)
+    assert old == 0 && !changes.is_empty()
+}
+
+test "a catalog answered with data null stays a JSON null, not absent" {
+    let s: Store = Store.new("/w")
+    s.sync_catalog(0)
+    reply(mut s, next(mut s), 200, "{\"directory\":\"/w\"}")
+    s.sync_catalog(1)
+    reply(mut s, next(mut s), 200, "{\"data\":{\"branch\":{\"current\":\"main\"}}}")
+    s.sync_catalog(2)
+    let rq: Req = next(mut s)
+    assert rq.kind == READ_CATALOG && rq.catalog == 2
+    reply(mut s, rq, 200, "{\"location\":{\"directory\":\"/w\"},\"data\":null}")
+    assert s.catalog(2) != bj.NONE
+    assert shown(s, s.catalog(2)) == "null"
+    let r: Store = Store.restore(s.snapshot()) ?? Store.new("")
+    assert r.catalog(2) != bj.NONE
+    assert shown(r, r.catalog(2)) == "null"
 }
 
 test "a sweep with the store's roots keeps everything the store shows" {

@@ -7,6 +7,8 @@
 #include <string.h>
 #include <stdio.h>
 
+#ifndef OC_BLOOD  /* under -DOC_BLOOD, blood/glue_store.c provides the whole interface */
+
 const char *const oc_catalog_names[OC_CAT_COUNT] = {
     "info", "vcs", "usageLimits", "agent", "command", "config", "integration", "mcpServer",
     "mcpResource", "model", "provider", "reference", "skill", "shell", "websearch",
@@ -1372,3 +1374,4 @@ void oc_store_free(oc_store *s)
     free(s->q); free(s->dir);
     free(s);
 }
+#endif /* OC_BLOOD */

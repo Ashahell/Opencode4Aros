@@ -311,6 +311,110 @@ priv fn show(d: Doc, j: u32) -> str {
     b.to_str() ?? "?"
 }
 
+// ---- whole-graph snapshot: every node reachable from the roots, once,
+// with node numbers replaced by table indices, so a value shared between
+// two places stays shared after the round trip. A snapshot is a JSON array
+// of {"k": kind, "t": text, "keys": [...], "kids": [...]} records; kind is
+// 0 Null, 1 True, 2 False, 3 Num, 4 Str, 5 List, 6 Obj. Text is kept only
+// for Num and Str, keys only for Obj. export returns the array bytes and,
+// for every node number, its table index (or -1 when not reached).
+priv struct ExpNode {
+    k: i64
+    t: str
+    keys: Vec<str>
+    kids: Vec<i64>
+}
+
+priv fn kind_code(k: Kind) -> i64 {
+    match k {
+        .Null => 0, .True => 1, .False => 2, .Num => 3, .Str => 4, .List => 5, .Obj => 6, _ => 0
+    }
+}
+
+priv fn exp_visit(mut d: Doc, j: u32, mut index_of: Vec<i64>, mut out: Vec<ExpNode>) {
+    if j == NONE || index_of[j.to_u64()] >= 0 { return }
+    let my: u64 = out.len()
+    index_of[j.to_u64()] = my.to_i64()
+    let kind: Kind = d.nodes[j.to_u64()].kind
+    let rec: ExpNode = ExpNode {
+        k: kind_code(kind),
+        t: if kind == .Num || kind == .Str { d.nodes[j.to_u64()].text.to_str() ?? "" } else { "" },
+        keys: [], kids: [],
+    }
+    out.push(rec)
+    for k in 0..d.nodes[j.to_u64()].kids.len() {
+        let kid: u32 = d.nodes[j.to_u64()].kids[k]
+        exp_visit(mut d, kid, mut index_of, mut out)
+        if kid != NONE { out[my].kids.push(index_of[kid.to_u64()]) }
+    }
+    if kind == .Obj {
+        for key in d.nodes[j.to_u64()].keys.view_of() { out[my].keys.push(key.clone()) }
+    }
+}
+
+pub fn Doc.export(mut d: Doc, roots: [u32]) -> (Vec<u8>, Vec<i64>) {
+    let index_of: Vec<i64> = Vec.filled(d.nodes.len(), -1)
+    let out: Vec<ExpNode> = []
+    for r in roots { exp_visit(mut d, r, mut index_of, mut out) }
+    let bytes: std.bytes.Bytes = std.bytes.Bytes.new()
+    bytes.push_byte('[')
+    for i in 0..out.len() {
+        if i > 0 { bytes.push_byte(',') }
+        bytes.push_str("{\"k\":${out[i].k}")
+        bytes.push_str(",\"t\":")
+        print_str(std.bytes.of_str(out[i].t), mut bytes)
+        bytes.push_str(",\"keys\":[")
+        for k in 0..out[i].keys.len() {
+            if k > 0 { bytes.push_byte(',') }
+            print_str(std.bytes.of_str(out[i].keys[k]), mut bytes)
+        }
+        bytes.push_str("],\"kids\":[")
+        for k in 0..out[i].kids.len() {
+            if k > 0 { bytes.push_byte(',') }
+            bytes.push_str("${out[i].kids[k]}")
+        }
+        bytes.push_str("]}")
+    }
+    bytes.push_byte(']')
+    (std.bytes.of_str(bytes.to_str() ?? "[]"), index_of)
+}
+
+/// Rebuilds a graph exported by Doc.export into this Doc, preserving
+/// sharing: one exported record becomes one node here. Returns the table
+/// index -> new node number mapping, or [] when the text is not a list.
+pub fn Doc.import(mut d: Doc, nodes_text: [u8]) -> Vec<u32> {
+    let sd: Doc = Doc.new()
+    let arr: u32 = sd.parse(nodes_text) ?? return []
+    if !sd.is_list(arr) { return [] }
+    let mapping: Vec<u32> = []
+    for i in 0..sd.len(arr) {
+        let rec: u32 = sd.at(arr, i)
+        let k: i64 = sd.int_of(sd.get(rec, "k"))
+        let kind: Kind = match k {
+            1 => .True, 2 => .False, 3 => .Num, 4 => .Str, 5 => .List, 6 => .Obj, _ => .Null
+        }
+        let j: u32 = add(mut d, kind)
+        if kind == .Num || kind == .Str { d.nodes[j.to_u64()].text.push_str(sd.text(sd.get(rec, "t"))) }
+        mapping.push(j)
+    }
+    for i in 0..sd.len(arr) {
+        let rec: u32 = sd.at(arr, i)
+        let j: u32 = mapping[i]
+        let kids: u32 = sd.get(rec, "kids")
+        let keys: u32 = sd.get(rec, "keys")
+        for k in 0..sd.len(kids) {
+            let idx: i64 = sd.int_of(sd.at(kids, k))
+            if idx >= 0 && idx.to_u64() < mapping.len() {
+                d.nodes[j.to_u64()].kids.push(mapping[idx.to_u64()])
+                if d.nodes[j.to_u64()].kind == .Obj {
+                    d.nodes[j.to_u64()].keys.push(sd.text(sd.at(keys, k)))
+                }
+            }
+        }
+    }
+    mapping
+}
+
 test "text in, edits in place, text out" {
     let d: Doc = Doc.new()
     let j: u32 = d.parse(b" {\"a\":[1,2.50,{\"t\":\"x\\n\"}],\"b\":null,\"b\":true,\"e\":{},\"f\":[]} ") ?? 0
@@ -369,6 +473,27 @@ test "numbers compare by value, objects by key, real prints like show" {
     let r: u32 = d.real(0.25f64)
     assert show(d, r) == "0.25" && d.is_num(r)
     assert d.equal(bj.NONE, bj.NONE) && !d.equal(bj.NONE, d.null())
+}
+
+test "a graph export and import keeps sharing and number text" {
+    let d: Doc = Doc.new()
+    let shared: u32 = d.parse(b"{\"s\":\"1\",\"n\":2.50}") ?? 0
+    let root: u32 = d.obj()
+    d.set(root, "a", shared)
+    d.set(root, "b", shared)
+    d.set(root, "list", d.parse(b"[true,null]") ?? 0)
+    let (bytes, index_of): (Vec<u8>, Vec<i64>) = d.export([root])
+    assert index_of[shared.to_u64()] >= 0 && index_of[shared.to_u64()] == index_of[shared.to_u64()]
+    let d2: Doc = Doc.new()
+    let mapping: Vec<u32> = d2.import(bytes)
+    assert mapping.len() > 0
+    let new_root: u32 = mapping[index_of[root.to_u64()].to_u64()]
+    let a: u32 = d2.get(new_root, "a")
+    let b: u32 = d2.get(new_root, "b")
+    assert a == b && a != bj.NONE
+    assert d2.text(d2.get(a, "s")) == "1" && d2.num_text(d2.get(a, "n")) == "2.50"
+    d2.append(d2.get(a, "s"), "2")
+    assert d2.text(d2.get(b, "s")) == "12"
 }
 
 test "bad text is refused" {
