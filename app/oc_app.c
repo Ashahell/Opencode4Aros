@@ -110,30 +110,53 @@ const char *oc_app_selected(oc_app *a) { return a->selected; }
 const char *oc_app_notice(oc_app *a) { return a->notice; }
 int oc_app_busy(oc_app *a) { return a->busy; }
 
+#ifdef OC_BLOOD
+/* The tab state is in Blood under OC_BLOOD (blood/bz.blood + glue_app.c). */
+int app_tab_index(const json_t *tabs, const char *id);
+void app_open_tab(json_t *tabs, const char *selected, const char *id);
+const char *app_tab_next(const json_t *tabs, const char *selected, int dir, char *buf, size_t n);
+int app_close_tab(json_t *tabs, const char *selected, const char *session, char *next, size_t n);
+const char *app_connection_word(int auth_failed, int stream, char *buf, size_t n);
+unsigned app_classify(const json_t *tabs, const char *selected, const char *session, unsigned what, int alerted);
+size_t app_pending_forms(const json_t *forms);
+#endif
+
 const char *oc_app_connection(oc_app *a)
 {
     oc_net_state st;
     oc_net_state_get(oc_core_net(a->core), &st);
+#ifdef OC_BLOOD
+    static char word[16];
+    return app_connection_word(st.auth_failed, st.stream, word, sizeof word);
+#else
     if (st.auth_failed) return "password";
     switch (st.stream) {
     case OC_CONN_CONNECTED: return "connected";
     case OC_CONN_RECONNECTING: return "reconnecting";
     default: return "connecting";
     }
+#endif
 }
 
 typedef struct seen { const char *sel; unsigned bits; oc_app *a; } seen;
 
 static int tab_index(const oc_app *a, const char *id)
 {
+#ifdef OC_BLOOD
+    return app_tab_index(a->tabs, id);
+#else
     size_t i;
     json_t *v;
     json_array_foreach(a->tabs, i, v) if (!strcmp(json_string_value(v), id)) return (int)i;
     return -1;
+#endif
 }
 
 static size_t pending_forms(const json_t *forms)
 {
+#ifdef OC_BLOOD
+    return app_pending_forms(forms);
+#else
     size_t i, n = 0;
     json_t *f;
     json_array_foreach(forms, i, f) {
@@ -141,6 +164,7 @@ static size_t pending_forms(const json_t *forms)
         if (!st || !*st || !strcmp(st, "pending")) n++;
     }
     return n;
+#endif
 }
 
 static void alert(oc_app *a, const char *id, const char *kind, const char *text)
@@ -184,11 +208,16 @@ static void watch_session(oc_app *a, const char *id, unsigned what)
 static void on_change(void *ctx, const oc_store_change *c)
 {
     seen *s = ctx;
+    int alerted = 0;
     if (*c->session && (c->what & (OC_TOUCH_STATUS | OC_TOUCH_PERMS | OC_TOUCH_FORMS))) {
         size_t before = json_array_size(s->a->alerts);
         watch_session(s->a, c->session, c->what);
-        if (json_array_size(s->a->alerts) > before) s->bits |= OC_APP_ALERT;
+        alerted = json_array_size(s->a->alerts) > before;
     }
+#ifdef OC_BLOOD
+    s->bits |= app_classify(s->a->tabs, s->sel, c->session, c->what, alerted);
+#else
+    if (alerted) s->bits |= OC_APP_ALERT;
     if (*c->session && tab_index(s->a, c->session) >= 0 &&
         (c->what & (OC_TOUCH_SESSION | OC_TOUCH_STATUS | OC_TOUCH_PERMS | OC_TOUCH_FORMS))) s->bits |= OC_APP_TABS;
     if (c->what & OC_TOUCH_SESSION) s->bits |= OC_APP_ROWS;
@@ -198,6 +227,7 @@ static void on_change(void *ctx, const oc_store_change *c)
     if (mine && (c->what & (OC_TOUCH_SESSION | OC_TOUCH_STATUS))) s->bits |= OC_APP_STATUS;
     if (mine && (c->what & OC_TOUCH_PERMS)) s->bits |= OC_APP_PERMS;
     if (mine && (c->what & OC_TOUCH_FORMS)) s->bits |= OC_APP_FORMS;
+#endif
 }
 
 static int enqueue(oc_app *a, int kind, const char *method, const char *path, json_t *body,
@@ -261,6 +291,9 @@ unsigned oc_app_pump(oc_app *a)
 static void open_tab(oc_app *a, const char *id)
 {
     if (!*id || tab_index(a, id) >= 0) return;
+#ifdef OC_BLOOD
+    app_open_tab(a->tabs, a->selected, id);
+#else
     json_array_append_new(a->tabs, json_string(id));
     /* too many: the oldest tab that is not the selected one goes */
     while (json_array_size(a->tabs) > OC_APP_TABS_MAX) {
@@ -271,6 +304,7 @@ static void open_tab(oc_app *a, const char *id)
         if (i >= json_array_size(a->tabs)) break;
         json_array_remove(a->tabs, i);
     }
+#endif
     a->extra |= OC_APP_TABS;
 }
 
@@ -285,15 +319,29 @@ void oc_app_open_tabs(oc_app *a, const json_t *ids)
 
 const char *oc_app_tab_next(oc_app *a, int dir)
 {
+#ifdef OC_BLOOD
+    static char buf[96];
+    return app_tab_next(a->tabs, a->selected, dir, buf, sizeof buf);
+#else
     int n = (int)json_array_size(a->tabs);
     if (!n) return NULL;
     int i = *a->selected ? tab_index(a, a->selected) : -1;
     if (i < 0) return json_string_value(json_array_get(a->tabs, dir < 0 ? n - 1 : 0));
     return json_string_value(json_array_get(a->tabs, (size_t)((i + (dir < 0 ? n - 1 : 1)) % n)));
+#endif
 }
 
 void oc_app_close_tab(oc_app *a, const char *session)
 {
+#ifdef OC_BLOOD
+    if (!session) return;
+    char next[96] = "";
+    int r = app_close_tab(a->tabs, a->selected, session, next, sizeof next);
+    if (r == 0) return;
+    a->extra |= OC_APP_TABS;
+    if (r == 2) return;
+    oc_app_select(a, r == -1 ? NULL : next);
+#else
     int i = session ? tab_index(a, session) : -1;
     if (i < 0) return;
     int was = !strcmp(session, a->selected);
@@ -304,6 +352,7 @@ void oc_app_close_tab(oc_app *a, const char *session)
     char next[96] = "";
     if (n) snprintf(next, sizeof next, "%s", json_string_value(json_array_get(a->tabs, (size_t)i < n ? (size_t)i : n - 1)));
     oc_app_select(a, *next ? next : NULL);
+#endif
 }
 
 json_t *oc_app_take_alert(oc_app *a)

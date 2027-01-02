@@ -99,8 +99,11 @@ for f in OpenCode OCUpdate oclive locktest locktest-nolock; do
   for sym in bu_version_cmp bu_host_check bu_cfg_field bu_cfg_check bu_feed_url; do
     "$NM" "$D/$f" | grep -q " $sym\$" || { echo "FAIL $f: no $sym"; exit 1; }
   done
-  for sym in oc_diff_parse oc_diff_text oc_diff_free oc_sse_init oc_sse_feed oc_sse_reset oc_sse_free oc_ws_url oc_update_cfg_set oc_update_feed_url oc_version_cmp oc_update_host_check oc_conn_init oc_conn_poll oc_conn_opened oc_conn_activity oc_conn_connected oc_conn_closed oc_conn_deadline session_path file_url model_ref app_diff_turn_url app_diff_working_url app_info_url app_location_url app_worktree_url app_relist_url app_mcp_url app_list_dir_url app_read_file_url app_permit_url app_permit_decision_ok app_reply_ok app_kind_name app_reply_error app_def_model app_server_version app_info_data app_projects_entry; do
+  for sym in oc_diff_parse oc_diff_text oc_diff_free oc_sse_init oc_sse_feed oc_sse_reset oc_sse_free oc_ws_url oc_update_cfg_set oc_update_feed_url oc_version_cmp oc_update_host_check oc_conn_init oc_conn_poll oc_conn_opened oc_conn_activity oc_conn_connected oc_conn_closed oc_conn_deadline session_path file_url model_ref app_diff_turn_url app_diff_working_url app_info_url app_location_url app_worktree_url app_relist_url app_mcp_url app_list_dir_url app_read_file_url app_permit_url app_permit_decision_ok app_tab_index app_open_tab app_tab_next app_close_tab app_connection_word app_classify app_pending_forms app_reply_ok app_kind_name app_reply_error app_def_model app_server_version app_info_data app_projects_entry; do
     [ "$("$NM" "$D/$f" | grep -c " $sym\$")" = 1 ] || { echo "FAIL $f: $sym not defined exactly once"; exit 1; }
+  done
+  for sym in bz_connection_word bz_tab_index bz_open_tab bz_tab_next bz_close_tab bz_close_next bz_classify bz_pending_forms; do
+    "$NM" "$D/$f" | grep -q " $sym\$" || { echo "FAIL $f: no $sym"; exit 1; }
   done
   for sym in bb_kind_name bb_ok bb_reply_error bb_def_model bb_server_version bb_info_data bb_projects_entry; do
     "$NM" "$D/$f" | grep -q " $sym\$" || { echo "FAIL $f: no $sym"; exit 1; }

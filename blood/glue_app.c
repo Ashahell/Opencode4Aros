@@ -409,3 +409,226 @@ int app_projects_entry(const char *body, size_t len, char *dir, size_t dn, char 
 {
     return call_packed(bb_projects_entry, body, len, dir, dn, pid, pn);
 }
+
+/* ---- tab state (blood/bz.blood) ---- */
+
+static uint8_t *pack_tabs_json(const json_t *tabs, size_t *outlen)
+{
+    size_t n = json_array_size(tabs), cap = 4 + n * 8, len = 0;
+    uint8_t *p = malloc(cap + 1);
+    if (!p) return NULL;
+    p[0] = n & 255; p[1] = (n >> 8) & 255; p[2] = (n >> 16) & 255; p[3] = (n >> 24) & 255;
+    len = 4;
+    size_t i; json_t *v;
+    json_array_foreach(tabs, i, v) {
+        const char *s = json_string_value(v);
+        size_t sl = s ? strlen(s) : 0;
+        if (len + 4 + sl > cap) { cap = (cap + 4 + sl) * 2; uint8_t *np = realloc(p, cap + 1); if (!np) { free(p); return NULL; } p = np; }
+        p[len] = sl & 255; p[len + 1] = (sl >> 8) & 255; p[len + 2] = (sl >> 16) & 255; p[len + 3] = (sl >> 24) & 255;
+        len += 4;
+        if (sl) memcpy(p + len, s, sl);
+        len += sl;
+    }
+    *outlen = len;
+    return p;
+}
+
+static void unpack_tabs_json(const uint8_t *p, size_t len, json_t *tabs)
+{
+    json_array_clear(tabs);
+    if (len < 4) return;
+    size_t n = p[0] | (p[1] << 8) | (p[2] << 16) | ((size_t)p[3] << 24), at = 4;
+    for (size_t i = 0; i < n && at + 4 <= len; i++) {
+        size_t sl = p[at] | (p[at + 1] << 8) | (p[at + 2] << 16) | ((size_t)p[at + 3] << 24);
+        at += 4;
+        if (at + sl > len) break;
+        char *s = malloc(sl + 1);
+        if (!s) break;
+        memcpy(s, p + at, sl); s[sl] = 0;
+        json_array_append_new(tabs, json_string(s));
+        free(s);
+        at += sl;
+    }
+}
+
+static int64_t call_packed_in(int64_t (*fn)(const uint8_t *, size_t, const uint8_t *, size_t, const uint8_t *, size_t, uint8_t *, size_t),
+                              const uint8_t *tabs, size_t tlen, const char *a, const char *b, uint8_t **outp)
+{
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = fn(tabs, tlen, (const uint8_t *)(a ? a : ""), a ? strlen(a) : 0,
+           (const uint8_t *)(b ? b : ""), b ? strlen(b) : 0, (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r < 0) return -1;
+    uint8_t *out = malloc((size_t)r + 1);
+    if (!out) return -1;
+    ocb_enter();
+    int64_t r2 = fn(tabs, tlen, (const uint8_t *)(a ? a : ""), a ? strlen(a) : 0,
+                    (const uint8_t *)(b ? b : ""), b ? strlen(b) : 0, out, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != r) { free(out); return -1; }
+    out[r] = 0;
+    *outp = out;
+    return r;
+}
+
+int app_tab_index(const json_t *tabs, const char *id)
+{
+    size_t tlen = 0;
+    uint8_t *tp = pack_tabs_json(tabs, &tlen);
+    if (!tp) return -1;
+    ocb_enter();
+    int64_t v = bz_tab_index(tp, tlen, (const uint8_t *)(id ? id : ""), id ? strlen(id) : 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    free(tp);
+    return trap == 0 ? (int)v : -1;
+}
+
+void app_open_tab(json_t *tabs, const char *selected, const char *id)
+{
+    size_t tlen = 0;
+    uint8_t *tp = pack_tabs_json(tabs, &tlen);
+    if (!tp) return;
+    uint8_t *out = NULL;
+    int64_t r = call_packed_in(bz_open_tab, tp, tlen, selected, id, &out);
+    free(tp);
+    if (r >= 0 && out) { unpack_tabs_json(out, (size_t)r, tabs); free(out); }
+}
+
+const char *app_tab_next(const json_t *tabs, const char *selected, int dir, char *buf, size_t n)
+{
+    size_t tlen = 0;
+    uint8_t *tp = pack_tabs_json(tabs, &tlen);
+    if (!tp) return NULL;
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = bz_tab_next(tp, tlen, (const uint8_t *)(selected ? selected : ""), selected ? strlen(selected) : 0,
+                    (int64_t)dir, (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r < 0) { free(tp); return NULL; }
+    uint8_t *out = malloc((size_t)r + 1);
+    if (!out) { free(tp); return NULL; }
+    ocb_enter();
+    int64_t r2 = bz_tab_next(tp, tlen, (const uint8_t *)(selected ? selected : ""), selected ? strlen(selected) : 0,
+                             (int64_t)dir, out, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    free(tp);
+    if (trap != 0 || r2 != r) { free(out); return NULL; }
+    out[r] = 0;
+    snprintf(buf, n, "%s", (const char *)out);
+    free(out);
+    return buf;
+}
+
+int app_close_tab(json_t *tabs, const char *selected, const char *session, char *next, size_t n)
+{
+    size_t tlen = 0;
+    uint8_t *tp = pack_tabs_json(tabs, &tlen);
+    if (!tp) return 0;
+    const uint8_t empty[1] = { 0 };
+    int64_t pick;
+    ocb_enter();
+    pick = bz_close_next(tp, tlen, (const uint8_t *)(selected ? selected : ""), selected ? strlen(selected) : 0,
+                         (const uint8_t *)(session ? session : ""), session ? strlen(session) : 0,
+                         (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0) { free(tp); return 0; }
+    if (pick == -2) {
+        /* not found (keep everything) or not the selected tab (drop it, keep the selection) */
+        int removed = 0;
+        if (session && app_tab_index(tabs, session) >= 0) {
+            uint8_t *out = NULL;
+            int64_t r = call_packed_in(bz_close_tab, tp, tlen, selected, session, &out);
+            if (r >= 0 && out) { unpack_tabs_json(out, (size_t)r, tabs); free(out); removed = 1; }
+        }
+        free(tp);
+        return removed ? 2 : 0;
+    }
+    if (pick == -1) {
+        uint8_t *out = NULL;
+        int64_t r = call_packed_in(bz_close_tab, tp, tlen, selected, session, &out);
+        free(tp);
+        if (r >= 0 && out) { unpack_tabs_json(out, (size_t)r, tabs); free(out); }
+        return -1;
+    }
+    uint8_t *out = malloc((size_t)pick + 1);
+    if (!out) { free(tp); return 0; }
+    ocb_enter();
+    int64_t r2 = bz_close_next(tp, tlen, (const uint8_t *)(selected ? selected : ""), selected ? strlen(selected) : 0,
+                               (const uint8_t *)(session ? session : ""), session ? strlen(session) : 0,
+                               out, (size_t)pick);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    free(tp);
+    if (trap != 0 || r2 != pick) { free(out); return 0; }
+    out[pick] = 0;
+    snprintf(next, n, "%s", (const char *)out);
+    free(out);
+    /* rebuild the list without the closed tab */
+    size_t tlen2 = 0;
+    uint8_t *tp2 = pack_tabs_json(tabs, &tlen2);
+    if (!tp2) return 1;
+    uint8_t *out2 = NULL;
+    int64_t r3 = call_packed_in(bz_close_tab, tp2, tlen2, selected, session, &out2);
+    free(tp2);
+    if (r3 >= 0 && out2) { unpack_tabs_json(out2, (size_t)r3, tabs); free(out2); }
+    return 1;
+}
+
+const char *app_connection_word(int auth_failed, int stream, char *buf, size_t n)
+{
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = bz_connection_word(auth_failed ? 1 : 0, (int64_t)stream, (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r < 0) { if (n) buf[0] = 0; return buf; }
+    uint8_t *out = malloc((size_t)r + 1);
+    if (!out) { if (n) buf[0] = 0; return buf; }
+    ocb_enter();
+    int64_t r2 = bz_connection_word(auth_failed ? 1 : 0, (int64_t)stream, out, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != r) { free(out); if (n) buf[0] = 0; return buf; }
+    out[r] = 0;
+    snprintf(buf, n, "%s", (const char *)out);
+    free(out);
+    return buf;
+}
+
+unsigned app_classify(const json_t *tabs, const char *selected, const char *session, unsigned what, int alerted)
+{
+    size_t tlen = 0;
+    uint8_t *tp = pack_tabs_json(tabs, &tlen);
+    if (!tp) return 0;
+    ocb_enter();
+    uint64_t v = bz_classify(tp, tlen, (const uint8_t *)(selected ? selected : ""), selected ? strlen(selected) : 0,
+                             (const uint8_t *)(session ? session : ""), session ? strlen(session) : 0,
+                             (uint64_t)what, alerted ? 1 : 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    free(tp);
+    return trap == 0 ? (unsigned)v : 0;
+}
+
+size_t app_pending_forms(const json_t *forms)
+{
+    if (!forms) return 0;
+    char *dump = json_dumps(forms, 0);
+    if (!dump) return 0;
+    ocb_enter();
+    int64_t v = bz_pending_forms((const uint8_t *)dump, strlen(dump));
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    free(dump);
+    return trap == 0 && v > 0 ? (size_t)v : 0;
+}

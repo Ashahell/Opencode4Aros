@@ -239,3 +239,125 @@ test "watch follows watch_session's alert rules" {
     let (a8, _): (Vec<Alert>, Watch) = watch(d, .Some(Watch { run: true, perms: 1, forms: 0 }), false, TOUCH_STATUS, true, one, 0)
     assert a8.is_empty()
 }
+
+/// ---- C interface (glue_app.c): the tab list as a packed buffer
+/// (u32-LE count, then u32-LE length + bytes per tab), the change
+/// classification, and pending_forms over JSON bytes. Size-first
+/// like bw_url for string/packed results.
+priv fn lossy(s: [u8]) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_bytes(s)
+    b.into_str_lossy()
+}
+
+priv fn write_out(mut out: [u8], s: str) -> i64 {
+    let bytes: Vec<u8> = std.bytes.of_str(s)
+    if bytes.len() > out.len() { return bytes.len().to_i64() }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    bytes.len().to_i64()
+}
+
+priv fn unpack_tabs(s: [u8]) -> Option<Vec<str>> {
+    if s.len() < 4 { return .None }
+    let n: u64 = (s[0].to_u64() | (s[1].to_u64() << 8) | (s[2].to_u64() << 16) | (s[3].to_u64() << 24))
+    let tabs: Vec<str> = []
+    let at: u64 = 4
+    for _ in 0..n {
+        if at + 4 > s.len() { return .None }
+        let l: u64 = (s[at].to_u64() | (s[at + 1].to_u64() << 8) | (s[at + 2].to_u64() << 16) | (s[at + 3].to_u64() << 24))
+        at += 4
+        if at + l > s.len() { return .None }
+        tabs.push(lossy(s[at..at + l]))
+        at += l
+    }
+    .Some(tabs)
+}
+
+priv fn pack_tabs(tabs: Vec<str>) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let n: u32 = tabs.len().to_u32()
+    out.push((n & 255).to_u8()); out.push(((n >> 8) & 255).to_u8())
+    out.push(((n >> 16) & 255).to_u8()); out.push(((n >> 24) & 255).to_u8())
+    for i in 0..tabs.len() {
+        let l: u32 = tabs[i].clone().len().to_u32()
+        out.push((l & 255).to_u8()); out.push(((l >> 8) & 255).to_u8())
+        out.push(((l >> 16) & 255).to_u8()); out.push(((l >> 24) & 255).to_u8())
+        for c in std.bytes.of_str(tabs[i].clone()) { out.push(c) }
+    }
+    out
+}
+
+priv fn write_packed(mut out: [u8], packed: Vec<u8>) -> i64 {
+    if packed.len() > out.len() { return packed.len().to_i64() }
+    for i in 0..packed.len() { out[i] = packed[i] }
+    packed.len().to_i64()
+}
+
+@export("bz_connection_word")
+pub fn bz_connection_word(auth_failed: i64, stream: i64, mut out: [u8]) -> i64 {
+    write_out(mut out, connection_word(auth_failed != 0, stream))
+}
+
+@export("bz_tab_index")
+pub fn bz_tab_index(tabs: [u8], id: [u8]) -> i64 {
+    let t: Vec<str> = unpack_tabs(tabs) ?? return -1
+    tab_index(t, lossy(id))
+}
+
+@export("bz_open_tab")
+pub fn bz_open_tab(tabs: [u8], selected: [u8], id: [u8], mut out: [u8]) -> i64 {
+    let t: Vec<str> = unpack_tabs(tabs) ?? return -1
+    write_packed(mut out, pack_tabs(open_tab(mut t, lossy(selected), lossy(id))))
+}
+
+@export("bz_tab_next")
+pub fn bz_tab_next(tabs: [u8], selected: [u8], dir: i64, mut out: [u8]) -> i64 {
+    let t: Vec<str> = unpack_tabs(tabs) ?? return -1
+    let r: Option<str> = tab_next(t, lossy(selected), dir)
+    if r is .Some(v) { write_out(mut out, v) } else { -1 }
+}
+
+@export("bz_close_tab")
+pub fn bz_close_tab(tabs: [u8], selected: [u8], session: [u8], mut out: [u8]) -> i64 {
+    let t: Vec<str> = unpack_tabs(tabs) ?? return -1
+    let (next, _): (Vec<str>, Option<str>) = close_tab(t, lossy(selected), lossy(session))
+    write_packed(mut out, pack_tabs(next))
+}
+
+@export("bz_close_next")
+pub fn bz_close_next(tabs: [u8], selected: [u8], session: [u8], mut out: [u8]) -> i64 {
+    let t: Vec<str> = unpack_tabs(tabs) ?? return -2
+    let i: i64 = tab_index(t, lossy(session))
+    if i < 0 || lossy(session) != lossy(selected) { return -2 }
+    let (next, pick): (Vec<str>, Option<str>) = close_tab(t, lossy(selected), lossy(session))
+    if pick is .Some(v) { write_out(mut out, v) } else { -1 }
+}
+
+@export("bz_classify")
+pub fn bz_classify(tabs: [u8], selected: [u8], session: [u8], what: u64, alerted: i64) -> u64 {
+    let t: Vec<str> = unpack_tabs(tabs) ?? []
+    classify(t, lossy(selected), Change { session: lossy(session), what: what }, alerted != 0)
+}
+
+@export("bz_pending_forms")
+pub fn bz_pending_forms(body: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let j: u32 = d.parse(std.bytes.of_str(lossy(body))) ?? return 0
+    pending_forms(d, j).to_i64()
+}
+
+test "bz exports follow the C signatures" {
+    let out: [u8; 128] = [0; 128]
+    assert bz_connection_word(1, CONNECTED, mut out) == 8
+    assert bz_connection_word(0, CONNECTED, mut out) == 9
+    let packed: Vec<u8> = pack_tabs(["a", "b"])
+    assert bz_tab_index(packed.view_of(), std.bytes.of_str("b")) == 1
+    assert bz_tab_index(packed.view_of(), std.bytes.of_str("z")) == -1
+    assert bz_open_tab(packed.view_of(), std.bytes.of_str(""), std.bytes.of_str("c"), mut out) == 19
+    assert bz_tab_next(packed.view_of(), std.bytes.of_str("a"), 1, mut out) == 1
+    assert bz_close_next(packed.view_of(), std.bytes.of_str("a"), std.bytes.of_str("a"), mut out) == 1
+    assert bz_close_next(packed.view_of(), std.bytes.of_str("a"), std.bytes.of_str("b"), mut out) == -2
+    assert bz_close_next(packed.view_of(), std.bytes.of_str("a"), std.bytes.of_str("z"), mut out) == -2
+    assert bz_classify(packed.view_of(), std.bytes.of_str("a"), std.bytes.of_str("a"), TOUCH_PERMS, 1) == (ALERT | TABS | PERMS)
+    assert bz_pending_forms(std.bytes.of_str("[{\"state\":{\"status\":\"pending\"}},{\"state\":{\"status\":\"answered\"}}]")) == 1
+}
