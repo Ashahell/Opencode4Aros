@@ -850,3 +850,8 @@
 - Disposition: Update
 - Raw: raw/port/2027-01-02-blood-ocupdate-cli.md
 - Updated: Blood on AROS
+
+## [2027-01-02] ingest | Blood on AROS
+- Disposition: Update
+- Raw: raw/port/2027-01-02-blood-app-replies.md
+- Updated: Blood on AROS
