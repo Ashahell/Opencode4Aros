@@ -1,0 +1,198 @@
+/// hc - the pure decisions of the Harness² context (h2/h2_context.c):
+/// the fnmatch glob rule (code points, '*' crosses '/') and the
+/// answer-key leak problem. The JSON tree building stays in C.
+/// Packed input: u32-LE count, then length-prefixed strings.
+namespace hc;
+
+pub fn cp_len(s: [u8], i: u64) -> u64 {
+    let c: u8 = s[i]
+    if c < 0x80 { 1 } else if c < 0xE0 { 2 } else if c < 0xF0 { 3 } else { 4 }
+}
+
+pub fn cp_at(s: [u8], i: u64) -> u64 {
+    let l: u64 = cp_len(s, i)
+    if l == 1 { return s[i].to_u64() }
+    if l == 2 { return ((s[i].to_u64() & 0x1F) << 6) | (s[i + 1].to_u64() & 0x3F) }
+    if l == 3 { return ((s[i].to_u64() & 0x0F) << 12) | ((s[i + 1].to_u64() & 0x3F) << 6) | (s[i + 2].to_u64() & 0x3F) }
+    ((s[i].to_u64() & 0x07) << 18) | ((s[i + 1].to_u64() & 0x3F) << 12) | ((s[i + 2].to_u64() & 0x3F) << 6) | (s[i + 3].to_u64() & 0x3F)
+}
+
+/// End index of the class at p ('['), or s.len() when it does not close.
+pub fn class_end(s: [u8], p: u64) -> u64 {
+    let q: u64 = p + 1
+    if q < s.len() && s[q] == 33 { q += 1 }
+    if q < s.len() && s[q] == 93 { q += 1 }
+    while q < s.len() && s[q] != 93 { q += 1 }
+    if q < s.len() { q } else { s.len() }
+}
+
+pub fn in_class(s: [u8], p: u64, e: u64, c: u64) -> bool {
+    let q: u64 = p + 1
+    let neg: bool = q < s.len() && s[q] == 33
+    if neg { q += 1 }
+    let hit: bool = false
+    while q < e {
+        let lo: u64 = cp_at(s, q)
+        let n: u64 = q + cp_len(s, q)
+        if n < e && s[n] == 45 && n + 1 < e {
+            let hi: u64 = cp_at(s, n + 1)
+            if lo <= c && c <= hi { hit = true }
+            q = n + 1 + cp_len(s, n + 1)
+        } else {
+            if lo == c { hit = true }
+            q = n
+        }
+    }
+    hit != neg
+}
+
+/// Like h2_fnmatch: '*' any run (also '/'), '?' one character,
+/// [seq] / [!seq] a class whose leading ']' is literal; an
+/// unclosed '[' is literal. Code points throughout.
+pub fn fnmatch(s: [u8], p: [u8]) -> bool {
+    let si: u64 = 0
+    let pi: u64 = 0
+    while pi < p.len() {
+        if p[pi] == 42 {
+            while pi < p.len() && p[pi] == 42 { pi += 1 }
+            if pi >= p.len() { return true }
+            let t: u64 = si
+            loop {
+                if fnmatch(s[t..], p[pi..]) { return true }
+                if t >= s.len() { return false }
+                t += cp_len(s, t)
+            }
+        }
+        if si >= s.len() { return false }
+        if p[pi] == 63 { si += cp_len(s, si); pi += 1; continue }
+        if p[pi] == 91 {
+            let e: u64 = class_end(p, pi)
+            if e < p.len() {
+                if !in_class(p, pi, e, cp_at(s, si)) { return false }
+                si += cp_len(s, si)
+                pi = e + 1
+                continue
+            }
+        }
+        let l: u64 = cp_len(p, pi)
+        if s.len() - si < l { return false }
+        for k in 0..l { if s[si + k] != p[pi + k] { return false } }
+        si += l
+        pi += l
+    }
+    si >= s.len()
+}
+
+/// Like norm_glob: "\\" -> "/", then strip leading '.' and '/'.
+pub fn norm_glob(g: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new<u8>()
+    for b in g { out.push(if b == 92 { 47 } else { b }) }
+    let lo: u64 = 0
+    while lo < out.len() && (out[lo] == 46 || out[lo] == 47) { lo += 1 }
+    let r: Vec<u8> = Vec.new<u8>()
+    for i in lo..out.len() { r.push(out[i]) }
+    r
+}
+
+pub fn unpack_strings(p: [u8]) -> Vec<[u8]> {
+    let items: Vec<[u8]> = Vec.new<[u8]>()
+    if p.len() < 4 { return items }
+    let n: u64 = (p[0].to_u64()) | (p[1].to_u64() << 8) | (p[2].to_u64() << 16) | (p[3].to_u64() << 24)
+    let at: u64 = 4
+    for _ in 0..n {
+        if p.len() - at < 4 { break }
+        let len: u64 = (p[at].to_u64()) | (p[at + 1].to_u64() << 8) | (p[at + 2].to_u64() << 16) | (p[at + 3].to_u64() << 24)
+        at += 4
+        if p.len() - at < len { break }
+        items.push(p[at..at + len])
+        at += len
+    }
+    items
+}
+
+pub fn lt_bytes(a: [u8], b: [u8]) -> bool {
+    let n: u64 = if a.len() < b.len() { a.len() } else { b.len() }
+    for i in 0..n { if a[i] != b[i] { return a[i] < b[i] } }
+    a.len() < b.len()
+}
+
+pub fn sorted_strings(items: Vec<[u8]>) -> Vec<[u8]> {
+    let sorted: Vec<[u8]> = Vec.new<[u8]>()
+    let rest: Vec<[u8]> = items.clone()
+    while !rest.is_empty() {
+        let best: u64 = 0
+        for k in 1..rest.len() {
+            let a: [u8] = rest.get_cloned(best) ?? break
+            let b: [u8] = rest.get_cloned(k) ?? break
+            if lt_bytes(b, a) { best = k }
+        }
+        sorted.push(rest.get_cloned(best) ?? break)
+        let next: Vec<[u8]> = Vec.new<[u8]>()
+        for k in 0..rest.len() { if k != best { next.push(rest.get_cloned(k) ?? break) } }
+        rest = next
+    }
+    sorted
+}
+
+/// Like h2_leak_problem: -1 when no glob hits (or no globs);
+/// else the message length, size-first into out. First 8 hits
+/// listed, the rest counted silently (hits capped at 9).
+pub fn leak_problem(files: [u8], globs: [u8], mut out: [u8]) -> i64 {
+    let file_list: Vec<[u8]> = sorted_strings(unpack_strings(files))
+    let glob_list: Vec<[u8]> = unpack_strings(globs)
+    if glob_list.len() == 0 { return -1 }
+    let hits: i64 = 0
+    let msg: Vec<u8> = Vec.new<u8>()
+    for rel in file_list {
+        let hit: bool = false
+        for g in glob_list {
+            let pat: Vec<u8> = norm_glob(g)
+            let pv: [u8] = pat.view_of()
+            if fnmatch(rel, pv) { hit = true; break }
+            let any: Vec<u8> = Vec.new<u8>()
+            any.push(42); any.push(47)
+            for b in pat { any.push(b) }
+            if fnmatch(rel, any.view_of()) { hit = true; break }
+        }
+        if !hit { continue }
+        if hits == 8 { hits += 1; continue }
+        if hits > 0 { msg.push(44); msg.push(32) } else {
+            for b in [97u8, 110, 115, 119, 101, 114, 45, 107, 101, 121, 32, 112, 97, 116, 104, 40, 115, 41, 32, 119, 111, 117, 108, 100, 32, 101, 110, 116, 101, 114, 32, 109, 111, 100, 101, 108, 32, 99, 111, 110, 116, 101, 120, 116, 58, 32] { msg.push(b) }
+        }
+        for b in rel { msg.push(b) }
+        hits += 1
+    }
+    if hits == 0 { return -1 }
+    if msg.len() > out.len() { return msg.len().to_i64() }
+    for i in 0..msg.len() { out[i] = msg[i] }
+    msg.len().to_i64()
+}
+
+@export("hc_fnmatch")
+pub fn hc_fnmatch(s: [u8], p: [u8]) -> i64 { if fnmatch(s, p) { 1 } else { 0 } }
+
+@export("hc_leak_problem")
+pub fn hc_leak_problem(files: [u8], globs: [u8], mut out: [u8]) -> i64 { leak_problem(files, globs, mut out) }
+
+test "fnmatch follows the golden cases" {
+    assert fnmatch([97, 47, 98, 46, 116, 120, 116], [42, 46, 116, 120, 116])
+    assert fnmatch([97, 47, 98, 46, 116, 120, 116], [97, 47, 42])
+    assert fnmatch([97, 110, 115, 119, 101, 114, 115, 47, 107, 101, 121, 46, 106, 115, 111, 110], [97, 110, 115, 119, 101, 114, 115, 47, 42])
+    assert fnmatch([120, 47, 97, 110, 115, 119, 101, 114, 115, 47, 107, 101, 121, 46, 106, 115, 111, 110], [42, 47, 97, 110, 115, 119, 101, 114, 115, 47, 42])
+    assert fnmatch([107, 49], [107, 63])
+    assert !fnmatch([107, 49, 50], [107, 63])
+    assert fnmatch([107, 98], [107, 91, 97, 98, 99, 93])
+    assert fnmatch([107, 100], [107, 91, 33, 97, 98, 99, 93])
+    assert !fnmatch([107, 97], [107, 91, 33, 97, 98, 99, 93])
+    assert fnmatch([107, 93], [107, 91, 93, 93])
+    assert fnmatch([107, 91], [107, 91])
+    assert fnmatch([107, 45], [107, 91, 97, 45, 93])
+}
+
+test "leak_problem lists hitting paths, first 8" {
+    let files: [u8] = [2, 0, 0, 0, 7, 0, 0, 0, 97, 47, 98, 46, 116, 120, 116, 7, 0, 0, 0, 120, 47, 98, 46, 116, 120, 116]
+    let globs: [u8] = [1, 0, 0, 0, 5, 0, 0, 0, 42, 46, 116, 120, 116]
+    let out: [u8; 128] = [0; 128]
+    assert leak_problem(files, globs, mut out) > 0
+    assert leak_problem(files, [0, 0, 0, 0], mut out) == -1
+}

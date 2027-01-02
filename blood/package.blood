@@ -1,5 +1,5 @@
 Package {
     name: "ocb"
     version: "0.1.0"
-    ffi: Ffi { symbols: ["bg_*", "bk_*", "bn_*", "bd_*", "bs_*", "bl_*", "bw_*", "bm_*", "bp_*", "bu_*", "bc_*", "bq_*", "be_*", "by_*", "bb_*", "bz_*", "bv_*", "ba_*", "bo_*", "bf_*", "be_*", "br_*", "bt_*", "bx_*", "bh_*", "bi_*", "hl_*"] }
+    ffi: Ffi { symbols: ["bg_*", "bk_*", "bn_*", "bd_*", "bs_*", "bl_*", "bw_*", "bm_*", "bp_*", "bu_*", "bc_*", "bq_*", "be_*", "by_*", "bb_*", "bz_*", "bv_*", "ba_*", "bo_*", "bf_*", "be_*", "br_*", "bt_*", "bx_*", "bh_*", "bi_*", "hl_*", "hc_*"] }
 }

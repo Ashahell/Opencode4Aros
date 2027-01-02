@@ -60,6 +60,7 @@ static int in_class(const char *p, const char *e, unsigned long c)
     return hit != neg;
 }
 
+#ifndef OC_BLOOD
 int h2_fnmatch(const char *s, const char *p)
 {
     while (*p) {
@@ -89,6 +90,8 @@ int h2_fnmatch(const char *s, const char *p)
     }
     return !*s;
 }
+
+#endif /* OC_BLOOD */
 
 /* str(pattern).replace("\\", "/").lstrip("./") */
 static char *norm_glob(const char *g)
@@ -148,6 +151,7 @@ static const char **keys(const json_t *o, size_t *n, int (*cmp)(const void *, co
     return v;
 }
 
+#ifndef OC_BLOOD
 char *h2_leak_problem(const json_t *files, const json_t *globs)
 {
     if (!json_array_size(globs)) return NULL;
@@ -163,6 +167,8 @@ char *h2_leak_problem(const json_t *files, const json_t *globs)
     free(k);
     return hits ? h2_sb_take(&b) : NULL;
 }
+
+#endif /* OC_BLOOD */
 
 /* ---------------------------------------------------------------- grader verdicts */
 
