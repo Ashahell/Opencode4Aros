@@ -1,0 +1,74 @@
+/// bq - the pure byte halves of ocore/src/oc_noise.c: the GCM
+/// nonce layout, the proof message, the constant-time compare,
+/// the machine-name rule and the rekey cadence. The Noise
+/// handshake, X25519, AES-GCM and Ed25519 stay in C (OpenSSL),
+/// as with bt, bf, bo, br, bv, bm, bw, be, bs, bd, bu, bx, by, bz, bp.
+namespace bq;
+
+pub const M1: u64 = 32
+pub const M2: u64 = 192
+pub const M3: u64 = 193
+pub const REKEY: u64 = 1 << 20
+
+pub const PROLOGUE: str = "opencode-link-v1"
+pub const HOME_CTX: str = "opencode-link-v1/home:"
+pub const MACH_CTX: str = "opencode-link-v1/machine:"
+
+/// Like nonce96: four zero bytes then the counter big-endian.
+pub fn nonce96(n: u64) -> Vec<u8> {
+    let iv: Vec<u8> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    for i in 0..8 {
+        iv[4 + i] = ((n >> (56 - 8 * i)) & 0xff).to_u8()
+    }
+    iv
+}
+
+/// Like proof_msg: ctx || static || h.
+pub fn proof_msg(ctx: str, st: [u8], h: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for c in std.bytes.of_str(ctx) { out.push(c) }
+    for c in st { out.push(c) }
+    for c in h { out.push(c) }
+    out
+}
+
+/// Like ct_eq (constant-time): same length and same bytes.
+pub fn ct_eq(a: [u8], b: [u8]) -> bool {
+    if a.len() != b.len() { return false }
+    let acc: u8 = 0
+    for i in 0..a.len() { acc |= a[i] ^ b[i] }
+    acc == 0
+}
+
+/// Like valid_name: 2..63 chars, first a-z, then a-z/0-9/-,
+/// and not "local".
+pub fn valid_name(s: str) -> bool {
+    if s.len() < 2 || s.len() > 63 { return false }
+    let first: u8 = s.byte(0)
+    if first < 97 || first > 122 { return false }
+    for i in 1..s.len() {
+        let c: u8 = s.byte(i)
+        if !((c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 45) { return false }
+    }
+    s != "local"
+}
+
+/// Like counted's decision: the counter after incrementing hits
+/// a multiple of REKEY.
+pub fn needs_rekey(after: u64) -> bool { after % REKEY == 0 }
+
+test "nonce96, proof_msg and ct_eq follow the C layout" {
+    assert nonce96(1) == [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+    assert nonce96(0x0102030405060708) == [0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]
+    let st: [u8] = [1, 2, 3]
+    let h: [u8] = [4, 5]
+    assert proof_msg("ctx:", st, h) == [99, 116, 120, 58, 1, 2, 3, 4, 5]
+    assert ct_eq([1, 2, 3], [1, 2, 3]) && !ct_eq([1, 2, 3], [1, 2, 4]) && !ct_eq([1, 2], [1, 2, 3])
+}
+
+test "valid_name and the rekey cadence follow the C" {
+    assert valid_name("dell") && valid_name("a1") && valid_name("my-machine-2")
+    assert !valid_name("local") && !valid_name("A") && !valid_name("1abc") && !valid_name("a_b") && !valid_name("x")
+    assert !valid_name("a".repeat(64))
+    assert needs_rekey(REKEY) && needs_rekey(2 * REKEY) && !needs_rekey(REKEY - 1) && !needs_rekey(1)
+}
