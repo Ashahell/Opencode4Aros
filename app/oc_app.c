@@ -119,6 +119,9 @@ int app_close_tab(json_t *tabs, const char *selected, const char *session, char 
 const char *app_connection_word(int auth_failed, int stream, char *buf, size_t n);
 unsigned app_classify(const json_t *tabs, const char *selected, const char *session, unsigned what, int alerted);
 size_t app_pending_forms(const json_t *forms);
+int app_watch(const char *perms, size_t len, int has_prev, int prev_run, uint64_t prev_perms, uint64_t prev_forms,
+              int quiet, unsigned what, int running, uint64_t pending, int *out_run, uint64_t *out_perms,
+              uint64_t *out_forms, char (*alerts)[2][300], int max_alerts);
 #endif
 
 const char *oc_app_connection(oc_app *a)
@@ -192,6 +195,26 @@ static void watch_session(oc_app *a, const char *id, unsigned what)
     size_t np = json_array_size(perms), nf = pending_forms(oc_store_forms(st, id));
     int was_run = (int)json_integer_value(json_array_get(w, 0));
     size_t was_p = (size_t)json_integer_value(json_array_get(w, 1)), was_f = (size_t)json_integer_value(json_array_get(w, 2));
+#ifdef OC_BLOOD
+    {
+        char *dump = json_dumps(perms, 0);
+        char made[4][2][300];
+        int nr = dump ? app_watch(dump, strlen(dump), !fresh, was_run, was_p, was_f, quiet, what, run, nf,
+                                  &run, &np, &nf, made, 4) : -1;
+        free(dump);
+        if (nr >= 0) for (int i = 0; i < nr; i++) alert(a, id, made[i][0], made[i][1]);
+        else {
+            if (!quiet && (what & OC_TOUCH_STATUS) && was_run && !run) alert(a, id, "finished", "Finished its run.");
+            if (!quiet && (what & OC_TOUCH_PERMS) && np > was_p) {
+                char text[300], buf[260];
+                oc_view_permission(json_array_get(perms, np - 1), buf, sizeof buf);
+                snprintf(text, sizeof text, "Asks to allow %s", buf);
+                alert(a, id, "permission", text);
+            }
+            if (!quiet && (what & OC_TOUCH_FORMS) && nf > was_f) alert(a, id, "question", "Has a question for you.");
+        }
+    }
+#else
     if (!quiet && (what & OC_TOUCH_STATUS) && was_run && !run) alert(a, id, "finished", "Finished its run.");
     if (!quiet && (what & OC_TOUCH_PERMS) && np > was_p) {
         char text[300], buf[260];
@@ -200,6 +223,7 @@ static void watch_session(oc_app *a, const char *id, unsigned what)
         alert(a, id, "permission", text);
     }
     if (!quiet && (what & OC_TOUCH_FORMS) && nf > was_f) alert(a, id, "question", "Has a question for you.");
+#endif
     json_array_set_new(w, 0, json_integer(run));
     json_array_set_new(w, 1, json_integer((json_int_t)np));
     json_array_set_new(w, 2, json_integer((json_int_t)nf));

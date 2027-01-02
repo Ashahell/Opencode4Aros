@@ -361,3 +361,49 @@ test "bz exports follow the C signatures" {
     assert bz_classify(packed.view_of(), std.bytes.of_str("a"), std.bytes.of_str("a"), TOUCH_PERMS, 1) == (ALERT | TABS | PERMS)
     assert bz_pending_forms(std.bytes.of_str("[{\"state\":{\"status\":\"pending\"}},{\"state\":{\"status\":\"answered\"}}]")) == 1
 }
+
+/// ---- watch_session (glue_app.c): the alert decision over the
+/// permission array as JSON bytes. Packed result: u32 alert count,
+/// per alert u32 kind length + kind + u32 text length + text, then
+/// the remembered [run, perms, forms] as three u32s. Size-first.
+@export("bz_watch")
+pub fn bz_watch(perms: [u8], has_prev: i64, prev_run: i64, prev_perms: u64, prev_forms: u64,
+                quiet: i64, what: u64, running: i64, pending: u64, mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let perms_j: u32 = d.parse(std.bytes.of_str(lossy(perms))) ?? bj.NONE
+    let (alerts, w): (Vec<Alert>, Watch) = watch(d, if has_prev != 0 { .Some(Watch { run: prev_run != 0, perms: prev_perms, forms: prev_forms }) } else { .None },
+                                                 quiet != 0, what, running != 0, perms_j, pending)
+    let packed: Vec<u8> = []
+    let n: u32 = alerts.len().to_u32()
+    packed.push((n & 255).to_u8()); packed.push(((n >> 8) & 255).to_u8())
+    packed.push(((n >> 16) & 255).to_u8()); packed.push(((n >> 24) & 255).to_u8())
+    for i in 0..alerts.len() {
+        let kl: u32 = alerts[i].kind.len().to_u32()
+        packed.push((kl & 255).to_u8()); packed.push(((kl >> 8) & 255).to_u8())
+        packed.push(((kl >> 16) & 255).to_u8()); packed.push(((kl >> 24) & 255).to_u8())
+        for c in std.bytes.of_str(alerts[i].kind) { packed.push(c) }
+        let tl: u32 = alerts[i].text.len().to_u32()
+        packed.push((tl & 255).to_u8()); packed.push(((tl >> 8) & 255).to_u8())
+        packed.push(((tl >> 16) & 255).to_u8()); packed.push(((tl >> 24) & 255).to_u8())
+        for c in std.bytes.of_str(alerts[i].text) { packed.push(c) }
+    }
+    let run_v: u32 = if w.run { 1 } else { 0 }
+    packed.push((run_v & 255).to_u8()); packed.push(((run_v >> 8) & 255).to_u8())
+    packed.push(((run_v >> 16) & 255).to_u8()); packed.push(((run_v >> 24) & 255).to_u8())
+    let p: u32 = w.perms.to_u32()
+    packed.push((p & 255).to_u8()); packed.push(((p >> 8) & 255).to_u8())
+    packed.push(((p >> 16) & 255).to_u8()); packed.push(((p >> 24) & 255).to_u8())
+    let f: u32 = w.forms.to_u32()
+    packed.push((f & 255).to_u8()); packed.push(((f >> 8) & 255).to_u8())
+    packed.push(((f >> 16) & 255).to_u8()); packed.push(((f >> 24) & 255).to_u8())
+    write_packed(mut out, packed)
+}
+
+test "bz_watch export follows watch_session" {
+    let out: [u8; 256] = [0; 256]
+    let perms: str = "[{\"action\":\"read\",\"resources\":[\"a.txt\"]}]"
+    let r: i64 = bz_watch(std.bytes.of_str(perms), 0, 0, 0, 0, 0, TOUCH_PERMS, 0, 0, mut out)
+    assert r > 0 && out[0] == 1
+    assert bz_watch(std.bytes.of_str("[]"), 1, 1, 0, 0, 0, TOUCH_STATUS, 0, 0, mut out) > 0
+    assert bz_watch(std.bytes.of_str("[]"), 1, 1, 0, 0, 1, TOUCH_STATUS, 0, 0, mut out) > 0
+}

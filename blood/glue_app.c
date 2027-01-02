@@ -632,3 +632,58 @@ size_t app_pending_forms(const json_t *forms)
     free(dump);
     return trap == 0 && v > 0 ? (size_t)v : 0;
 }
+
+/* ---- watch_session (blood/bz.blood) ---- */
+
+int app_watch(const char *perms, size_t len, int has_prev, int prev_run,
+              uint64_t prev_perms, uint64_t prev_forms, int quiet, unsigned what,
+              int running, uint64_t pending, int *out_run, uint64_t *out_perms,
+              uint64_t *out_forms, char (*alerts)[2][300], int max_alerts)
+{
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = bz_watch((const uint8_t *)(perms ? perms : ""), len, has_prev ? 1 : 0, prev_run ? 1 : 0,
+                 prev_perms, prev_forms, quiet ? 1 : 0, (uint64_t)what, running ? 1 : 0,
+                 pending, (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r < 0) return -1;
+    uint8_t *out = malloc((size_t)r);
+    if (!out) return -1;
+    ocb_enter();
+    int64_t r2 = bz_watch((const uint8_t *)(perms ? perms : ""), len, has_prev ? 1 : 0, prev_run ? 1 : 0,
+                          prev_perms, prev_forms, quiet ? 1 : 0, (uint64_t)what, running ? 1 : 0,
+                          pending, out, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != r) { free(out); return -1; }
+    size_t at = 0;
+    if (at + 4 > (size_t)r) { free(out); return -1; }
+    size_t n = out[at] | (out[at + 1] << 8) | (out[at + 2] << 16) | ((size_t)out[at + 3] << 24);
+    at += 4;
+    int count = 0;
+    for (size_t i = 0; i < n && count < max_alerts; i++) {
+        if (at + 4 > (size_t)r) break;
+        size_t kl = out[at] | (out[at + 1] << 8) | (out[at + 2] << 16) | ((size_t)out[at + 3] << 24);
+        at += 4;
+        if (at + kl > (size_t)r) break;
+        memcpy(alerts[count][0], out + at, kl < 299 ? kl : 299);
+        alerts[count][0][kl < 299 ? kl : 299] = 0;
+        at += kl;
+        if (at + 4 > (size_t)r) break;
+        size_t tl = out[at] | (out[at + 1] << 8) | (out[at + 2] << 16) | ((size_t)out[at + 3] << 24);
+        at += 4;
+        if (at + tl > (size_t)r) break;
+        memcpy(alerts[count][1], out + at, tl < 299 ? tl : 299);
+        alerts[count][1][tl < 299 ? tl : 299] = 0;
+        at += tl;
+        count++;
+    }
+    if (at + 12 > (size_t)r) { free(out); return -1; }
+    *out_run = out[at] | (out[at + 1] << 8) | (out[at + 2] << 16) | ((size_t)out[at + 3] << 24);
+    *out_perms = out[at + 4] | (out[at + 5] << 8) | (out[at + 6] << 16) | ((size_t)out[at + 7] << 24);
+    *out_forms = out[at + 8] | (out[at + 9] << 8) | (out[at + 10] << 16) | ((size_t)out[at + 11] << 24);
+    free(out);
+    return count;
+}
