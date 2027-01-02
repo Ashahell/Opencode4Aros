@@ -380,3 +380,15 @@ bsdsocket.library — `socket`/`connect`/`bind`/`listen`/`accept`/
 See `raw/port/2027-01-02-blood-aros-runtime-sockets.md`. Next:
 `oc_ws`/`oc_net` frame and request decisions in Blood; the
 curl-driven pumps stay C, live-net tests only.
+
+## oc_ws pump and send decisions wired, 2027-01-02
+
+The pump's buffer growth, frame handling and `send_all` retry
+decision are decided in `blood/bw.blood` and wired through
+`glue_ws.c` under `OC_BLOOD`; curl calls and buffers stay in C.
+See `raw/port/2027-01-02-blood-ws-decisions.md`. Verification:
+`blood test` 136 pass, `make BLOOD=1 test` and `make test` pass,
+`blood/aros.sh aros-x86_64-dell` passes (7 programs, `aros_lint` 0
+ERR). Nothing was run on the Dell in this pass. Next: `oc_net`
+decisions, then the `app/oc_app.c` pump, `worker/ocworker.c`, and
+the Zune GUI.

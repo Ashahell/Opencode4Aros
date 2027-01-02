@@ -11,6 +11,7 @@
  * and a trap fails the URL, as a C error does. */
 #include <stdlib.h>
 #include <string.h>
+#include <curl/curl.h>
 #include "ocb.h"
 #include "ocb_lock.h"
 
@@ -65,4 +66,38 @@ char *oc_ws_url(const char *base, const char *path, const char *const *query)
     if (trap != 0 || r2 != r) { free(out); return NULL; }
     out[r] = 0;
     return out;
+}
+
+/* ---- pump and send decisions (blood/bw.blood) ----
+ * bw_grow_cap / bw_frame_step / bw_send_step under the lock, as above.
+ * bw_frame_step packs action | kind << 8 | have << 16. A trap fails the
+ * step, as a C error does. */
+size_t oc_ws_grow_cap(size_t cap, size_t max)
+{
+    int64_t r;
+    ocb_enter();
+    r = bw_grow_cap((int64_t)cap, (int64_t)max);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    return trap != 0 ? 0 : (size_t)r;
+}
+
+int64_t oc_ws_frame_step(int flags, int64_t bytesleft, int64_t kind, int64_t have, int64_t got, int64_t max)
+{
+    int64_t r;
+    ocb_enter();
+    r = bw_frame_step(flags, bytesleft, kind, have, got, max);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    return trap != 0 ? -1 : r;
+}
+
+int oc_ws_send_step(CURLcode rc, int64_t off, int64_t n, int64_t now, int64_t end)
+{
+    int64_t r;
+    ocb_enter();
+    r = bw_send_step((int64_t)rc, off, n, now, end);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    return trap != 0 ? 4 : (int)r;
 }

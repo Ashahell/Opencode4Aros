@@ -50,7 +50,7 @@ for f in core unsupported; do "$AROS_CC" $AROS_CFLAGS -c "$F/rt/$f.c" -o "$D/rt_
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iapp -Iocore/include -I"$D" -c blood/glue_diff.c -o "$D/glue_diff.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$AROS_DEPS/include" -I"$D" -c blood/glue_sse.c -o "$D/glue_sse.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iblood -I"$D" -c blood/glue_lh5.c -o "$D/glue_lh5.o"
-"$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$D" -c blood/glue_ws.c -o "$D/glue_ws.o"
+"$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$AROS_DEPS/include" -I"$D" -c blood/glue_ws.c -o "$D/glue_ws.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -Iocore/gen -I"$AROS_DEPS/include" -I"$D" -c blood/glue_update.c -o "$D/glue_update.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$AROS_DEPS/include" -I"$D" -c blood/glue_conn.c -o "$D/glue_conn.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$AROS_DEPS/include" -I"$D" -c blood/glue_app.c -o "$D/glue_app.o"

@@ -79,6 +79,14 @@ static void fail_rc(oc_ws *w, CURLcode rc, const char *what)
 #define SEND_LIMIT_MS 30000
 
 /* Sends one whole frame; 0, or -1 after finish(). */
+#ifdef OC_BLOOD
+/* The pump and send decisions are in Blood under OC_BLOOD (blood/bw.blood +
+ * glue_ws.c); the C side owns the buffers and the curl calls. */
+size_t oc_ws_grow_cap(size_t cap, size_t max);
+int64_t oc_ws_frame_step(int flags, int64_t bytesleft, int64_t kind, int64_t have, int64_t got, int64_t max);
+int oc_ws_send_step(CURLcode rc, int64_t off, int64_t n, int64_t now, int64_t end);
+#endif
+
 static int send_all(oc_ws *w, oc_task *self, int flags, const char *p, size_t n)
 {
     size_t off = 0;
@@ -87,12 +95,21 @@ static int send_all(oc_ws *w, oc_task *self, int flags, const char *p, size_t n)
         size_t sent = 0;
         CURLcode rc = curl_ws_send(w->c, p + off, n - off, &sent, 0, flags);
         off += sent;
+#ifdef OC_BLOOD
+        int step = oc_ws_send_step(rc, (int64_t)off, (int64_t)n, oc_now_ms(), end);
+        if (step == 1) { oc_task_wait_fd(self, w->fd, 1, 200); continue; }
+        if (step == 0) continue;
+        if (step == 3) { finish(w, OC_WS_FAILED, "send: timed out"); return -1; }
+        if (step == 4) { fail_rc(w, rc, "send"); return -1; }
+        return 0;
+#else
         if (rc == CURLE_AGAIN || (rc == CURLE_OK && off < n)) {
             if (oc_now_ms() > end) { finish(w, OC_WS_FAILED, "send: timed out"); return -1; }
             if (rc == CURLE_AGAIN) oc_task_wait_fd(self, w->fd, 1, 200);
             continue;
         }
         if (rc) { fail_rc(w, rc, "send"); return -1; }
+#endif
     } while (off < n);
     return 0;
 }
@@ -111,8 +128,13 @@ static int pump(oc_ws *w, int closing)
     int got_any = 0, ret = 0;
     for (;;) {
         if (w->cap - w->have < 4096 && w->cap < max + 1) {
+#ifdef OC_BLOOD
+            size_t nc = oc_ws_grow_cap(w->cap, max);
+            if (!nc) { finish(w, OC_WS_FAILED, "out of memory"); ret = 1; break; }
+#else
             size_t nc = w->cap * 2 < 16384 ? 16384 : w->cap * 2;
             if (nc > max + 1) nc = max + 1;
+#endif
             char *nb = realloc(w->buf, nc);
             if (!nb) { finish(w, OC_WS_FAILED, "out of memory"); ret = 1; break; }
             w->buf = nb; w->cap = nc;
@@ -125,6 +147,41 @@ static int pump(oc_ws *w, int closing)
         /* the stream ended without a close frame: closed, as cli-rs */
         if (rc == CURLE_GOT_NOTHING) { finish(w, OC_WS_CLOSED, ""); ret = 1; break; }
         if (rc) { fail_rc(w, rc, "recv"); ret = 1; break; }
+#ifdef OC_BLOOD
+        {
+            int64_t r = oc_ws_frame_step(m->flags, (int64_t)m->bytesleft, w->kind,
+                                         (int64_t)w->have, (int64_t)got, (int64_t)max);
+            if (r < 0) { finish(w, OC_WS_FAILED, "out of memory"); ret = 1; break; }
+            int act = (int)(r & 255);
+            if (act == 1) {
+                if (!closing) reply_close(w);
+                finish(w, OC_WS_CLOSED, "");
+                ret = 1; break;
+            }
+            if (act == 5) {
+                /* answered here: curl's own pong waits in its send buffer until the next send */
+                size_t sent = 0;
+                CURLcode src = curl_ws_send(w->c, w->buf + w->have, got, &sent, 0, CURLWS_PONG);
+                if (src && src != CURLE_AGAIN) { fail_rc(w, src, "pong"); ret = 1; break; }
+                continue;
+            }
+            if (act == 0) continue;
+            w->kind = (int)((r >> 8) & 255);
+            w->have = (size_t)(r >> 16);
+            if (act == 4) { finish(w, OC_WS_FAILED, "message too large"); ret = 1; break; }
+            if (act == 3) {
+                oc_ws_msg *msg = msg_new(w->kind, w->buf, w->have);
+                w->have = 0; w->kind = 0;
+                if (!msg) { finish(w, OC_WS_FAILED, "out of memory"); ret = 1; break; }
+                push_in(w, msg);
+                got_any = 1;
+                oc_lock_take(w->lock);
+                int full = w->in_n >= w->cfg.queue;
+                oc_lock_give(w->lock);
+                if (full && !closing) break;
+            }
+        }
+#else
         if (m->flags & CURLWS_CLOSE) {
             if (!closing) reply_close(w);
             finish(w, OC_WS_CLOSED, "");
@@ -154,6 +211,7 @@ static int pump(oc_ws *w, int closing)
             oc_lock_give(w->lock);
             if (full && !closing) break;
         }
+#endif
     }
     if (got_any && !w->ended) notify(w);
     return ret;
