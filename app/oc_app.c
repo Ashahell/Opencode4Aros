@@ -513,6 +513,8 @@ int app_def_model(const char *body, size_t len, char *ref, size_t rn, char *name
 int app_server_version(const char *body, size_t len, char *buf, size_t n);
 json_t *app_info_data(const char *body, size_t len);
 int app_projects_entry(const char *body, size_t len, char *dir, size_t dn, char *pid, size_t pn);
+int app_done_quiet(int kind, int ok);
+int app_done_gen(int kind);
 #endif
 static void done(void *ctx, const oc_net_reply *r)
 {
@@ -522,9 +524,15 @@ static void done(void *ctx, const oc_net_reply *r)
     int ok = app_reply_ok(r);
     char why[200];
     if (p->kind == RQ_DEFMODEL && !ok) a->def_pending = 0;
+#ifdef OC_BLOOD
+    if (app_done_quiet(p->kind, ok)) {
+        /* quietly: the picker keeps saying "default model"; an unknown server version is not checked */
+    } else if (p->kind == RQ_INFO) {
+#else
     if ((p->kind == RQ_DEFMODEL || p->kind == RQ_SERVER) && !ok) {
         /* quietly: the picker keeps saying "default model"; an unknown server version is not checked */
     } else if (p->kind == RQ_INFO) {
+#endif
         /* each part stands alone: one that fails shows its error in place, without a notice */
         if (p->gen == a->info_gen) {
             json_t *d = ok ? app_info_data(r->body, r->len) : NULL;
@@ -649,12 +657,24 @@ static int enqueue(oc_app *a, int kind, const char *method, const char *path, js
     p->a = a; p->kind = kind;
     snprintf(p->session, sizeof p->session, "%s", session ? session : "");
     if (text && !(p->text = strdup(text))) { free(p); return -1; }
+#ifdef OC_BLOOD
+    switch (app_done_gen(kind)) {
+    case 0: p->gen = a->list_gen; break;
+    case 1: p->gen = a->find_gen; break;
+    case 2: p->gen = a->diff_gen; break;
+    case 3: p->gen = a->dir_gen; break;
+    case 4: p->gen = a->file_gen; break;
+    case 5: p->gen = a->info_gen; break;
+    default: break;
+    }
+#else
     if (kind == RQ_LIST) p->gen = a->list_gen;
     if (kind == RQ_FIND) p->gen = a->find_gen;
     if (kind == RQ_DIFF) p->gen = a->diff_gen;
     if (kind == RQ_DIR) p->gen = a->dir_gen;
     if (kind == RQ_READ) p->gen = a->file_gen;
     if (kind == RQ_INFO || kind == RQ_PROJECTS) p->gen = a->info_gen;
+#endif
     if (!oc_send(a->core, method, path, body, done, p)) { free(p->text); free(p); return -1; }
     a->busy++;
     a->extra |= OC_APP_STATUS;

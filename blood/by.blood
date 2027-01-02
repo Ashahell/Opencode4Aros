@@ -290,6 +290,41 @@ pub fn last_turn(d: bj.Doc, messages: u32) -> Option<str> {
     .None
 }
 
+/// Like done()'s quiet-failure set: a failed default-model or
+/// server-version request is not noticed (the picker keeps saying
+/// "default model"; an unknown server version is not checked).
+/// RQ_DEFMODEL = 16, RQ_SERVER = 22.
+pub fn done_quiet(kind: i64, ok: bool) -> bool {
+    !ok && (kind == 16 || kind == 22)
+}
+
+/// Like enqueue()'s generation-counter choice: which counter a
+/// request kind stamps, as an index into the app's counters
+/// (0 list, 1 find, 2 diff, 3 dir, 4 file, 5 info), or -1 for none.
+pub fn done_gen(kind: i64) -> i64 {
+    if kind == 4 { 0 } else if kind == 9 { 1 } else if kind == 10 { 2 }
+    else if kind == 12 { 3 } else if kind == 13 { 4 }
+    else if kind == 14 || kind == 21 { 5 } else { -1 }
+}
+
+@export("by_done_quiet")
+pub fn by_done_quiet(kind: i64, ok: i64) -> i64 {
+    if done_quiet(kind, ok != 0) { 1 } else { 0 }
+}
+
+@export("by_done_gen")
+pub fn by_done_gen(kind: i64) -> i64 {
+    done_gen(kind)
+}
+
+test "done_quiet and done_gen follow done() and enqueue()" {
+    assert done_quiet(16, false) && done_quiet(22, false)
+    assert !done_quiet(16, true) && !done_quiet(0, false) && !done_quiet(14, false)
+    assert done_gen(4) == 0 && done_gen(9) == 1 && done_gen(10) == 2
+    assert done_gen(12) == 3 && done_gen(13) == 4 && done_gen(14) == 5 && done_gen(21) == 5
+    assert done_gen(0) == -1 && done_gen(22) == -1
+}
+
 test "permit, relist, mcp and file URLs follow oc_app" {
     assert permit_decision_ok("once") && permit_decision_ok("always") && permit_decision_ok("reject") && !permit_decision_ok("never")
     assert permit_url("ses 1", "req/1") == "/api/session/ses%201/permission/req%2F1/reply"

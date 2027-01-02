@@ -404,3 +404,14 @@ transport stays in C. See
 `blood/aros.sh aros-x86_64-dell` passes (7 programs, `aros_lint` 0
 ERR). Nothing was run on the Dell in this pass. Next: the
 `app/oc_app.c` pump, `worker/ocworker.c`, and the Zune GUI.
+
+## oc_app done() decisions wired, 2027-01-02
+
+`done_quiet` and `done_gen` are decided in `blood/by.blood` and
+wired through `glue_app.c` under `OC_BLOOD`; reply handling and
+state updates stay in C. See
+`raw/port/2027-01-02-blood-app-done-decisions.md`. Verification:
+`blood test` 140 pass, `make BLOOD=1 test` and `make test` pass,
+`blood/aros.sh aros-x86_64-dell` passes (7 programs, `aros_lint` 0
+ERR). Nothing was run on the Dell in this pass. Next:
+`worker/ocworker.c` decisions, then the Zune GUI.

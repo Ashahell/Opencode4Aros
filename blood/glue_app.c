@@ -810,3 +810,25 @@ char *app_last_turn_dup(const char *messages, size_t len)
     out[r] = 0;
     return out;
 }
+
+/* done()'s quiet-failure set and enqueue()'s generation-counter
+ * choice, from blood/by.blood. */
+int app_done_quiet(int kind, int ok)
+{
+    int64_t r;
+    ocb_enter();
+    r = by_done_quiet((int64_t)kind, ok ? 1 : 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    return trap != 0 ? 0 : (int)r;
+}
+
+int app_done_gen(int kind)
+{
+    int64_t r;
+    ocb_enter();
+    r = by_done_gen((int64_t)kind);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    return trap != 0 ? -1 : (int)r;
+}
