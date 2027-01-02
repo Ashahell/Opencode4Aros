@@ -23,6 +23,7 @@
 #include "ocb_lock.h"
 #include <stdlib.h>
 #include <string.h>
+#include <jansson.h>
 
 #define BS_DONE           0
 #define BS_EVENT          1
@@ -136,4 +137,39 @@ void oc_sse_free(oc_sse_parser *p)
     free(p->line); free(p->data);
     p->line = p->data = NULL;
     p->line_cap = p->data_cap = 0;
+}
+
+/* ---- oc_event_merge (blood/be.blood) ---- */
+
+int oc_event_merge(json_t *prev, json_t *next)
+{
+    char *p = prev ? json_dumps(prev, 0) : NULL;
+    char *n = next ? json_dumps(next, 0) : NULL;
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = be_merge((const uint8_t *)(p ? p : ""), p ? strlen(p) : 0,
+                 (const uint8_t *)(n ? n : ""), n ? strlen(n) : 0, (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r == 0) { free(p); free(n); return 0; }
+    if (r < 0) { free(p); free(n); return 0; }
+    char *out = malloc((size_t)r + 1);
+    if (!out) { free(p); free(n); return 0; }
+    ocb_enter();
+    int64_t r2 = be_merge((const uint8_t *)(p ? p : ""), p ? strlen(p) : 0,
+                          (const uint8_t *)(n ? n : ""), n ? strlen(n) : 0, (uint8_t *)out, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    free(p); free(n);
+    if (trap != 0 || r2 != 1) { free(out); return 0; }
+    out[r] = 0;
+    json_t *fresh = json_loadb(out, (size_t)r, 0, NULL);
+    free(out);
+    if (!fresh || !json_is_object(fresh)) { json_decref(fresh); return 0; }
+    json_object_clear(prev);
+    const char *key; json_t *v;
+    json_object_foreach(fresh, key, v) json_object_set_new(prev, key, json_incref(v));
+    json_decref(fresh);
+    return 1;
 }

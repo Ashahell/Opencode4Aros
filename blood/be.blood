@@ -363,3 +363,33 @@ test "be_conn exports follow test_sse's connection case" {
     assert be_conn_closed(mut c, 60001, 1, std.bytes.of_str("again"), 1) == 0
     assert be_conn_poll(mut c, 60001) == ACT_NONE
 }
+
+priv fn lossy(s: [u8]) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_bytes(s)
+    b.into_str_lossy()
+}
+
+/// ---- C interface (glue_sse.c): merge prev+next, size-first.
+/// Returns 1 merged (out = new prev JSON), 0 not merged, -1 trap.
+@export("be_merge")
+pub fn be_merge(prev: [u8], next: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let p: u32 = if prev.is_empty() { bj.NONE } else { d.parse(lossy(prev)) ?? bj.NONE }
+    let n: u32 = if next.is_empty() { bj.NONE } else { d.parse(lossy(next)) ?? bj.NONE }
+    if p == bj.NONE || n == bj.NONE { return 0 }
+    if !merge(mut d, p, n) { return 0 }
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    d.print(p, mut b)
+    let t: str = b.to_str() ?? return -1
+    let bytes: Vec<u8> = std.bytes.of_str(t)
+    if bytes.len() > out.len() { return bytes.len().to_i64() }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    1
+}
+
+test "be_merge export follows oc_event_merge" {
+    let out: [u8; 256] = [0; 256]
+    assert be_merge(std.bytes.of_str("{\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"s\",\"assistantMessageID\":\"m\",\"ordinal\":0,\"delta\":\"he\"}}"), std.bytes.of_str("{\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"s\",\"assistantMessageID\":\"m\",\"ordinal\":0,\"delta\":\"llo\"}}"), mut out) == 1
+    assert be_merge(std.bytes.of_str("{\"type\":\"session.text.delta\",\"data\":{}}"), std.bytes.of_str("{\"type\":\"other\"}"), mut out) == 0
+}

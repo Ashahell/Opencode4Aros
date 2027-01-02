@@ -101,6 +101,7 @@ void oc_sse_free(oc_sse_parser *p)
 #endif /* OC_BLOOD */
 
 /* ------------------------------------------------------------------ batches */
+#ifndef OC_BLOOD
 static const char *js(json_t *o, const char *k) { return json_string_value(json_object_get(o, k)); }
 static int same(json_t *a, json_t *b, const char *k)
 {
@@ -108,6 +109,8 @@ static int same(json_t *a, json_t *b, const char *k)
     return x && y && json_equal(x, y);
 }
 
+
+#ifndef OC_BLOOD
 int oc_event_merge(json_t *prev, json_t *next)
 {
     const char *t = js(prev, "type"), *u = js(next, "type");
@@ -134,6 +137,9 @@ int oc_event_merge(json_t *prev, json_t *next)
     free(m);
     return 1;
 }
+
+#endif /* OC_BLOOD */
+#endif /* OC_BLOOD */
 
 void oc_evq_init(oc_evq *q, int limit)
 {
