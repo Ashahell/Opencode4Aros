@@ -333,3 +333,20 @@ ERR). Nothing was run on the Dell in this pass. Next: `oc_ws`/`oc_net`
 frame and request decisions, `app/oc_app.c` pump, `worker/ocworker.c`,
 and the Zune GUI — all transport-bound, blocked on the AROS runtime
 in `~/Work/blood-aros`.
+
+## Blood has no general syscall surface on AROS, 2027-01-02
+
+Assessed in `~/Work/blood-aros`: the runtime gives Blood only
+`read`/`write`/`close`/`dup2` on C-opened descriptors, emulated
+`mmap` over malloc regions, and single-task pthread shims;
+`open`/`stat`/`poll`/`socket`/`fork`/`pthread_create`/time are
+ENOSYS stubs in `aros/rt/unsupported.c` (fail-closed). `std.sys`
+has no AROS `struct stat` layout either, so runtime shims and
+`std.sys` must grow together. Consequences: Blood stays capped at
+pure decisions (the `bm`/`bp`/`bw` split is structural), no
+concurrency in Blood on AROS, runtime work is build-verifiable
+only here, and even a full syscall surface would leave libcurl,
+OpenSSL and the AROS GUI as C-library boundaries. Next:
+`open`/`stat`/`fstat` plus an AROS layout in `~/Work/blood-aros`,
+design note first. See `raw/port/2027-01-02-blood-syscall-surface.md`
+and `.handoff/2027-01-02-blood-runtime-fs.md`.
