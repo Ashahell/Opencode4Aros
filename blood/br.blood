@@ -142,3 +142,40 @@ test "encoding keeps integral values integers, as the C does" {
     let x: u32 = enc_string(mut d, .Some("x"))
     assert d.is_str(x) && d.text(x) == "x"
 }
+
+/// The oc_err kinds.
+pub const ERR_NONE: i64 = 0
+pub const ERR_TRANSPORT: i64 = 1
+pub const ERR_STATUS: i64 = 2
+pub const ERR_DECODE: i64 = 3
+pub const ERR_DECLARED: i64 = 4
+
+/// Like oc_call's error decision on a non-2xx reply: kind,
+/// _tag (when a string) and message (when a string).
+pub struct CallErr {
+    pub kind: i64
+    pub tag: Option<str>
+    pub message: Option<str>
+}
+
+pub fn call_error(d: bj.Doc, status: i64, body: u32) -> CallErr {
+    let tag: u32 = d.get(body, "_tag")
+    let msg: u32 = d.get(body, "message")
+    CallErr {
+        kind: if d.is_str(tag) { ERR_DECLARED } else { ERR_STATUS },
+        tag: if d.is_str(tag) { .Some(d.text(tag)) } else { .None },
+        message: if d.is_str(msg) { .Some(d.text(msg)) } else { .None },
+    }
+}
+
+test "call_error follows oc_call's error decision" {
+    let d: bj.Doc = bj.Doc.new()
+    let declared: u32 = d.parse(std.bytes.of_str("{\"_tag\":\"Bad\",\"message\":\"no\"}")) ?? 0
+    let e1: CallErr = call_error(d, 400, declared)
+    assert e1.kind == ERR_DECLARED && e1.tag == .Some("Bad") && e1.message == .Some("no")
+    let plain: u32 = d.parse(std.bytes.of_str("{\"message\":\"oops\"}")) ?? 0
+    let e2: CallErr = call_error(d, 500, plain)
+    assert e2.kind == ERR_STATUS && e2.tag == .None && e2.message == .Some("oops")
+    let e3: CallErr = call_error(d, 404, bj.NONE)
+    assert e3.kind == ERR_STATUS && e3.tag == .None && e3.message == .None
+}
