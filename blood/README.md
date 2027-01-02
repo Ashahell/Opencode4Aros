@@ -34,8 +34,9 @@ and scalar decoders/encoders over `bj.Doc` (including the JS safe-integer rule),
 `tests/unit/test_rt.c`; the arena and `oc_call` stay in C (pointers and the transport hook).
 `bv.blood` holds the store-free `oc_view.c` helpers: count formatting, text/``` block rendering,
 tool summaries, session/used choices, history, location path handling, status/permission/
-pending rendering, and last-reply extraction, tested against `tests/unit/test_view.c`; the
-store-backed rows and pickers and the transcript builder stay in C.
+pending rendering, last-reply extraction, and the transcript builder
+(tool cards, reasoning, shell, toggles and line anchors), tested against
+`tests/unit/test_view.c`; the store-backed rows and pickers stay in C.
 `bm.blood` holds the `oc_mfs.c` pure half: path normalization, POSIX <-> native
 mapping (`~`, AROS volumes), `join`/`base_name`, and base64 via `std.enc`, tested
 against `tests/unit/test_mfs.c`; the file calls stay in C (POSIX/OpenSSL).

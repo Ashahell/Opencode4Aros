@@ -343,3 +343,179 @@ test "last_reply follows test_view's last_reply case" {
     assert last_reply(d, u).is_empty()
     assert last_reply(d, bj.NONE).is_empty()
 }
+
+/// Transcript flags, as OC_VIEW_TOOLS_FULL and OC_VIEW_REASONING.
+pub const TOOLS_FULL: i64 = 1
+pub const REASONING: i64 = 2
+priv const TOOL_LINES: i64 = 8
+
+priv fn count_lines(s: str) -> i64 {
+    let n: i64 = 0
+    for i in 0..s.len() { if s.byte(i) == 10 { n += 1 } }
+    n
+}
+
+/// first_line capped at `cap` bytes, as the C's fixed buffers do.
+priv fn capped_first_line(t: str, cap: i64) -> str {
+    let l: str = first_line(t)
+    let take: u64 = if l.len().to_i64() > cap { cap.to_u64() } else { l.len() }
+    l[0..l.floor_char_boundary(take)].clone()
+}
+
+priv fn tool_output(d: bj.Doc, state: u32) -> str {
+    let out: str = ""
+    let content: u32 = d.get(state, "content")
+    for i in 0..d.len(content) {
+        let c: u32 = d.at(content, i)
+        if jstr(d, c, "type") != "text" { continue }
+        out = br.put(out, jstr(d, c, "text"))
+        if !out.is_empty() && out.byte(out.len() - 1) != 10 { out = br.put(out, "\n") }
+    }
+    out
+}
+
+/// Like oc_view_tool.
+pub fn tool(d: bj.Doc, tool: u32, flags: i64) -> str {
+    let sum: str = tool_summary(d, tool)
+    let capped: str = sum[0..sum.floor_char_boundary(if sum.len() > 199 { 199 } else { sum.len() })].clone()
+    let state: u32 = d.get(tool, "state")
+    let status: str = jstr(d, state, "status")
+    let o: str = br.put(br.put(br.put("- **", if status.is_empty() { "pending" } else { status }), "** `"), capped.replace("`", "'"))
+    let out: str = br.put(o, "`\n\n")
+    if status == "error" {
+        let m: str = jstr(d, d.get(state, "error"), "message")
+        return put_block(out, if m.is_empty() { "failed" } else { m }, TOOL_LINES)
+    }
+    if status != "completed" { return out }
+    let text: str = tool_output(d, state)
+    if text.is_empty() { return out }
+    put_block(out, text, if flags & TOOLS_FULL != 0 { 0 } else { TOOL_LINES })
+}
+
+priv fn tool_card(d: bj.Doc, t: u32, flags: i64, toggled: u32, collect: bool, out: str) -> (str, Option<(i64, i64, str)>) {
+    let id: str = jstr(d, t, "id")
+    let f: i64 = if !id.is_empty() && toggled != bj.NONE && d.is_true(d.get(toggled, id)) { flags ^ TOOLS_FULL } else { flags }
+    let first: i64 = count_lines(out)
+    let o: str = br.put(out, tool(d, t, f))
+    let anchor: Option<(i64, i64, str)> = .None
+    if collect && !id.is_empty() { anchor = .Some((first, count_lines(o), id)) }
+    (o, anchor)
+}
+
+priv fn assistant(d: bj.Doc, m: u32, flags: i64, toggled: u32, collect: bool, out: str) -> (str, Vec<(i64, i64, str)>) {
+    let acc: str = out.clone()
+    let anchors: Vec<(i64, i64, str)> = []
+    let content: u32 = d.get(m, "content")
+    for i in 0..d.len(content) {
+        let c: u32 = d.at(content, i)
+        let type: str = jstr(d, c, "type")
+        if type == "text" {
+            acc = put_text(acc, jstr(d, c, "text"))
+        } else if type == "tool" {
+            let (o, a): (str, Option<(i64, i64, str)>) = tool_card(d, c, flags, toggled, collect, acc)
+            acc = o
+            if a is .Some(a) { anchors.push(a) }
+        } else if type == "reasoning" {
+            let t: str = jstr(d, c, "text")
+            if t.is_empty() { continue }
+            if flags & REASONING != 0 {
+                acc = put_text(br.put(acc, "- **thinking**\n\n"), t)
+            } else {
+                acc = br.put(br.put(br.put(br.put(br.put(acc, "- **thinking** "), capped_first_line(t, 95)), " ("), "${count(t.len().to_f64())}"), " chars)\n\n")
+            }
+        }
+    }
+    let err: u32 = d.get(m, "error")
+    if err != bj.NONE {
+        acc = br.put(br.put(br.put(acc, "- **error** "), jstr(d, err, "message")), "\n\n")
+    }
+    (acc, anchors)
+}
+
+priv fn shell(d: bj.Doc, m: u32, out: str) -> str {
+    let b: str = br.put(br.put(br.put("$ ", jstr(d, m, "command")), "\n"), jstr(d, d.get(m, "output"), "output"))
+    put_block(br.put(out, "## Shell\n\n"), b, TOOL_LINES * 2)
+}
+
+/// Like oc_view_transcript. Anchors are (first line, end line, tool id),
+/// counted from the start of the returned string, as the C counts only
+/// what the call adds. `toggled` is a bj object id -> true, or bj.NONE.
+pub fn transcript(d: bj.Doc, messages: u32, flags: i64, toggled: u32, collect: bool) -> (str, Vec<(i64, i64, str)>) {
+    let out: str = ""
+    let anchors: Vec<(i64, i64, str)> = []
+    let prev: str = ""
+    for i in 0..d.len(messages) {
+        let m: u32 = d.at(messages, i)
+        let type: str = jstr(d, m, "type")
+        if type == "user" {
+            out = put_text(br.put(out, "## You\n\n"), jstr(d, m, "text"))
+        } else if type == "assistant" {
+            if prev != "assistant" { out = br.put(out, "## OpenCode\n\n") }
+            let (o, a): (str, Vec<(i64, i64, str)>) = assistant(d, m, flags, toggled, collect, out)
+            out = o
+            for a2 in a { anchors.push(a2.clone()) }
+        } else if type == "synthetic" {
+            let src: str = if !jstr(d, m, "description").is_empty() { jstr(d, m, "description") } else { jstr(d, m, "text") }
+            out = br.put(br.put(br.put(out, "- **note** "), capped_first_line(src, 199)), "\n\n")
+        } else if type == "shell" {
+            out = shell(d, m, out)
+        } else if type == "compaction" {
+            out = br.put(out, "- **compacted** earlier messages were summarised\n\n")
+        } else if type == "agent-switched" {
+            out = br.put(br.put(out, "- **agent** "), br.put(jstr(d, m, "agent"), "\n\n"))
+        } else if type == "idle" && jstr(d, m, "outcome") != "succeeded" {
+            out = br.put(br.put(br.put(br.put(out, "- **"), jstr(d, m, "outcome")), "** "), br.put(jstr(d, d.get(m, "error"), "message"), "\n\n"))
+        } else {
+            continue
+        }
+        prev = type
+    }
+    (out, anchors)
+}
+
+/// Like oc_view_anchor_at.
+pub fn anchor_at(anchors: Vec<(i64, i64, str)>, line: i64) -> Option<str> {
+    for a in anchors {
+        if a.0 <= line && line < a.1 { return .Some(a.2.clone()) }
+    }
+    .None
+}
+
+test "transcript follows test_view's transcript cases" {
+    let d: bj.Doc = bj.Doc.new()
+    let m: u32 = d.parse(std.bytes.of_str("[{\"type\":\"user\",\"id\":\"m1\",\"time\":{\"created\":1},\"text\":\"fix the build\"}, {\"type\":\"agent-switched\",\"id\":\"m2\",\"time\":{\"created\":2},\"agent\":\"plan\"}, {\"type\":\"model-switched\",\"id\":\"m2b\",\"time\":{\"created\":2},\"model\":{}}, {\"type\":\"assistant\",\"id\":\"m3\",\"time\":{\"created\":3},\"content\":[ {\"type\":\"reasoning\",\"text\":\"look at make\\nthen fix\"}, {\"type\":\"text\",\"text\":\"Reading the **Makefile**.\"}, {\"type\":\"tool\",\"id\":\"t1\",\"name\":\"read\",\"state\":{\"status\":\"completed\",\"input\":{\"filePath\":\"Makefile\"}, \"content\":[{\"type\":\"text\",\"text\":\"1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n10\"}]}}, {\"type\":\"tool\",\"id\":\"t2\",\"name\":\"bash\",\"state\":{\"status\":\"error\",\"input\":{\"command\":\"make `x`\\nmore\"}, \"error\":{\"type\":\"x\",\"message\":\"exit 2\"}}}, {\"type\":\"tool\",\"id\":\"t3\",\"name\":\"grep\",\"state\":{\"status\":\"running\",\"input\":{\"pattern\":\"main\"}}}, {\"type\":\"tool\",\"id\":\"t4\",\"name\":\"todo\",\"state\":{\"status\":\"completed\",\"input\":{\"items\":3}, \"content\":[{\"type\":\"text\",\"text\":\"```\\ninner\\n```\"}]}}]}, {\"type\":\"assistant\",\"id\":\"m4\",\"time\":{\"created\":4},\"content\":[{\"type\":\"text\",\"text\":\"Done.\"}], \"error\":{\"type\":\"y\",\"message\":\"rate limited\"}}, {\"type\":\"idle\",\"id\":\"m5\",\"time\":{\"created\":5},\"outcome\":\"interrupted\"}, {\"type\":\"synthetic\",\"id\":\"m6\",\"time\":{\"created\":6},\"text\":\"long\\ntext\",\"description\":\"\"}, {\"type\":\"shell\",\"id\":\"m7\",\"time\":{\"created\":7},\"command\":\"ls\",\"status\":\"exited\",\"output\":{\"output\":\"a\\nb\\n\"}}, {\"type\":\"idle\",\"id\":\"m8\",\"time\":{\"created\":8},\"outcome\":\"succeeded\"}, {\"type\":\"assistant\",\"id\":\"m9\",\"time\":{\"created\":9},\"content\":[{\"type\":\"text\",\"text\":\"\"}]}]")) ?? 0
+    let (t, _): (str, Vec<(i64, i64, str)>) = transcript(d, m, 0, bj.NONE, false)
+    assert t.contains("## You\n\nfix the build\n\n")
+    assert t.contains("- **agent** plan\n")
+    assert std.text.count(t, "## OpenCode") == 2
+    assert t.contains("- **thinking** look at make (21 chars)\n")
+    assert t.contains("Reading the **Makefile**.\n\n")
+    assert t.contains("- **completed** `read Makefile`\n\n```\n1\n")
+    assert t.contains("8\n```\n(2 more lines)\n")
+    assert t.contains("- **error** `bash make 'x'`\n\n```\nexit 2\n```\n")
+    assert t.contains("- **running** `grep main`\n\n")
+    assert t.contains("- **completed** `todo`\n\n```\n ```\ninner\n ```\n```\n")
+    assert t.contains("Done.\n\n- **error** rate limited\n")
+    assert t.contains("- **interrupted** \n")
+    assert t.contains("- **note** long\n")
+    assert t.contains("## Shell\n\n```\n$ ls\na\nb\n```\n")
+    assert !t.contains("succeeded") && !t.contains("model-switched")
+    let (f, _): (str, Vec<(i64, i64, str)>) = transcript(d, m, TOOLS_FULL | REASONING, bj.NONE, false)
+    assert f.contains("9\n10\n```\n") && !f.contains("more lines")
+    assert f.contains("- **thinking**\n\nlook at make\nthen fix\n\n")
+    let tog: u32 = d.parse(std.bytes.of_str("{\"t1\":true}")) ?? 0
+    let (g, anc): (str, Vec<(i64, i64, str)>) = transcript(d, m, 0, tog, true)
+    assert g.contains("9\n10\n```\n") && !g.contains("(2 more lines)")
+    assert anc.len() == 4
+    assert anc[0] == (12, 27, "t1")
+    assert anchor_at(anc, 12) == .Some("t1")
+    assert anchor_at(anc, 26) == .Some("t1")
+    assert anchor_at(anc, 11) == .None
+    assert anchor_at(anc, 27) == .Some("t2")
+    assert anchor_at(anc, 10000) == .None
+    let (h, _): (str, Vec<(i64, i64, str)>) = transcript(d, m, TOOLS_FULL, tog, false)
+    assert h.contains("8\n```\n(2 more lines)\n")
+    let empty: u32 = d.parse(std.bytes.of_str("[]")) ?? 0
+    let (e, ea): (str, Vec<(i64, i64, str)>) = transcript(d, empty, 0, bj.NONE, false)
+    assert e.is_empty() && ea.is_empty()
+}
