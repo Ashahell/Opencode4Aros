@@ -39,7 +39,7 @@ B        := build/host
 # (blood/ocb_lock.c). Output goes to build/host-blood. The *_tsan programs stay C: they do not
 # use HOSTCFLAGS.
 BLOOD_BIN ?= $(HOME)/.blood/bin/blood
-BLOOD_SRC := blood/package.blood blood/ba.blood blood/bb.blood blood/bc.blood blood/bd.blood blood/be.blood blood/bf.blood blood/bj.blood blood/bl.blood blood/bg.blood blood/bk.blood blood/bm.blood blood/bn.blood blood/bo.blood blood/bp.blood blood/bq.blood blood/br.blood blood/bs.blood blood/bt.blood blood/bu.blood blood/bv.blood blood/bw.blood blood/bx.blood blood/by.blood blood/bz.blood
+BLOOD_SRC := blood/package.blood blood/ba.blood blood/bb.blood blood/bc.blood blood/bd.blood blood/be.blood blood/bf.blood blood/bj.blood blood/bl.blood blood/bg.blood blood/bk.blood blood/bm.blood blood/bn.blood blood/bo.blood blood/bp.blood blood/bq.blood blood/br.blood blood/bs.blood blood/bt.blood blood/bu.blood blood/bv.blood blood/bw.blood blood/bx.blood blood/by.blood blood/bz.blood blood/bh.blood
 ifeq ($(BLOOD),1)
 B          := build/host-blood
 HOSTCFLAGS += -DOC_BLOOD
@@ -151,7 +151,10 @@ $(B)/glue_net.o: blood/glue_net.c blood/ocb_lock.h ocore/include/oc_net.h $(BLOO
 $(B)/glue_worker.o: blood/glue_worker.c blood/ocb_lock.h $(BLOOD_OUT)/ocb.h | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -I$(BLOOD_OUT) -c $< -o $@
 
-$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/glue_lh5.o $(B)/glue_ws.o $(B)/glue_mfs.o $(B)/glue_mproc.o $(B)/glue_update.o $(B)/glue_why.o $(B)/glue_noise.o $(B)/glue_conn.o $(B)/glue_app.o $(B)/glue_view.o $(B)/glue_local.o $(B)/glue_form.o $(B)/glue_rt.o $(B)/glue_store.o $(B)/glue_rexx.o $(B)/glue_net.o $(B)/glue_worker.o $(B)/ocb_lock.o
+$(B)/glue_h2.o: blood/glue_h2.c blood/ocb_lock.h h2/h2_guard.h h2/h2_util.h $(BLOOD_OUT)/ocb.h | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -I$(BLOOD_OUT) -c $< -o $@
+
+$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/glue_lh5.o $(B)/glue_ws.o $(B)/glue_mfs.o $(B)/glue_mproc.o $(B)/glue_update.o $(B)/glue_why.o $(B)/glue_noise.o $(B)/glue_conn.o $(B)/glue_app.o $(B)/glue_view.o $(B)/glue_local.o $(B)/glue_form.o $(B)/glue_rt.o $(B)/glue_store.o $(B)/glue_rexx.o $(B)/glue_net.o $(B)/glue_worker.o $(B)/glue_h2.o $(B)/ocb_lock.o
 	rm -f $@ && ar rcs $@ $^
 
 # make BLOOD=1 blood-locktest: two tasks, one in the diff and one in the parser. The second
@@ -266,11 +269,11 @@ $(B)/test_h2_tree: tests/unit/test_h2_tree.c h2/h2_tree.c | $(B)
 $(B)/test_h2_oc: tests/unit/test_h2_oc.c h2/h2_oc.c h2/h2_tree.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -o $@
 
-$(B)/test_h2_guard: tests/unit/test_h2_guard.c h2/h2_guard.c h2/h2_util.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -o $@
+$(B)/test_h2_guard: tests/unit/test_h2_guard.c h2/h2_guard.c h2/h2_util.c $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
-$(B)/test_h2_prompts: tests/unit/test_h2_prompts.c h2/h2_prompts.c h2/h2_prompts_text.c h2/h2_util.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -o $@
+$(B)/test_h2_prompts: tests/unit/test_h2_prompts.c h2/h2_prompts.c h2/h2_prompts_text.c h2/h2_util.c $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
 # the Harness² modules the session programs share
 H2LIB    := h2/h2_seq.c h2/h2_par.c h2/h2_select.c h2/h2_lbench.c h2/h2_stage.c h2/h2_proposer.c h2/h2_srv.c h2/h2_context.c \
@@ -279,8 +282,8 @@ H2LIB    := h2/h2_seq.c h2/h2_par.c h2/h2_select.c h2/h2_lbench.c h2/h2_stage.c 
 H2CORE   := h2/h2_ledger.c h2/h2_context.c h2/h2_diff.c h2/h2_oc.c h2/h2_tree.c h2/h2_prompts_text.c h2/h2_util.c \
             h2/h2_lib.c h2/h2_report.c
 
-$(B)/test_h2_core: tests/unit/test_h2_core.c $(H2CORE) | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -lm -o $@
+$(B)/test_h2_core: tests/unit/test_h2_core.c $(H2CORE) $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -lm $(BLOOD_LINK) -o $@
 
 $(B)/h2run: h2/h2run.c h2/h2_srv.c h2/h2_guard.c h2/h2_util.c h2/h2_oc.c h2/h2_tree.c $(NET_SRC) ocore/src/oc_rt.c $(BLOOD_TEST) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lcurl -lpthread $(BLOOD_LINK) -o $@
@@ -294,11 +297,11 @@ $(B)/h2prop: h2/h2prop.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c $(BLOOD_TEST) | $
 $(B)/h2seq: h2/h2seq.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c $(BLOOD_TEST) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lm -lcurl -lpthread $(BLOOD_LINK) -o $@
 
-$(B)/test_h2_lib: tests/unit/test_h2_lib.c $(H2CORE) | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -lm -o $@
+$(B)/test_h2_lib: tests/unit/test_h2_lib.c $(H2CORE) $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -lm $(BLOOD_LINK) -o $@
 
-$(B)/test_h2_report: tests/unit/test_h2_report.c $(H2CORE) | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -lm -o $@
+$(B)/test_h2_report: tests/unit/test_h2_report.c $(H2CORE) $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Itests/unit $^ $(HOSTLIBS) -lm $(BLOOD_LINK) -o $@
 
 $(B)/h2par: h2/h2par.c $(H2LIB) $(NET_SRC) ocore/src/oc_rt.c $(BLOOD_TEST) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -Iocore/include $^ $(HOSTLIBS) -lm -lcurl -lpthread $(BLOOD_LINK) -o $@

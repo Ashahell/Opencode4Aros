@@ -1,0 +1,308 @@
+/// bh - the pure decisions of the Harness² harness (h2/): the install
+/// guard's path rule and cleanup command, and the string tools
+/// (strip, format, tidy, thousands) the prompts lean on. The JSON
+/// iteration, the growing buffer and the shell calls stay in C.
+namespace bh;
+
+/// Like h2_rel_safe: relative, no "." / ".." / empty segments.
+pub fn rel_safe(rel: [u8]) -> bool {
+    if rel.len() == 0 { return false }
+    let i: u64 = 0
+    loop {
+        let start: u64 = i
+        while i < rel.len() && rel[i] != 47 { i += 1 }
+        let n: u64 = i - start
+        if n == 0 { return false }
+        if n == 1 && rel[start] == 46 { return false }
+        if n == 2 && rel[start] == 46 && rel[start + 1] == 46 { return false }
+        if i >= rel.len() { return true }
+        i += 1
+    }
+}
+
+/// The byte length of the whitespace character at `s[i]`, or 0.
+pub fn ws_at(s: [u8], i: u64) -> u64 {
+    if i >= s.len() { return 0 }
+    let c: u8 = s[i]
+    if c == 32 || (c >= 9 && c <= 13) || (c >= 28 && c <= 31) { return 1 }
+    if s.len() - i >= 2 && c == 0xC2 && (s[i + 1] == 0x85 || s[i + 1] == 0xA0) { return 2 }
+    if s.len() - i >= 3 && c == 0xE1 && s[i + 1] == 0x9A && s[i + 2] == 0x80 { return 3 }
+    if s.len() - i >= 3 && c == 0xE2 && s[i + 1] == 0x80 && ((s[i + 2] >= 0x80 && s[i + 2] <= 0x8A) || s[i + 2] == 0xA8 || s[i + 2] == 0xA9 || s[i + 2] == 0xAF) { return 3 }
+    if s.len() - i >= 3 && c == 0xE2 && s[i + 1] == 0x81 && s[i + 2] == 0x9F { return 3 }
+    if s.len() - i >= 3 && c == 0xE3 && s[i + 1] == 0x80 && s[i + 2] == 0x80 { return 3 }
+    0
+}
+
+/// Like h2_strip: the byte range without leading/trailing whitespace.
+pub fn strip_range(s: [u8]) -> (u64, u64) {
+    let a: u64 = 0
+    while a < s.len() && ws_at(s, a) > 0 { a += ws_at(s, a) }
+    let e: u64 = s.len()
+    while e > a {
+        let p: u64 = e - 1
+        while p > a && (s[p] & 0xC0) == 0x80 { p -= 1 }
+        if ws_at(s, p) == 0 { break }
+        e = p
+    }
+    (a, e)
+}
+
+pub fn strip_b(s: [u8]) -> Vec<u8> {
+    let (a, e): (u64, u64) = strip_range(s)
+    let out: Vec<u8> = Vec.with_capacity<u8>(e - a)
+    for i in a..e { out.push(s[i]) }
+    out
+}
+
+/// Like h2_tidy: runs of 3+ newlines become 2, then strip, then one "\n".
+pub fn tidy_b(text: [u8]) -> Vec<u8> {
+    let work: Vec<u8> = Vec.with_capacity<u8>(text.len())
+    let i: u64 = 0
+    while i < text.len() {
+        if text[i] == 10 {
+            let r: u64 = 0
+            while i + r < text.len() && text[i + r] == 10 { r += 1 }
+            let n: u64 = if r >= 3 { 2 } else { r }
+            for _ in 0..n { work.push(10) }
+            i += r
+        } else {
+            work.push(text[i])
+            i += 1
+        }
+    }
+    let out: Vec<u8> = strip_b(work.view_of())
+    out.push(10)
+    out
+}
+
+/// Like h2_format: {name} from pairs, {{ and }} are braces.
+pub fn format_b(tpl: [u8], pairs: Vec<([u8], [u8])>) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity<u8>(tpl.len())
+    let i: u64 = 0
+    while i < tpl.len() {
+        if i + 1 < tpl.len() && tpl[i] == 123 && tpl[i + 1] == 123 { out.push(123); i += 2; continue }
+        if i + 1 < tpl.len() && tpl[i] == 125 && tpl[i + 1] == 125 { out.push(125); i += 2; continue }
+        if tpl[i] == 123 {
+            let j: u64 = i + 1
+            while j < tpl.len() && tpl[j] != 125 { j += 1 }
+            if j < tpl.len() {
+                let hit: bool = false
+                for pair in pairs {
+                    if pair.0.len() == j - i - 1 && pair.0 == tpl[i + 1..j] {
+                        for b in pair.1 { out.push(b) }
+                        i = j + 1
+                        hit = true
+                        break
+                    }
+                }
+                if hit { continue }
+            }
+        }
+        out.push(tpl[i])
+        i += 1
+    }
+    out
+}
+
+/// Like h2_sb_thousands: f"{n:,}" as bytes.
+pub fn thousands_b(n: i64) -> Vec<u8> {
+    let neg: bool = n < 0
+    let v: u64 = if neg { (-n).to_u64() } else { n.to_u64() }
+    let digits: Vec<u8> = Vec.new<u8>()
+    loop {
+        digits.push((48 + (v % 10).to_i64()).to_u8())
+        v /= 10
+        if v == 0 { break }
+    }
+    let out: Vec<u8> = Vec.with_capacity<u8>(digits.len() + 4)
+    if neg { out.push(45) }
+    let k: u64 = 0
+    while k < digits.len() {
+        if k > 0 && (digits.len() - k) % 3 == 0 { out.push(44) }
+        out.push(digits[digits.len() - 1 - k])
+        k += 1
+    }
+    out
+}
+
+/// Like quote in h2_guard.c: 'text' for sh, ' becomes '\''.
+pub fn quote_b(s: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = Vec.with_capacity<u8>(s.len() + 2)
+    out.push(39)
+    for b in s {
+        if b == 39 { out.push(39); out.push(92); out.push(39); out.push(39) }
+        else { out.push(b) }
+    }
+    out.push(39)
+    out
+}
+
+pub fn lt_bytes(a: [u8], b: [u8]) -> bool {
+    let n: u64 = if a.len() < b.len() { a.len() } else { b.len() }
+    for i in 0..n {
+        if a[i] != b[i] { return a[i] < b[i] }
+    }
+    a.len() < b.len()
+}
+
+pub fn slashes(s: [u8]) -> u64 {
+    let n: u64 = 0
+    for b in s { if b == 47 { n += 1 } }
+    n
+}
+
+/// Like h2_cleanup_command: rm the safe created files, then rmdir each
+/// parent directory they made, deepest first. Empty input: "true".
+pub fn cleanup_command(items: Vec<[u8]>) -> Vec<u8> {
+    if items.len() == 0 {
+        let out: Vec<u8> = Vec.new<u8>()
+        out.push(116u8); out.push(114); out.push(117); out.push(101)
+        return out
+    }
+    let out: Vec<u8> = Vec.new<u8>()
+    for b in [114u8, 109, 32, 102, 32, 45, 45] { out.push(b) }
+    let dirs: Vec<Vec<u8>> = Vec.new<Vec<u8>>()
+    for rel in items {
+        if !rel_safe(rel) { continue }
+        out.push(32)
+        for b in quote_b(rel) { out.push(b) }
+        let i: u64 = 0
+        while i < rel.len() {
+            if rel[i] == 47 {
+                let d: Vec<u8> = Vec.new<u8>()
+                for k in 0..i { d.push(rel[k]) }
+                let seen: bool = false
+                for x in dirs { if x.view_of() == d.view_of() { seen = true; break } }
+                if !seen { dirs.push(d) }
+            }
+            i += 1
+        }
+    }
+    let sorted: Vec<Vec<u8>> = Vec.new<Vec<u8>>()
+    while !dirs.is_empty() {
+        let best: u64 = 0
+        for k in 1..dirs.len() {
+            let a: Vec<u8> = dirs.get_cloned(best) ?? break
+            let b: Vec<u8> = dirs.get_cloned(k) ?? break
+            if slashes(b.view_of()) > slashes(a.view_of()) || (slashes(b.view_of()) == slashes(a.view_of()) && lt_bytes(b.view_of(), a.view_of())) { best = k }
+        }
+        sorted.push(dirs.get_cloned(best) ?? break)
+        let rest: Vec<Vec<u8>> = Vec.new<Vec<u8>>()
+        for k in 0..dirs.len() {
+            if k != best { rest.push(dirs.get_cloned(k) ?? break) }
+        }
+        dirs = rest
+    }
+    for d in sorted {
+        for b in [59u8, 32, 114, 109, 100, 105, 114, 32, 45, 45, 32] { out.push(b) }
+        for b in quote_b(d.view_of()) { out.push(b) }
+        for b in [32u8, 50, 47, 100, 101, 118, 47, 110, 117, 108, 108] { out.push(b) }
+    }
+    for b in [59u8, 32, 116, 114, 117, 101] { out.push(b) }
+    out
+}
+
+pub fn unpack_u32(p: [u8], at: u64) -> u64 {
+    (p[at].to_u64()) | (p[at + 1].to_u64() << 8) | (p[at + 2].to_u64() << 16) | (p[at + 3].to_u64() << 24)
+}
+
+pub fn unpack_items(p: [u8]) -> Vec<[u8]> {
+    let items: Vec<[u8]> = Vec.new<[u8]>()
+    if p.len() < 4 { return items }
+    let n: u64 = unpack_u32(p, 0)
+    let at: u64 = 4
+    for _ in 0..n {
+        if p.len() - at < 4 { break }
+        let len: u64 = unpack_u32(p, at)
+        at += 4
+        if p.len() - at < len { break }
+        items.push(p[at..at + len])
+        at += len
+    }
+    items
+}
+
+pub fn unpack_pairs(p: [u8]) -> Vec<([u8], [u8])> {
+    let pairs: Vec<([u8], [u8])> = Vec.new<([u8], [u8])>()
+    if p.len() < 4 { return pairs }
+    let n: u64 = unpack_u32(p, 0)
+    let at: u64 = 4
+    for _ in 0..n {
+        if p.len() - at < 4 { break }
+        let nl: u64 = unpack_u32(p, at)
+        at += 4
+        if p.len() - at < nl { break }
+        let name: [u8] = p[at..at + nl]
+        at += nl
+        if p.len() - at < 4 { break }
+        let vl: u64 = unpack_u32(p, at)
+        at += 4
+        if p.len() - at < vl { break }
+        pairs.push((name, p[at..at + vl]))
+        at += vl
+    }
+    pairs
+}
+
+pub fn fill_out(bytes: Vec<u8>, mut out: [u8]) -> i64 {
+    if bytes.len() > out.len() { return bytes.len().to_i64() }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    bytes.len().to_i64()
+}
+
+@export("bh_rel_safe")
+pub fn bh_rel_safe(rel: [u8]) -> i64 { if rel_safe(rel) { 1 } else { 0 } }
+
+@export("bh_strip")
+pub fn bh_strip(s: [u8], mut out: [u8]) -> i64 { fill_out(strip_b(s), mut out) }
+
+@export("bh_tidy")
+pub fn bh_tidy(s: [u8], mut out: [u8]) -> i64 { fill_out(tidy_b(s), mut out) }
+
+@export("bh_format")
+pub fn bh_format(tpl: [u8], packed: [u8], mut out: [u8]) -> i64 { fill_out(format_b(tpl, unpack_pairs(packed)), mut out) }
+
+@export("bh_thousands")
+pub fn bh_thousands(n: i64, mut out: [u8]) -> i64 { fill_out(thousands_b(n), mut out) }
+
+@export("bh_cleanup")
+pub fn bh_cleanup(packed: [u8], mut out: [u8]) -> i64 { fill_out(cleanup_command(unpack_items(packed)), mut out) }
+
+test "rel_safe follows test_h2_guard" {
+    assert rel_safe([65, 71, 69, 78, 84, 83, 46, 109, 100])
+    assert rel_safe([46, 111, 112, 101, 110, 99, 111, 100, 101, 47, 115, 107, 105, 108, 108, 115, 47, 97, 47, 83, 75, 73, 76, 76, 46, 109, 100])
+    assert !rel_safe([47, 101, 116, 99, 47, 112, 97, 115, 115, 119, 100])
+    assert !rel_safe([46, 46, 47, 65, 71, 69, 78, 84, 83, 46, 109, 100])
+    assert !rel_safe([97, 47, 47, 98])
+    assert !rel_safe([46, 47, 97])
+    assert !rel_safe([])
+    assert !rel_safe([97, 47])
+}
+
+test "strip drops ASCII and Unicode whitespace" {
+    assert strip_b([32, 32, 97, 98, 32]) == [97, 98]
+    assert strip_b([0xC2, 0xA0, 97, 0xC2, 0xA0]) == [97]
+    assert strip_b([97]) == [97]
+}
+
+test "tidy collapses newline runs and adds one trailing newline" {
+    assert tidy_b([97, 10, 10, 10, 10, 98]) == [97, 10, 10, 98, 10]
+    assert tidy_b([97, 10, 98]) == [97, 10, 98, 10]
+}
+
+test "format substitutes names and braces" {
+    assert format_b([123, 97, 125, 32, 123, 123, 125], [([97], [49]), ([98], [50])]) == [49, 32, 123, 125]
+    assert format_b([123, 122, 125], [([97], [49])]) == [123, 122, 125]
+}
+
+test "thousands groups digits" {
+    assert thousands_b(1234567) == [49, 44, 50, 51, 52, 44, 53, 54, 55]
+    assert thousands_b(-42) == [45, 52, 50]
+    assert thousands_b(0) == [48]
+}
+
+test "cleanup removes safe files, deepest directories first" {
+    let items: Vec<[u8]> = [[97, 47, 98, 46, 116, 120, 116], [97, 47, 98, 47, 99, 46, 116, 120, 116], [46, 46, 47, 120]]
+    assert cleanup_command(items) == [114, 109, 32, 102, 32, 45, 45, 32, 39, 97, 47, 98, 46, 116, 120, 116, 39, 32, 39, 97, 47, 98, 47, 99, 46, 116, 120, 116, 39, 59, 32, 114, 109, 100, 105, 114, 32, 45, 45, 32, 39, 97, 47, 98, 39, 32, 50, 47, 100, 101, 118, 47, 110, 117, 108, 108, 59, 32, 114, 109, 100, 105, 114, 32, 45, 45, 32, 39, 97, 39, 32, 50, 47, 100, 101, 118, 47, 110, 117, 108, 108, 59, 32, 116, 114, 117, 101]
+    assert cleanup_command([]) == [116, 114, 117, 101]
+}

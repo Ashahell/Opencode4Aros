@@ -40,6 +40,7 @@ void h2_sb_printf(h2_sb *b, const char *fmt, ...)
 
 char *h2_sb_take(h2_sb *b) { if (!b->p) h2_sb_putn(b, "", 0); return b->p; }
 
+#ifndef OC_BLOOD
 /* the byte length of the whitespace character (str.isspace) at s, or 0 */
 static size_t ws_at(const char *s, const char *end)
 {
@@ -94,6 +95,8 @@ char *h2_format(const char *tpl, int n, const char *const *names, const char *co
     return h2_sb_take(&b);
 }
 
+#endif /* OC_BLOOD */
+
 void h2_join(h2_sb *b, const char *sep, int n, const char *const *parts)
 {
     for (int i = 0; i < n; i++) {
@@ -102,6 +105,7 @@ void h2_join(h2_sb *b, const char *sep, int n, const char *const *parts)
     }
 }
 
+#ifndef OC_BLOOD
 char *h2_tidy(char *text)
 {
     h2_sb b = { 0 };
@@ -122,7 +126,9 @@ char *h2_tidy(char *text)
     free(s);
     return h2_sb_take(&o);
 }
+#endif /* OC_BLOOD */
 
+#ifndef OC_BLOOD
 void h2_sb_thousands(h2_sb *b, long n)
 {
     char t[32];
@@ -134,3 +140,4 @@ void h2_sb_thousands(h2_sb *b, long n)
         h2_sb_putn(b, t + i, 1);
     }
 }
+#endif /* OC_BLOOD */

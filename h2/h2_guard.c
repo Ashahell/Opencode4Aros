@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef OC_BLOOD
 int h2_rel_safe(const char *rel)
 {
     if (!rel || !*rel || *rel == '/') return 0;
@@ -16,6 +17,7 @@ int h2_rel_safe(const char *rel)
         s++;
     }
 }
+#endif /* OC_BLOOD */
 
 json_t *h2_collisions(const json_t *files, const json_t *existing)
 {
@@ -52,6 +54,7 @@ char *h2_fence_config(const char *ws)
     return s;
 }
 
+#ifndef OC_BLOOD
 /* 'text' for sh: ' becomes '\'' */
 static void quote(h2_sb *b, const char *s, size_t n)
 {
@@ -108,3 +111,4 @@ char *h2_cleanup_command(const json_t *created)
     json_decref(dirs);
     return h2_sb_take(&b);
 }
+#endif /* OC_BLOOD */
