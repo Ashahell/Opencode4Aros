@@ -141,6 +141,7 @@ int oc_event_merge(json_t *prev, json_t *next)
 #endif /* OC_BLOOD */
 #endif /* OC_BLOOD */
 
+#ifndef OC_BLOOD
 void oc_evq_init(oc_evq *q, int limit)
 {
     memset(q, 0, sizeof *q);
@@ -193,6 +194,9 @@ void oc_evq_clear(oc_evq *q)
 }
 
 void oc_evq_free(oc_evq *q) { oc_evq_clear(q); }
+
+int oc_evq_has_cur(const oc_evq *q) { return q->cur && json_array_size(q->cur); }
+#endif /* OC_BLOOD */
 
 /* ------------------------------------------------------------------ connection policy */
 const oc_conn_opts oc_conn_defaults = { 10, 45000, 2000, 1000, 1000 };

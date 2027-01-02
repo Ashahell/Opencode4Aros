@@ -239,8 +239,12 @@ On 0.0.26 (2026-12-29): generated code for 7 other targets is unchanged. The 493
 
 **`oc_event_merge` is wired too** (`be_merge` + `glue_sse.c`). The batch queue stays in C. `make BLOOD=1 test` and `make test` pass, and `blood/aros.sh aros-x86_64-dell` passes.
 
+## Wiring pass 2, 2027-01-02
+
+The remaining pure halves are now wired too: `bp` signal/output/exit decisions, `bu` feed parse/message/cafile/safe_rel/crc16/le16/le32, `br.call_error` in `oc_call` (new `glue_rt.c`), the `by` JSON body builders, and the `be` batch queue as serialized JSON state (`oc_evq.blood_state`, stats cached in the struct). See `raw/port/2027-01-02-blood-wiring-2.md`. Verification: `blood test` 123 pass, `make BLOOD=1 test` and `make test` pass, `blood/aros.sh aros-x86_64-dell` passes (7 programs, `aros_lint` 0 ERR). Nothing was run on the Dell in this pass.
+
 ## Wiring state, 2027-01-02
 
-Everything pure and JSON-subtree-shaped is now wired into the `BLOOD=1` build (the `oc_view` helpers, transcript, history, anchor, OCUpdate args, `oc_local` document operations, `oc_form` rules, `oc_event_merge`). What is left is stateful: the session store (`bt.Store`) with its request queue and revision tracking, the store-backed rows/pickers/tab label, the ARexx decision and `br.call_error` (embedded in `oc_call`). The Blood FFI is stateless per call, so these need a Blood-side persistent store — the GUI front-end port. The batch queue (`oc_evq_*`) also stays in C: it owns `json_t*` state.
+Everything pure and JSON-subtree-shaped is now wired into the `BLOOD=1` build (the `oc_view` helpers, transcript, history, anchor, OCUpdate args, `oc_local` document operations, `oc_form` rules, `oc_event_merge`). What is left is stateful: the session store (`bt.Store`) with its request queue and revision tracking, the store-backed rows/pickers/tab label, and the ARexx decision. The Blood FFI is stateless per call, so these need a Blood-side persistent store snapshot.
 
 Findings from the pass: this system's jansson returns NULL from `json_dumps` for a bare string and from `json_loadb` for a bare scalar, so the glue escapes/loads those by hand; `bf_check` encodes failure as `-len` with the error text; `be_merge` returns the JSON length on a sizing call and 1 on the filling call. Verification: `blood test` 120 pass, `blood check` clean, `make BLOOD=1 test` and `make test` pass, `blood/aros.sh aros-x86_64-dell` passes (7 programs, `aros_lint` 0 ERR). Nothing was run on the Dell in this pass.

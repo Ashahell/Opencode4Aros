@@ -34,12 +34,20 @@ void oc_sse_free(oc_sse_parser *p);
 typedef struct oc_batch { json_t *events; struct oc_batch *next; } oc_batch;   /* events: array */
 
 typedef struct oc_evq {
-    json_t *cur;                      /* the batch being collected */
+    json_t *cur;                      /* the batch being collected (C build only) */
     oc_batch *head, *tail;
     int n, limit;                     /* batches queued, and the most the consumer may hold */
     int overflow;                     /* set when a flush found the queue full */
     uint64_t merged, events;
+    /* Under OC_BLOOD the queue is serialized state (blood/be.blood);
+     * the fields above stay as a cache, and these hold the state. */
+    unsigned char *blood_state;
+    size_t blood_state_len;
+    int blood_has_cur;                /* cur is non-empty, per the last stats */
 } oc_evq;
+
+/* Whether a batch is being collected (the cur check in the C build). */
+int oc_evq_has_cur(const oc_evq *q);
 
 void oc_evq_init(oc_evq *q, int limit);
 /* Adds one event (reference taken); merges it into the previous one when both continue

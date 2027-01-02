@@ -393,3 +393,138 @@ test "be_merge export follows oc_event_merge" {
     assert be_merge(std.bytes.of_str("{\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"s\",\"assistantMessageID\":\"m\",\"ordinal\":0,\"delta\":\"he\"}}"), std.bytes.of_str("{\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"s\",\"assistantMessageID\":\"m\",\"ordinal\":0,\"delta\":\"llo\"}}"), mut out) == 1
     assert be_merge(std.bytes.of_str("{\"type\":\"session.text.delta\",\"data\":{}}"), std.bytes.of_str("{\"type\":\"other\"}"), mut out) == 0
 }
+
+/// ---- The batch queue as serialized state (glue_sse.c): the C
+/// holds the state bytes; each call parses them, operates, and
+/// writes the new state back, plus six i64 stats (n, overflow,
+/// merged, events, has_cur, cur_len) for the C struct's cache.
+priv fn state_bytes(mut d: bj.Doc, q: Evq) -> Vec<u8> {
+    let root: u32 = d.obj()
+    d.set(root, "limit", d.int(q.limit))
+    d.set(root, "head", d.int(q.head.to_i64()))
+    d.set(root, "n", d.int(q.n))
+    d.set(root, "overflow", d.bool(q.overflow))
+    d.set(root, "merged", d.int(q.merged))
+    d.set(root, "events", d.int(q.events))
+    d.set(root, "cur", if q.cur != bj.NONE { q.cur } else { d.null() })
+    let batches: u32 = d.list()
+    for b in q.batches { d.push(batches, b) }
+    d.set(root, "batches", batches)
+    let bytes: std.bytes.Bytes = std.bytes.Bytes.new()
+    d.print(root, mut bytes)
+    std.bytes.of_str(bytes.to_str() ?? "null")
+}
+
+priv fn parse_state(bytes: [u8]) -> Option<(bj.Doc, Evq)> {
+    let d: bj.Doc = bj.Doc.new()
+    let root: u32 = d.parse(bytes) ?? return .None
+    if !d.is_obj(root) { return .None }
+    let cur: u32 = d.get(root, "cur")
+    let bl: u32 = d.get(root, "batches")
+    let batches: Vec<u32> = []
+    if d.is_list(bl) {
+        for i in 0..d.len(bl) { batches.push(d.at(bl, i)) }
+    }
+    .Some((d, Evq { cur: if d.is_list(cur) { cur } else { bj.NONE }, batches: batches,
+        head: if d.int_of(d.get(root, "head")) < 0 { 0 } else { d.int_of(d.get(root, "head")).to_u64() },
+        n: d.int_of(d.get(root, "n")), limit: d.int_of(d.get(root, "limit")),
+        overflow: d.is_true(d.get(root, "overflow")),
+        merged: d.int_of(d.get(root, "merged")), events: d.int_of(d.get(root, "events")) }))
+}
+
+priv fn write_state(mut out: [u8], bytes: Vec<u8>) -> i64 {
+    if bytes.len() > out.len() { return bytes.len().to_i64() }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    bytes.len().to_i64()
+}
+
+priv fn write_stats(mut stats: [u8], q: Evq) {
+    if stats.len() < 48 { return }
+    let vals: Vec<i64> = [q.n, if q.overflow { 1 } else { 0 }, q.merged, q.events,
+        if q.cur != bj.NONE { 1 } else { 0 }, 0]
+    // cur_len needs the Doc; filled by write_stats_len below.
+    for k in 0..6 {
+        for i in 0..8 { stats[k * 8 + i] = ((vals[k] >> (8 * i.to_i64())) & 0xff).to_u8() }
+    }
+}
+
+priv fn write_stats_len(mut stats: [u8], d: bj.Doc, q: Evq) {
+    write_stats(mut stats, q)
+    if stats.len() < 48 { return }
+    let cl: i64 = if q.cur != bj.NONE { d.len(q.cur).to_i64() } else { 0 }
+    for i in 0..8 { stats[40 + i] = ((cl >> (8 * i.to_i64())) & 0xff).to_u8() }
+}
+
+@export("be_evq_new")
+pub fn be_evq_new(limit: i64, mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    write_state(mut out, state_bytes(mut d, Evq.new(limit)))
+}
+
+@export("be_evq_push")
+pub fn be_evq_push(state: [u8], event: [u8], mut out_state: [u8], mut stats: [u8], mut flags: [u8]) -> i64 {
+    let (d, q): (bj.Doc, Evq) = parse_state(state) ?? return -1
+    let ev: u32 = d.parse(event) ?? return -1
+    let merged_before: i64 = q.merged
+    push(mut d, mut q, ev)
+    if flags.len() > 0 { flags[0] = if q.merged > merged_before { 1 } else { 0 } }
+    write_stats_len(mut stats, d, q)
+    write_state(mut out_state, state_bytes(mut d, q))
+}
+
+@export("be_evq_flush")
+pub fn be_evq_flush(state: [u8], mut out_state: [u8], mut stats: [u8], mut flags: [u8]) -> i64 {
+    let (d, q): (bj.Doc, Evq) = parse_state(state) ?? return -1
+    let rc: i64 = flush(d, mut q)
+    if flags.len() > 0 { flags[0] = if rc < 0 { 1 } else { 0 } }
+    write_stats_len(mut stats, d, q)
+    write_state(mut out_state, state_bytes(mut d, q))
+}
+
+@export("be_evq_pop")
+pub fn be_evq_pop(state: [u8], mut out_state: [u8], mut stats: [u8], mut out_batch: [u8]) -> i64 {
+    let (d, q): (bj.Doc, Evq) = parse_state(state) ?? return -1
+    let b: u32 = pop(mut q)
+    if b == bj.NONE { return -1 }
+    let bytes: std.bytes.Bytes = std.bytes.Bytes.new()
+    d.print(b, mut bytes)
+    let batch: Vec<u8> = std.bytes.of_str(bytes.to_str() ?? "[]")
+    write_stats_len(mut stats, d, q)
+    let new_state: Vec<u8> = state_bytes(mut d, q)
+    if batch.len() > out_batch.len() || new_state.len() > out_state.len() {
+        // Size-first: report both lengths, write nothing.
+        return (new_state.len().to_i64() << 32) | (batch.len().to_i64() & 0xffffffff)
+    }
+    for i in 0..batch.len() { out_batch[i] = batch[i] }
+    for i in 0..new_state.len() { out_state[i] = new_state[i] }
+    (new_state.len().to_i64() << 32) | (batch.len().to_i64() & 0xffffffff)
+}
+
+@export("be_evq_clear")
+pub fn be_evq_clear(state: [u8], mut out_state: [u8], mut stats: [u8]) -> i64 {
+    let (d, q): (bj.Doc, Evq) = parse_state(state) ?? return -1
+    clear(mut q)
+    write_stats_len(mut stats, d, q)
+    write_state(mut out_state, state_bytes(mut d, q))
+}
+
+test "evq state round-trips through bytes" {
+    let out: [u8; 1024] = [0; 1024]
+    let stats: [u8; 48] = [0; 48]
+    let flags: [u8; 1] = [0]
+    let n: i64 = be_evq_new(2, mut out)
+    assert n > 0
+    let state: Vec<u8> = out[0..n.to_u64()].to_vec()
+    let r: i64 = be_evq_push(state, std.bytes.of_str("{\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"s\",\"assistantMessageID\":\"m\",\"ordinal\":0,\"delta\":\"he\"}}"), mut out, mut stats, mut flags)
+    assert r > 0 && flags[0] == 0
+    let state2: Vec<u8> = out[0..r.to_u64()].to_vec()
+    let r2: i64 = be_evq_push(state2, std.bytes.of_str("{\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"s\",\"assistantMessageID\":\"m\",\"ordinal\":0,\"delta\":\"llo\"}}"), mut out, mut stats, mut flags)
+    assert r2 > 0 && flags[0] == 1
+    let state3: Vec<u8> = out[0..r2.to_u64()].to_vec()
+    let fr: i64 = be_evq_flush(state3, mut out, mut stats, mut flags)
+    assert fr > 0 && flags[0] == 0
+    let batch: [u8; 1024] = [0; 1024]
+    let pr: i64 = be_evq_pop(out[0..fr.to_u64()].to_vec(), mut out, mut stats, mut batch)
+    assert pr > 0 && (pr & 0xffffffff) > 0 && batch[0] == 91
+    assert be_evq_pop(out[0..(pr >> 32).to_u64()].to_vec(), mut out, mut stats, mut batch) == -1
+}

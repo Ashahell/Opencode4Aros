@@ -139,6 +139,193 @@ void oc_sse_free(oc_sse_parser *p)
     p->line_cap = p->data_cap = 0;
 }
 
+/* ---- oc_evq_* (blood/be.blood): the queue is serialized state
+ * bytes; the C struct keeps a stats cache. Each call sizes first,
+ * then fills. ---- */
+
+static int64_t evq_stat(const uint8_t *s, int k)
+{
+    int64_t v = 0;
+    for (int i = 0; i < 8; i++) v |= (int64_t)s[k * 8 + i] << (8 * i);
+    return v;
+}
+
+static void evq_apply_stats(oc_evq *q, const uint8_t *stats)
+{
+    q->n = (int)evq_stat(stats, 0);
+    q->overflow = evq_stat(stats, 1) != 0;
+    q->merged = (uint64_t)evq_stat(stats, 2);
+    q->events = (uint64_t)evq_stat(stats, 3);
+    q->blood_has_cur = evq_stat(stats, 4) != 0 && evq_stat(stats, 5) > 0;
+}
+
+static int evq_replace_state(oc_evq *q, const uint8_t *state, size_t len)
+{
+    unsigned char *p = malloc(len ? len : 1);
+    if (!p) return 0;
+    memcpy(p, state, len);
+    free(q->blood_state);
+    q->blood_state = p;
+    q->blood_state_len = len;
+    return 1;
+}
+
+void oc_evq_init(oc_evq *q, int limit)
+{
+    memset(q, 0, sizeof *q);
+    q->limit = limit > 0 ? limit : 256;
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = be_evq_new((int64_t)q->limit, (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r < 0) return;
+    unsigned char *p = malloc((size_t)r ? (size_t)r : 1);
+    if (!p) return;
+    ocb_enter();
+    int64_t r2 = be_evq_new((int64_t)q->limit, p, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != r) { free(p); return; }
+    q->blood_state = p;
+    q->blood_state_len = (size_t)r;
+}
+
+void oc_evq_push(oc_evq *q, json_t *ev)
+{
+    if (!ev) return;
+    if (!q->blood_state) { json_decref(ev); return; }
+    char *text = json_dumps(ev, 0);
+    json_decref(ev);
+    if (!text) return;
+    uint8_t stats[48], flags[1] = { 0 };
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = be_evq_push(q->blood_state, q->blood_state_len,
+                    (const uint8_t *)text, strlen(text),
+                    (uint8_t *)empty, 0, stats, sizeof stats, flags, sizeof flags);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r < 0) { free(text); return; }
+    unsigned char *p = malloc((size_t)r ? (size_t)r : 1);
+    if (!p) { free(text); return; }
+    ocb_enter();
+    int64_t r2 = be_evq_push(q->blood_state, q->blood_state_len,
+                             (const uint8_t *)text, strlen(text),
+                             p, (size_t)r, stats, sizeof stats, flags, sizeof flags);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    free(text);
+    if (trap != 0 || r2 != r) { free(p); return; }
+    evq_apply_stats(q, stats);
+    evq_replace_state(q, p, (size_t)r);
+    free(p);
+}
+
+int oc_evq_flush(oc_evq *q)
+{
+    if (!q->blood_state) return -1;
+    uint8_t stats[48], flags[1] = { 0 };
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = be_evq_flush(q->blood_state, q->blood_state_len,
+                     (uint8_t *)empty, 0, stats, sizeof stats, flags, sizeof flags);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r < 0) return -1;
+    unsigned char *p = malloc((size_t)r ? (size_t)r : 1);
+    if (!p) return -1;
+    ocb_enter();
+    int64_t r2 = be_evq_flush(q->blood_state, q->blood_state_len,
+                              p, (size_t)r, stats, sizeof stats, flags, sizeof flags);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != r) { free(p); return -1; }
+    evq_apply_stats(q, stats);
+    evq_replace_state(q, p, (size_t)r);
+    free(p);
+    return flags[0] ? -1 : 0;
+}
+
+oc_batch *oc_evq_pop(oc_evq *q)
+{
+    if (!q->blood_state) return NULL;
+    uint8_t stats[48];
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = be_evq_pop(q->blood_state, q->blood_state_len,
+                   (uint8_t *)empty, 0, stats, sizeof stats,
+                   (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r == -1) return NULL;
+    if (r < 0) return NULL;
+    size_t state_len = (size_t)(r >> 32);
+    size_t batch_len = (size_t)(r & 0xffffffff);
+    unsigned char *p = malloc(state_len ? state_len : 1);
+    char *batch = malloc(batch_len + 1);
+    if (!p || !batch) { free(p); free(batch); return NULL; }
+    ocb_enter();
+    int64_t r2 = be_evq_pop(q->blood_state, q->blood_state_len,
+                            p, state_len, stats, sizeof stats,
+                            (uint8_t *)batch, batch_len);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != r) { free(p); free(batch); return NULL; }
+    batch[batch_len] = 0;
+    json_t *events = json_loadb(batch, batch_len, 0, NULL);
+    free(batch);
+    if (!events) { free(p); return NULL; }
+    oc_batch *b = calloc(1, sizeof *b);
+    if (!b) { json_decref(events); free(p); return NULL; }
+    b->events = events;
+    evq_apply_stats(q, stats);
+    evq_replace_state(q, p, state_len);
+    free(p);
+    return b;
+}
+
+void oc_batch_free(oc_batch *b) { if (b) { json_decref(b->events); free(b); } }
+
+void oc_evq_clear(oc_evq *q)
+{
+    if (!q->blood_state) { q->overflow = 0; q->blood_has_cur = 0; return; }
+    uint8_t stats[48];
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = be_evq_clear(q->blood_state, q->blood_state_len,
+                     (uint8_t *)empty, 0, stats, sizeof stats);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r < 0) return;
+    unsigned char *p = malloc((size_t)r ? (size_t)r : 1);
+    if (!p) return;
+    ocb_enter();
+    int64_t r2 = be_evq_clear(q->blood_state, q->blood_state_len,
+                              p, (size_t)r, stats, sizeof stats);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    if (trap != 0 || r2 != r) { free(p); return; }
+    evq_apply_stats(q, stats);
+    evq_replace_state(q, p, (size_t)r);
+    free(p);
+}
+
+void oc_evq_free(oc_evq *q)
+{
+    oc_evq_clear(q);
+    free(q->blood_state);
+    q->blood_state = NULL;
+    q->blood_state_len = 0;
+}
+
+int oc_evq_has_cur(const oc_evq *q) { return q->blood_has_cur; }
+
 /* ---- oc_event_merge (blood/be.blood) ---- */
 
 int oc_event_merge(json_t *prev, json_t *next)

@@ -448,7 +448,7 @@ static void stream_tick(oc_net *n, int64_t now)
     if (now >= n->next_flush) {
         n->next_flush = now + n->conn.o.flush_ms;
         oc_lock_take(n->lock);
-        int had = n->evq.cur && json_array_size(n->evq.cur);
+        int had = oc_evq_has_cur(&n->evq);
         int rc = oc_evq_flush(&n->evq);
         if (rc == 0 && had) n->st.batches++;
         if (rc < 0) { n->st.overflows++; oc_evq_clear(&n->evq); }
@@ -506,7 +506,7 @@ static void net_main(oc_task *self, void *arg)
             int64_t dl = oc_conn_deadline(&n->conn);
             if (dl - now < wait) wait = (long)(dl - now);
             oc_lock_take(n->lock);
-            int pending = n->evq.cur && json_array_size(n->evq.cur);
+            int pending = oc_evq_has_cur(&n->evq);
             oc_lock_give(n->lock);
             if (pending && n->next_flush - now < wait) wait = (long)(n->next_flush - now);
         }
