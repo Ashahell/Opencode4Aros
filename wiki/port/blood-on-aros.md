@@ -367,3 +367,16 @@ See `raw/port/2027-01-02-blood-aros-runtime-files.md`. Next:
 `oc_ws`/`oc_net` frame and request decisions, then the pump, the
 worker and the Zune GUI — still blocked on socket/poll support in
 the runtime.
+
+## AROS runtime socket calls landed, 2027-01-02
+
+`~/Work/blood-aros` (`b5eb7e3b4`) now serves the socket calls over
+bsdsocket.library — `socket`/`connect`/`bind`/`listen`/`accept`/
+`send`/`recv`/`shutdown`/`setsockopt`/`getsockopt`/`getsockname`/
+`getpeername`/`poll` — translating Linux-shaped addresses and
+`poll` to `WaitSelect`. Verified build-only there (`aros/build-rt.sh`,
+`aros/tests/build.sh`, 7 programs, `aros_lint` 0 ERR) and here
+(`blood/aros.sh aros-x86_64-dell` PASS against the new runtime).
+See `raw/port/2027-01-02-blood-aros-runtime-sockets.md`. Next:
+`oc_ws`/`oc_net` frame and request decisions in Blood; the
+curl-driven pumps stay C, live-net tests only.
