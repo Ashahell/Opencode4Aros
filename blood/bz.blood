@@ -182,3 +182,60 @@ test "pending_forms, connection_word and classify follow the C" {
     assert classify([], "", Change { session: "x", what: TOUCH_STATUS }, true) == ALERT
     assert classify(["a"], "a", Change { session: "a", what: TOUCH_FORMS }, false) == (TABS | FORMS)
 }
+
+/// The remembered state of one session, as watch_session's [run, perms, forms].
+@derive(Copy)
+pub struct Watch {
+    pub run: bool
+    pub perms: u64
+    pub forms: u64
+}
+
+/// One alert, as alert() records it (session and title resolved in C).
+pub struct Alert {
+    pub kind: str
+    pub text: str
+}
+
+/// Like watch_session: (alerts in C order, the new remembered state).
+/// `prev` is None on the first look; `quiet` suppresses news then.
+/// `perms` is the session's permission array; `pending` is the count
+/// from pending_forms.
+pub fn watch(d: bj.Doc, prev: Option<Watch>, quiet: bool, what: u64, running: bool, perms: u32, pending: u64) -> (Vec<Alert>, Watch) {
+    let (was_run, was_p, was_f): (bool, u64, u64) = if prev is .Some(w) { (w.run, w.perms, w.forms) } else { (false, 0, 0) }
+    let np: u64 = if d.is_list(perms) { d.len(perms) } else { 0 }
+    let alerts: Vec<Alert> = []
+    if !quiet && what & TOUCH_STATUS != 0 && was_run && !running {
+        alerts.push(Alert { kind: "finished", text: "Finished its run." })
+    }
+    if !quiet && what & TOUCH_PERMS != 0 && np > was_p {
+        alerts.push(Alert { kind: "permission", text: "Asks to allow ${bv.permission(d, d.at(perms, np - 1))}" })
+    }
+    if !quiet && what & TOUCH_FORMS != 0 && pending > was_f {
+        alerts.push(Alert { kind: "question", text: "Has a question for you." })
+    }
+    (alerts, Watch { run: running, perms: np, forms: pending })
+}
+
+test "watch follows watch_session's alert rules" {
+    let d: bj.Doc = bj.Doc.new()
+    let one: u32 = d.parse(std.bytes.of_str("[{\"action\":\"read\",\"resources\":[\"a.txt\"]}]")) ?? 0
+    let two: u32 = d.parse(std.bytes.of_str("[{\"action\":\"read\",\"resources\":[\"a.txt\"]},{\"action\":\"write\",\"resources\":[\"b\",\"c\"]}]")) ?? 0
+    let (a1, w1): (Vec<Alert>, Watch) = watch(d, .None, false, TOUCH_STATUS, true, bj.NONE, 0)
+    assert a1.is_empty() && w1.run && w1.perms == 0
+    let (a2, w2): (Vec<Alert>, Watch) = watch(d, .Some(w1), false, TOUCH_STATUS, false, bj.NONE, 0)
+    assert a2.len() == 1 && a2[0].kind == "finished" && a2[0].text == "Finished its run."
+    let (a3, _): (Vec<Alert>, Watch) = watch(d, .Some(w2), false, TOUCH_PERMS, false, one, 0)
+    assert a3.len() == 1 && a3[0].kind == "permission" && a3[0].text == "Asks to allow read: a.txt"
+    let (a4, w4): (Vec<Alert>, Watch) = watch(d, .Some(Watch { run: false, perms: 1, forms: 0 }), false, TOUCH_PERMS, false, two, 0)
+    assert a4.len() == 1 && a4[0].text == "Asks to allow write: b, c"
+    assert w4.perms == 2
+    let (a5, _): (Vec<Alert>, Watch) = watch(d, .Some(Watch { run: false, perms: 0, forms: 0 }), false, TOUCH_FORMS, false, bj.NONE, 1)
+    assert a5.len() == 1 && a5[0].kind == "question"
+    let (a6, _): (Vec<Alert>, Watch) = watch(d, .None, true, TOUCH_STATUS | TOUCH_PERMS | TOUCH_FORMS, false, one, 1)
+    assert a6.is_empty()
+    let (a7, _): (Vec<Alert>, Watch) = watch(d, .Some(Watch { run: true, perms: 0, forms: 0 }), false, TOUCH_PERMS, true, one, 0)
+    assert a7.len() == 1 && a7[0].kind == "permission"
+    let (a8, _): (Vec<Alert>, Watch) = watch(d, .Some(Watch { run: true, perms: 1, forms: 0 }), false, TOUCH_STATUS, true, one, 0)
+    assert a8.is_empty()
+}
