@@ -274,3 +274,46 @@ test "safe_rel, crc16 and little-endian reads" {
     assert le16([0x34, 0x12]) == 0x1234
     assert le32([0x78, 0x56, 0x34, 0x12]) == 0x12345678
 }
+
+/// Like join: dir and rel with a '/' unless dir is empty or
+/// ends in ':' or '/'.
+pub fn join_path(dir: str, rel: str) -> str {
+    let sep: str = if dir.is_empty() || dir.byte(dir.len() - 1) == 58 || dir.byte(dir.len() - 1) == 47 { "" } else { "/" }
+    "${dir}${sep}${rel}"
+}
+
+/// Like oc_update_cafile: the configured ca, else DIR/cacert.pem
+/// when it exists, else None.
+pub fn cafile(ca: str, dir: str, exists: bool) -> Option<str> {
+    if !ca.is_empty() { return .Some(ca.clone()) }
+    if exists { .Some(join_path(dir, "cacert.pem")) } else { .None }
+}
+
+/// Like oc_update_message's layout: the header then k=v lines
+/// in the C's order. `notes_sha512` is the hex digest of the
+/// notes (SHA-512 stays in C). None when any value holds CR/LF.
+pub fn message(u: Update, notes_sha512: str) -> Option<str> {
+    let keys: Vec<str> = ["channel", "target", "version", "upstream_version", "host_min", "host_max", "url", "sha512", "size", "date", "notes_sha512"]
+    let vals: Vec<str> = [u.channel.clone(), u.target.clone(), u.version.clone(), u.upstream_version.clone(), u.host_min.clone(), u.host_max.clone(), u.url.clone(), u.sha512.clone(), "${u.size}", u.date.clone(), notes_sha512.clone()]
+    for v in vals {
+        if v.contains("\r") || v.contains("\n") { return .None }
+    }
+    let out: str = "opencode-aros-update/1\n"
+    for i in 0..keys.len() {
+        out = br.put(out, "${keys[i].clone()}=${vals[i].clone()}\n")
+    }
+    .Some(out)
+}
+
+test "join_path, cafile and message follow the C" {
+    assert join_path("PROGDIR:", "cacert.pem") == "PROGDIR:cacert.pem"
+    assert join_path("/w", "Update") == "/w/Update"
+    assert join_path("", "x") == "x"
+    assert cafile("/set/ca.pem", "/w", false) == .Some("/set/ca.pem")
+    assert cafile("", "/w", true) == .Some("/w/cacert.pem")
+    assert cafile("", "/w", false) == .None
+    let u: Update = Update { channel: "stable", target: "aros-x86_64", version: "1.0.5", upstream_version: "", host_min: "2.4.0", host_max: "", url: "http://h/a.lha", sha512: "ab", date: "01.01.2027", size: 42, notes: "", sig: [] }
+    assert message(u, "deadbeef") == .Some("opencode-aros-update/1\nchannel=stable\ntarget=aros-x86_64\nversion=1.0.5\nupstream_version=\nhost_min=2.4.0\nhost_max=\nurl=http://h/a.lha\nsha512=ab\nsize=42\ndate=01.01.2027\nnotes_sha512=deadbeef\n")
+    let bad: Update = Update { channel: "a\nb", target: "t", version: "1", upstream_version: "", host_min: "", host_max: "", url: "u", sha512: "s", date: "", size: 1, notes: "", sig: [] }
+    assert message(bad, "x") == .None
+}
