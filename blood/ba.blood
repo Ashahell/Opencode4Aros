@@ -1,0 +1,113 @@
+/// ba - the CLI decision halves of app/ocupdate.c: argument
+/// parsing, command validity, the start command, and the host
+/// range wording. The network, the update work and the process
+/// start stay in C, as with bt, bf, bo, br, bv, bm, bw, be, bs,
+/// bd, bu, bx, by, bz, bp and bq.
+namespace ba;
+
+/// What main's argument loop collects. `settings` are the
+/// key=value pairs for oc_update_cfg_set (keys lowercased);
+/// `error` is the C's failure message when parsing stops.
+pub struct Args {
+    pub cmd: Option<str>
+    pub dir: Option<str>
+    pub host: Option<str>
+    pub settings: Vec<(str, str)>
+    pub wait: bool
+    pub run: bool
+    pub error: Option<str>
+}
+
+priv fn lowercased(s: str) -> str {
+    let out: str = ""
+    for i in 0..s.len() {
+        let c: u8 = s.byte(i)
+        if c >= 65 && c <= 90 {
+            let b: std.bytes.Bytes = std.bytes.Bytes.new()
+            b.push_byte(c + 32)
+            out = br.put(out, b.into_str_lossy())
+        } else {
+            out = br.put(out, s[i..i + 1].clone())
+        }
+    }
+    out
+}
+
+priv fn same_ci(a: str, b: str) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        let x: u8 = a.byte(i)
+        let y: u8 = b.byte(i)
+        let xl: u8 = if x >= 65 && x <= 90 { x + 32 } else { x }
+        let yl: u8 = if y >= 65 && y <= 90 { y + 32 } else { y }
+        if xl != yl { return false }
+    }
+    true
+}
+
+/// Like main's argument loop over argv[1..].
+pub fn parse_args(argv: Vec<str>) -> Args {
+    let a: Args = Args { cmd: .None, dir: .None, host: .None, settings: [], wait: false, run: false, error: .None }
+    for arg in argv {
+        let eq: u64 = 0
+        while eq < arg.len() && arg.byte(eq) != 61 { eq += 1 }
+        if eq < arg.len() {
+            let key: str = lowercased(arg[..eq].clone())
+            let value: str = arg[eq + 1..].clone()
+            if key == "dir" { a.dir = .Some(value) }
+            else if key == "host" { a.host = .Some(value) }
+            else { a.settings.push((key, value)) }
+        } else if same_ci(arg, "WAIT") {
+            a.wait = true
+        } else if same_ci(arg, "RUN") {
+            a.run = true
+        } else if a.cmd == .None {
+            a.cmd = .Some(arg.clone())
+        } else {
+            a.error = .Some("unknown argument ${arg}")
+            return a
+        }
+    }
+    if a.cmd == .None { a.error = .Some("usage") }
+    a
+}
+
+/// Like main's command dispatch: STATUS, CHECK, FETCH, APPLY, ROLLBACK.
+pub fn valid_cmd(cmd: str) -> bool {
+    same_ci(cmd, "STATUS") || same_ci(cmd, "CHECK") || same_ci(cmd, "FETCH") ||
+        same_ci(cmd, "APPLY") || same_ci(cmd, "ROLLBACK")
+}
+
+/// Like run_app's command: "<dir>[sep]OpenCode", quoted.
+pub fn start_cmd(dir: str) -> str {
+    let sep: str = if !dir.is_empty() && (dir.byte(dir.len() - 1) == 58 || dir.byte(dir.len() - 1) == 47) { "" } else { "/" }
+    "\"${dir}${sep}OpenCode\""
+}
+
+/// Like main's STATUS host wording for oc_update_host_check's result.
+pub fn host_word(h: i64) -> str {
+    if h < 0 { "too old for this build" } else if h > 0 { "newer than this build knows" } else { "in range" }
+}
+
+test "parse_args follows ocupdate's argument loop" {
+    let a: Args = parse_args(["CHECK", "DIR=/w", "CHANNEL=beta", "WAIT", "host=2.4.0", "run"])
+    assert a.cmd == .Some("CHECK") && a.dir == .Some("/w") && a.host == .Some("2.4.0") && a.wait && a.run && a.error == .None
+    assert a.settings.len() == 1 && a.settings[0].0 == "channel" && a.settings[0].1 == "beta"
+    let b: Args = parse_args(["FEED=http://h/f.json", "APPLY"])
+    assert b.settings.len() == 1 && b.settings[0].0 == "feed" && b.cmd == .Some("APPLY")
+    let c: Args = parse_args(["STATUS", "EXTRA"])
+    assert c.error == .Some("unknown argument EXTRA")
+    let d: Args = parse_args(["WAIT"])
+    assert d.error == .Some("usage") && d.cmd == .None
+    let e: Args = parse_args(["check"])
+    assert e.cmd == .Some("check") && e.error == .None
+}
+
+test "valid_cmd, start_cmd and host_word follow the C" {
+    assert valid_cmd("STATUS") && valid_cmd("check") && valid_cmd("Fetch") && valid_cmd("APPLY") && valid_cmd("ROLLBACK")
+    assert !valid_cmd("BOGUS") && !valid_cmd("")
+    assert start_cmd("PROGDIR:") == "\"PROGDIR:OpenCode\""
+    assert start_cmd("/w") == "\"/w/OpenCode\""
+    assert start_cmd("/w/") == "\"/w/OpenCode\""
+    assert host_word(-1) == "too old for this build" && host_word(1) == "newer than this build knows" && host_word(0) == "in range"
+}
