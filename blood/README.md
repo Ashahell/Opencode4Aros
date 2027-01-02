@@ -49,6 +49,13 @@ query-pair replace/drop/append, escaping via `br.put_escaped`, tested against
 `tests/net/test_ws.c`; the socket code stays in C (curl, tasks, locks). It is
 wired in: `glue_ws.c` packs the C query pairs for the `bw_url` export, and
 `oc_ws_url` is left out of `oc_ws.c` under `OC_BLOOD`.
+`bu.blood` holds the `oc_update.c` pure halves: settings, feed URL, feed JSON,
+version comparison, host range, path safety and LHA byte helpers, tested
+against `tests/unit/test_update.c`; downloads, the signed message and
+verification stay in C. The string decisions (`oc_update_cfg_set`,
+`oc_update_feed_url`, `oc_version_cmp`, `oc_update_host_check`) are wired in
+via `glue_update.c` under `OC_BLOOD`, over byte cores so fuzz input never
+goes through `into_str_lossy`.
 `be.blood` holds the `oc_sse.c` batches and connection policy: delta merging
 over `bj.Doc`, the bounded batch queue, and the reconnect policy on a fake
 clock, tested against `tests/unit/test_sse.c`; the byte parser stays in `bs`

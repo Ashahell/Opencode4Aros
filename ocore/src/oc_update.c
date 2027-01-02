@@ -128,6 +128,8 @@ static int spit(const char *path, const char *text)
 #define OC_UPDATE_CHECK 1
 #endif
 
+/* In Blood under OC_BLOOD (blood/bu.blood + glue_update.c). */
+#ifndef OC_BLOOD
 int oc_update_cfg_set(oc_update_cfg *c, const char *k, const char *v)
 {
     if (!strcmp(k, "channel")) snprintf(c->channel, sizeof c->channel, "%s", v);
@@ -137,6 +139,8 @@ int oc_update_cfg_set(oc_update_cfg *c, const char *k, const char *v)
     else return -1;
     return 0;
 }
+
+#endif /* OC_BLOOD */
 
 void oc_update_cfg_load(oc_update_cfg *c)
 {
@@ -167,6 +171,7 @@ void oc_update_cfg_load(oc_update_cfg *c)
     fclose(f);
 }
 
+#ifndef OC_BLOOD
 void oc_update_feed_url(const oc_update_cfg *c, const char *target, char *out, size_t cap)
 {
     size_t n = 0;
@@ -180,6 +185,8 @@ void oc_update_feed_url(const oc_update_cfg *c, const char *target, char *out, s
     }
     out[n] = 0;
 }
+
+#endif /* OC_BLOOD */
 
 const char *oc_update_cafile(const oc_update_cfg *c, const char *dir, char *buf, size_t cap)
 {
@@ -277,6 +284,7 @@ int oc_update_verify(const oc_update *u, const uint8_t pub[32])
     return oc_ident_verify(pub, (const uint8_t *)m, n, u->sig) == 0;
 }
 
+#ifndef OC_BLOOD
 int oc_version_cmp(const char *a, const char *b)
 {
     while (*a || *b) {
@@ -295,7 +303,9 @@ int oc_version_cmp(const char *a, const char *b)
     }
     return 0;
 }
+#endif /* OC_BLOOD */
 
+#ifndef OC_BLOOD
 int oc_update_host_check(const char *min, const char *max, const char *server)
 {
     if (!server || !*server) return 0;
@@ -304,6 +314,8 @@ int oc_update_host_check(const char *min, const char *max, const char *server)
     if (max && *max && oc_version_cmp(server, max) >= 0) return 1;
     return 0;
 }
+
+#endif /* OC_BLOOD */
 
 int oc_sha512_file(const char *path, char hex[129])
 {

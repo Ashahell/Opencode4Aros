@@ -47,23 +47,29 @@ priv fn atoi(v: str) -> i64 {
     sign * n
 }
 
-/// Like oc_update_feed_url: {channel} and {target} substituted.
-pub fn feed_url(c: Cfg, target: str) -> str {
-    let out: str = ""
+/// Like oc_update_feed_url: {channel} and {target} substituted, over bytes.
+priv fn feed_url_b(feed: [u8], channel: [u8], target: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
     let i: u64 = 0
-    while i < c.feed.len() {
-        if c.feed[i..].starts_with("{channel}") {
-            out = br.put(out, c.channel)
+    while i < feed.len() {
+        if i + 9 <= feed.len() && feed[i] == 123 && feed[i + 8] == 125 && feed[i + 1] == 99 && feed[i + 2] == 104 && feed[i + 3] == 97 && feed[i + 4] == 110 && feed[i + 5] == 110 && feed[i + 6] == 101 && feed[i + 7] == 108 {
+            for b in channel { out.push(b) }
             i += 9
-        } else if c.feed[i..].starts_with("{target}") {
-            out = br.put(out, target)
+        } else if i + 8 <= feed.len() && feed[i] == 123 && feed[i + 7] == 125 && feed[i + 1] == 116 && feed[i + 2] == 97 && feed[i + 3] == 114 && feed[i + 4] == 103 && feed[i + 5] == 101 && feed[i + 6] == 116 {
+            for b in target { out.push(b) }
             i += 8
         } else {
-            out = br.put(out, c.feed[i..i + 1].clone())
+            out.push(feed[i])
             i += 1
         }
     }
     out
+}
+
+pub fn feed_url(c: Cfg, target: str) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_bytes(feed_url_b(std.bytes.of_str(c.feed), std.bytes.of_str(c.channel), std.bytes.of_str(target)))
+    b.into_str_lossy()
 }
 
 /// One feed entry, as oc_update. sig is the decoded 64 bytes.
@@ -145,48 +151,57 @@ pub fn parse(mut d: bj.Doc, text: str) -> (Option<Update>, str) {
 }
 
 /// Like oc_version_cmp: dotted versions, a suffix sorts before the
-/// plain release.
-pub fn version_cmp(a: str, b: str) -> i64 {
+/// plain release. Over bytes, so arbitrary input compares as in C.
+priv fn version_cmp_b(a: [u8], b: [u8]) -> i64 {
     let i: u64 = 0
     let j: u64 = 0
     while i < a.len() || j < b.len() {
         let x: i64 = 0
-        while i < a.len() && a.byte(i) >= 48 && a.byte(i) <= 57 {
-            x = x * 10 + (a.byte(i).to_i64() - 48)
+        while i < a.len() && a[i] >= 48 && a[i] <= 57 {
+            x = x * 10 + (a[i].to_i64() - 48)
             i += 1
         }
         let y: i64 = 0
-        while j < b.len() && b.byte(j) >= 48 && b.byte(j) <= 57 {
-            y = y * 10 + (b.byte(j).to_i64() - 48)
+        while j < b.len() && b[j] >= 48 && b[j] <= 57 {
+            y = y * 10 + (b[j].to_i64() - 48)
             j += 1
         }
         if x != y { return if x < y { -1 } else { 1 } }
-        let sa: bool = i < a.len() && a.byte(i) != 46
-        let sb: bool = j < b.len() && b.byte(j) != 46
+        let sa: bool = i < a.len() && a[i] != 46
+        let sb: bool = j < b.len() && b[j] != 46
         if sa || sb {
             if sa && sb {
-                let ra: str = a[i..].clone()
-                let rb: str = b[j..].clone()
-                return if ra < rb { -1 } else if ra > rb { 1 } else { 0 }
+                let n: u64 = if a.len() - i < b.len() - j { a.len() - i } else { b.len() - j }
+                for k in 0..n {
+                    if a[i + k] != b[j + k] { return if a[i + k] < b[j + k] { -1 } else { 1 } }
+                }
+                return if a.len() - i == b.len() - j { 0 } else if a.len() - i < b.len() - j { -1 } else { 1 }
             }
             return if sa { -1 } else { 1 }
         }
-        if i < a.len() && a.byte(i) == 46 { i += 1 }
-        if j < b.len() && b.byte(j) == 46 { j += 1 }
+        if i < a.len() && a[i] == 46 { i += 1 }
+        if j < b.len() && b[j] == 46 { j += 1 }
     }
     0
 }
 
+pub fn version_cmp(a: str, b: str) -> i64 { version_cmp_b(std.bytes.of_str(a), std.bytes.of_str(b)) }
+
 /// Like oc_update_host_check: -1 too old, 1 too new, 0 in range (or no
-/// bounds or no server). A leading "v" is skipped.
-pub fn host_check(min: str, max: str, server: Option<str>) -> i64 {
+/// bounds or no server). A leading "v" is skipped. Over bytes.
+priv fn host_check_b(min: [u8], max: [u8], server: Option<[u8]>) -> i64 {
     if server is .Some(sv) {
-        let v: str = if !sv.is_empty() && sv.byte(0) == 118 { sv[1..].clone() } else { sv.clone() }
         if sv.is_empty() { return 0 }
-        if !min.is_empty() && version_cmp(v, min) < 0 { return -1 }
-        if !max.is_empty() && version_cmp(v, max) >= 0 { return 1 }
+        let v: [u8] = if sv[0] == 118 { sv[1..] } else { sv }
+        if !min.is_empty() && version_cmp_b(v, min) < 0 { return -1 }
+        if !max.is_empty() && version_cmp_b(v, max) >= 0 { return 1 }
     }
     0
+}
+
+pub fn host_check(min: str, max: str, server: Option<str>) -> i64 {
+    host_check_b(std.bytes.of_str(min), std.bytes.of_str(max),
+        if server is .Some(sv) { .Some(std.bytes.of_str(sv)) } else { .None })
 }
 
 /// Like safe_rel: no empty parts, ".", "..", ":", backslash, ".files",
@@ -316,4 +331,72 @@ test "join_path, cafile and message follow the C" {
     assert message(u, "deadbeef") == .Some("opencode-aros-update/1\nchannel=stable\ntarget=aros-x86_64\nversion=1.0.5\nupstream_version=\nhost_min=2.4.0\nhost_max=\nurl=http://h/a.lha\nsha512=ab\nsize=42\ndate=01.01.2027\nnotes_sha512=deadbeef\n")
     let bad: Update = Update { channel: "a\nb", target: "t", version: "1", upstream_version: "", host_min: "", host_max: "", url: "u", sha512: "s", date: "", size: 1, notes: "", sig: [] }
     assert message(bad, "x") == .None
+}
+
+/// ---- C interface (glue_update.c): the string decisions above,
+/// over bytes only, so arbitrary fuzz input never goes through
+/// into_str_lossy (which leaks its scratch buffer on invalid
+/// UTF-8). feed_url returns the needed length when `out` is too
+/// small and writes nothing, so the caller sizes first.
+priv fn atoi_b(v: [u8]) -> i64 {
+    let i: u64 = 0
+    while i < v.len() && (v[i] == 32 || v[i] == 9) { i += 1 }
+    let sign: i64 = 1
+    if i < v.len() && (v[i] == 43 || v[i] == 45) {
+        if v[i] == 45 { sign = -1 }
+        i += 1
+    }
+    let n: i64 = 0
+    while i < v.len() && v[i] >= 48 && v[i] <= 57 {
+        n = n * 10 + (v[i].to_i64() - 48)
+        i += 1
+    }
+    sign * n
+}
+
+priv fn eq_bytes(a: [u8], b: [u8]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() { if a[i] != b[i] { return false } }
+    true
+}
+
+@export("bu_version_cmp")
+pub fn bu_version_cmp(a: [u8], b: [u8]) -> i64 { version_cmp_b(a, b) }
+
+@export("bu_host_check")
+pub fn bu_host_check(min: [u8], max: [u8], has_server: i64, server: [u8]) -> i64 {
+    host_check_b(min, max, if has_server != 0 { .Some(server) } else { .None })
+}
+
+/// 0 unknown, 1 channel, 2 feed, 3 ca, 4 check (as oc_update_cfg_set).
+@export("bu_cfg_field")
+pub fn bu_cfg_field(k: [u8]) -> i64 {
+    if eq_bytes(k, std.bytes.of_str("channel")) { 1 }
+    else if eq_bytes(k, std.bytes.of_str("feed")) { 2 }
+    else if eq_bytes(k, std.bytes.of_str("ca")) { 3 }
+    else if eq_bytes(k, std.bytes.of_str("check")) { 4 }
+    else { 0 }
+}
+
+@export("bu_cfg_check")
+pub fn bu_cfg_check(v: [u8]) -> i64 { if atoi_b(v) != 0 { 1 } else { 0 } }
+
+@export("bu_feed_url")
+pub fn bu_feed_url(feed: [u8], channel: [u8], target: [u8], mut out: [u8]) -> i64 {
+    let bytes: Vec<u8> = feed_url_b(feed, channel, target)
+    if bytes.len() > out.len() { return bytes.len().to_i64() }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    bytes.len().to_i64()
+}
+
+test "bu exports follow the C signatures" {
+    assert bu_version_cmp(std.bytes.of_str("1.0.5"), std.bytes.of_str("1.0.4")) == 1
+    assert bu_version_cmp(std.bytes.of_str("1.0"), std.bytes.of_str("1.0")) == 0
+    assert bu_host_check(std.bytes.of_str("2.4.0"), std.bytes.of_str(""), 1, std.bytes.of_str("2.3")) == -1
+    assert bu_host_check(std.bytes.of_str(""), std.bytes.of_str(""), 0, std.bytes.of_str("")) == 0
+    assert bu_cfg_field(std.bytes.of_str("channel")) == 1 && bu_cfg_field(std.bytes.of_str("nope")) == 0
+    assert bu_cfg_check(std.bytes.of_str("0")) == 0 && bu_cfg_check(std.bytes.of_str("2")) == 1
+    let out: [u8; 128] = [0; 128]
+    let r: i64 = bu_feed_url(std.bytes.of_str("https://x/{channel}/{target}.json"), std.bytes.of_str("stable"), std.bytes.of_str("aros-x86_64"), mut out)
+    assert r == 33 && out[10] == 115
 }
