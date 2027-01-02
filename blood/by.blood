@@ -210,3 +210,103 @@ test "file_url, named and prompt_body follow oc_app_prompt" {
     let plain: u32 = prompt_body(mut d, "hello", .None, [], [])
     assert d.get(plain, "files") == bj.NONE
 }
+
+/// Like oc_app_permit's decision check: "once", "always" or "reject".
+pub fn permit_decision_ok(decision: str) -> bool {
+    decision == "once" || decision == "always" || decision == "reject"
+}
+
+/// Like oc_app_permit's URL: session /permission/<escaped request>/reply.
+pub fn permit_url(selected: str, request: str) -> str {
+    session_path(selected, "/permission/${br.put_escaped("", request)}/reply")
+}
+
+/// Like oc_app_permit's body: {"decision"}.
+pub fn permit_body(mut d: bj.Doc, decision: str) -> u32 {
+    let b: u32 = d.obj()
+    d.set(b, "decision", d.str(decision))
+    b
+}
+
+/// Like oc_app_relist's URL: /api/session with limit, order,
+/// parentID, archived, then directory (location wins) or project,
+/// then search.
+pub fn relist_url(location: str, project: str, search: str) -> str {
+    let (u, f): (str, bool) = br.query("/api/session", true, "limit", .Some("200"))
+    let (u2, f2): (str, bool) = br.query(u, f, "order", .Some("desc"))
+    let (u3, f3): (str, bool) = br.query(u2, f2, "parentID", .Some("null"))
+    let (u4, f4): (str, bool) = br.query(u3, f3, "archived", .Some("false"))
+    let (u5, f5): (str, bool) = if !location.is_empty() {
+        br.query(u4, f4, "directory", .Some(location.clone()))
+    } else if !project.is_empty() {
+        br.query(u4, f4, "project", .Some(project.clone()))
+    } else {
+        (u4, f4)
+    }
+    if search.is_empty() { u5 } else { br.query(u5, f5, "search", .Some(search.clone())).0 }
+}
+
+/// Like oc_app_mcp's URL: /api/experimental/mcp/<escaped server>/(connect|disconnect).
+pub fn mcp_url(server: str, connect: bool, dir: str) -> str {
+    let u: str = br.put(br.put_escaped("/api/experimental/mcp/", server), if connect { "/connect" } else { "/disconnect" })
+    br.query(u, true, "location[directory]", .Some(dir.clone())).0
+}
+
+/// Like oc_app_list_dir's URL: /api/fs/list, path only when set.
+pub fn list_dir_url(dir: str, path: Option<str>) -> str {
+    let (u, f): (str, bool) = br.query("/api/fs/list", true, "location[directory]", .Some(dir.clone()))
+    br.query(u, f, "path", path).0
+}
+
+/// Like oc_app_read_file's URL: /api/fs/read/<escaped path without
+/// leading slashes>, via file_url's escaping.
+pub fn read_file_url(dir: str, path: str) -> str {
+    let u: str = file_url("", path)
+    let rel: u64 = 7   // past "file://"
+    while rel < u.len() && u.byte(rel) == 47 { rel += 1 }
+    let (q, _): (str, bool) = br.query(br.put("/api/fs/read/", u[rel..].clone()), true, "location[directory]", .Some(dir.clone()))
+    q
+}
+
+/// Like oc_app_set_agent's body: {"agent"}.
+pub fn agent_body(mut d: bj.Doc, agent: str) -> u32 {
+    let b: u32 = d.obj()
+    d.set(b, "agent", d.str(agent))
+    b
+}
+
+/// Like oc_app_last_turn: the id of the last user message, None when
+/// there is none or it has no string id.
+pub fn last_turn(d: bj.Doc, messages: u32) -> Option<str> {
+    let i: u64 = d.len(messages)
+    while i > 0 {
+        i -= 1
+        let m: u32 = d.at(messages, i)
+        if d.text(d.get(m, "type")) == "user" {
+            let id: u32 = d.get(m, "id")
+            return if d.is_str(id) { .Some(d.text(id)) } else { .None }
+        }
+    }
+    .None
+}
+
+test "permit, relist, mcp and file URLs follow oc_app" {
+    assert permit_decision_ok("once") && permit_decision_ok("always") && permit_decision_ok("reject") && !permit_decision_ok("never")
+    assert permit_url("ses 1", "req/1") == "/api/session/ses%201/permission/req%2F1/reply"
+    let d: bj.Doc = bj.Doc.new()
+    let pb: u32 = permit_body(mut d, "always")
+    assert d.text(d.get(pb, "decision")) == "always"
+    assert relist_url("/w", "p", "q") == "/api/session?limit=200&order=desc&parentID=null&archived=false&directory=%2Fw&search=q"
+    assert relist_url("", "p", "") == "/api/session?limit=200&order=desc&parentID=null&archived=false&project=p"
+    assert relist_url("", "", "") == "/api/session?limit=200&order=desc&parentID=null&archived=false"
+    assert mcp_url("srv 1", true, "/w") == "/api/experimental/mcp/srv%201/connect?location%5Bdirectory%5D=%2Fw"
+    assert mcp_url("srv", false, "/w").contains("/disconnect")
+    assert list_dir_url("/w", .Some("sub")) == "/api/fs/list?location%5Bdirectory%5D=%2Fw&path=sub"
+    assert list_dir_url("/w", .None) == "/api/fs/list?location%5Bdirectory%5D=%2Fw"
+    assert read_file_url("/w", "/a b/c.txt") == "/api/fs/read/a%20b/c.txt?location%5Bdirectory%5D=%2Fw"
+    let ab: u32 = agent_body(mut d, "build")
+    assert d.text(d.get(ab, "agent")) == "build"
+    let m: u32 = d.parse(std.bytes.of_str("[{\"type\":\"user\",\"id\":\"u1\"},{\"type\":\"assistant\"},{\"type\":\"user\",\"id\":\"u2\"}]")) ?? 0
+    assert last_turn(d, m) == .Some("u2")
+    assert last_turn(d, bj.NONE) == .None
+}
