@@ -98,6 +98,65 @@ pub fn url(base: str, path: Option<str>, query: Vec<(str, Option<str>)>) -> Opti
     .Some(out)
 }
 
+/// ---- C interface (glue_ws.c): `url` over bytes. The query is a
+/// packed buffer of u32-LE length-prefixed entries (key, then value,
+/// 0xFFFFFFFF for an absent value), as the glue packs the C's flat
+/// NULL-terminated pairs. Returns the result length, -1 for a bad
+/// base or malformed query; when `out` is too small, returns the
+/// needed length and writes nothing, so the caller sizes first.
+priv fn lossy(s: [u8]) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_bytes(s)
+    b.into_str_lossy()
+}
+
+priv fn u32_at(s: [u8], at: u64) -> Option<u32> {
+    if at + 4 > s.len() { return .None }
+    .Some((s[at].to_u32() | (s[at + 1].to_u32() << 8) | (s[at + 2].to_u32() << 16) | (s[at + 3].to_u32() << 24)))
+}
+
+priv fn parse_packed(s: [u8]) -> Option<Vec<(str, Option<str>)>> {
+    let pairs: Vec<(str, Option<str>)> = []
+    let at: u64 = 0
+    while at < s.len() {
+        let kl: u32 = u32_at(s, at) ?? return .None
+        at += 4
+        if at + kl.to_u64() > s.len() { return .None }
+        let key: str = lossy(s[at..at + kl.to_u64()])
+        at += kl.to_u64()
+        let vl: u32 = u32_at(s, at) ?? return .None
+        at += 4
+        if vl == 4294967295 {
+            pairs.push((key, .None))
+        } else {
+            if at + vl.to_u64() > s.len() { return .None }
+            pairs.push((key, .Some(lossy(s[at..at + vl.to_u64()]))))
+            at += vl.to_u64()
+        }
+    }
+    .Some(pairs)
+}
+
+@export("bw_url")
+pub fn bw_url(base: [u8], path: [u8], query: [u8], mut out: [u8]) -> i64 {
+    let pairs: Vec<(str, Option<str>)> = parse_packed(query) ?? return -1
+    let r: Option<str> = url(lossy(base), .Some(lossy(path)), pairs)
+    let s: str = r ?? return -1
+    if s.len() > out.len() { return s.len().to_i64() }
+    let bytes: Vec<u8> = std.bytes.of_str(s)
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    s.len().to_i64()
+}
+
+test "bw_url export follows the C, and sizes first" {
+    let out: [u8; 128] = [0; 128]
+    let r: i64 = bw_url(std.bytes.of_str("http://h:1"), std.bytes.of_str("api/ws"), std.bytes.of_str(""), mut out)
+    assert r == 15 && out[0] == 119 && out[2] == 58 && out[14] == 115
+    let small: [u8; 4] = [0; 4]
+    assert bw_url(std.bytes.of_str("http://h:1"), std.bytes.of_str("api/ws"), std.bytes.of_str(""), mut small) == 15
+    assert bw_url(std.bytes.of_str("ftp://h"), std.bytes.of_str("p"), std.bytes.of_str(""), mut out) == -1
+}
+
 test "url follows test_ws's urls cases" {
     assert url("http://h:1", .Some("api/pty/x/connect"), [("ticket", .Some("a b&c"))]) == .Some("ws://h:1/api/pty/x/connect?ticket=a%20b%26c")
     assert url("https://h/pre?k=1&x=y&k=3", .Some("p"), [("k", .Some("2")), ("z", .Some("9"))]) == .Some("wss://h/pre/p?k=2&x=y&z=9")

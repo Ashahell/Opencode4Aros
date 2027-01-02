@@ -50,15 +50,19 @@ for f in core unsupported; do "$AROS_CC" $AROS_CFLAGS -c "$F/rt/$f.c" -o "$D/rt_
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iapp -Iocore/include -I"$D" -c blood/glue_diff.c -o "$D/glue_diff.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$AROS_DEPS/include" -I"$D" -c blood/glue_sse.c -o "$D/glue_sse.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iblood -I"$D" -c blood/glue_lh5.c -o "$D/glue_lh5.o"
+"$AROS_CC" $AROS_CFLAGS -Wall -Wextra -Iocore/include -I"$D" -c blood/glue_ws.c -o "$D/glue_ws.o"
 "$AROS_CC" $AROS_CFLAGS -Wall -Wextra -c blood/ocb_lock.c -o "$D/ocb_lock.o"
 "$AROS_CC" $AROS_CFLAGS $INC $REF -c ocore/src/oc_sse.c -o "$D/ref.o"
 # libocore.a holds the C oc_update.o, so the -DOC_BLOOD one (the decoder out, the calls
 # renamed to the glue's oc_lh5_unpack) goes before the library and its member is never pulled
 # in; glue and ref come before libocore.a for the same reason with oc_sse.o
 "$AROS_CC" $AROS_CFLAGS $INC -DOC_BLOOD -c ocore/src/oc_update.c -o "$D/oc_update.o"
+# likewise for oc_ws: the -DOC_BLOOD one (URL builder out) goes before
+# libocore, so its member is never pulled and glue_ws is the only oc_ws_url
+"$AROS_CC" $AROS_CFLAGS $INC -DOC_BLOOD -c ocore/src/oc_ws.c -o "$D/oc_ws.o"
 # -DOC_BLOOD empties app/oc_diff.c and the -lh5- decoder, so the glue objects are the only
 # definitions there
-BL="$D/glue_diff.o $D/glue_sse.o $D/glue_lh5.o $D/ref.o $D/oc_update.o $D/ocb_lock.o $D/libocb.a $D/rt_core.o $D/rt_unsupported.o"
+BL="$D/glue_diff.o $D/glue_sse.o $D/glue_lh5.o $D/glue_ws.o $D/ref.o $D/oc_update.o $D/oc_ws.o $D/ocb_lock.o $D/libocb.a $D/rt_core.o $D/rt_unsupported.o"
 
 app() { "$AROS_CC" $AROS_CFLAGS -Wno-pointer-sign $(var ACFLAGS) -Iapp -Iapp/aros -I"$AROS_DEPS/include" -DOC_UPDATE_TARGET="\"$T\"" \
         $SRC $1 $LIBS -liffparse -llocale $3 -o "$2"; }
@@ -86,7 +90,8 @@ NM=$AROS_TOOLCHAIN/bin/llvm-nm
 for f in OpenCode OCUpdate oclive locktest locktest-nolock; do
   "$NM" "$D/$f" | grep -q ' bd_parse$' || { echo "FAIL $f: no bd_parse"; exit 1; }
   "$NM" "$D/$f" | grep -q ' bs_step$' || { echo "FAIL $f: no bs_step"; exit 1; }
-  for sym in oc_diff_parse oc_diff_text oc_diff_free oc_sse_init oc_sse_feed oc_sse_reset oc_sse_free; do
+  "$NM" "$D/$f" | grep -q ' bw_url$' || { echo "FAIL $f: no bw_url"; exit 1; }
+  for sym in oc_diff_parse oc_diff_text oc_diff_free oc_sse_init oc_sse_feed oc_sse_reset oc_sse_free oc_ws_url; do
     [ "$("$NM" "$D/$f" | grep -c " $sym\$")" = 1 ] || { echo "FAIL $f: $sym not defined exactly once"; exit 1; }
   done
 done

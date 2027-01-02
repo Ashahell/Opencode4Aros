@@ -392,7 +392,10 @@ void oc_ws_free(oc_ws *w)
     free(w);
 }
 
-/* ------------------------------------------------------------------ URLs */
+/* ------------------------------------------------------------------ URLs
+ * oc_ws_url is in Blood under OC_BLOOD (blood/bw.blood + glue_ws.c); the
+ * socket code above is unchanged. */
+#ifndef OC_BLOOD
 typedef struct { char *p; size_t n, cap; int bad; } sb;
 static void sb_add(sb *b, const char *s, size_t n)
 {
@@ -475,3 +478,4 @@ char *oc_ws_url(const char *base, const char *path, const char *const *query)
     if (u.bad) { free(u.p); return NULL; }
     return u.p;
 }
+#endif /* OC_BLOOD */
