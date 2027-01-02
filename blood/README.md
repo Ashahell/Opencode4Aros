@@ -33,8 +33,9 @@ scenario; the file load/save stays in C, as the document cannot be kept by C.
 and scalar decoders/encoders over `bj.Doc` (including the JS safe-integer rule), tested against
 `tests/unit/test_rt.c`; the arena and `oc_call` stay in C (pointers and the transport hook).
 `bv.blood` holds the store-free `oc_view.c` helpers: count formatting, text/``` block rendering,
-tool summaries, session/used choices, history, and location path handling, tested against
-`tests/unit/test_view.c`; the store-backed rows and pickers stay in C.
+tool summaries, session/used choices, history, location path handling, status/permission/
+pending rendering, and last-reply extraction, tested against `tests/unit/test_view.c`; the
+store-backed rows and pickers and the transcript builder stay in C.
 ## The lock rule
 On AROS Blood's thread-locals are ordinary globals: two tasks must never be inside Blood at
 once. ocb_enter()/ocb_leave() (ocb_lock.c) guard every Blood call: taken just before it,

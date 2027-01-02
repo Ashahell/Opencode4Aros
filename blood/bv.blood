@@ -242,3 +242,104 @@ test "below and location_resolve follow test_view's locations" {
     assert location_resolve("", "rel") == .None
     assert location_resolve("/w", "  ") == .None
 }
+
+priv fn jnum(d: bj.Doc, o: u32, k: str) -> f64 {
+    let v: u32 = d.get(o, k)
+    if d.is_num(v) { d.num_of(v) } else { 0.0f64 }
+}
+
+/// Four decimals, ties to even, as printf's %.4f does.
+priv fn four_decimal(x: f64) -> str {
+    let n: i64 = round_even(x * 10000.0f64)
+    let frac: str = "${n % 10000}"
+    let digits: str = frac
+    while digits.len() < 4 { digits = "0${digits}" }
+    "${n / 10000}.${digits}"
+}
+
+/// Like oc_view_status.
+pub fn status(d: bj.Doc, session: u32, running: bool) -> str {
+    let tok: u32 = d.get(session, "tokens")
+    let inn: str = count(jnum(d, tok, "input") + jnum(d, d.get(tok, "cache"), "read"))
+    let outc: str = count(jnum(d, tok, "output") + jnum(d, tok, "reasoning"))
+    let o: str = br.put("${inn} in, ${outc} out, $", four_decimal(jnum(d, session, "cost")))
+    if running { br.put(o, ", running") } else { o }
+}
+
+/// Like oc_view_permission.
+pub fn permission(d: bj.Doc, req: u32) -> str {
+    let out: str = "${jstr(d, req, "action")}:"
+    let res: u32 = d.get(req, "resources")
+    for i in 0..d.len(res) {
+        out = br.put(out, if i == 0 { " " } else { ", " })
+        let v: u32 = d.at(res, i)
+        if d.is_str(v) { out = br.put(out, d.text(v)) }
+    }
+    out
+}
+
+/// Like oc_view_pending.
+pub fn pending(d: bj.Doc, pend: u32) -> str {
+    let out: str = ""
+    let head: bool = false
+    for i in 0..d.len(pend) {
+        let pl: u32 = d.get(d.at(pend, i), "payload")
+        let t: str = jstr(d, pl, "text")
+        if t.is_empty() { continue }
+        if !head { out = br.put(out, "## Queued\n\n"); head = true }
+        out = br.put(out, "- ${first_line(t)}")
+        let files: u32 = d.get(pl, "files")
+        let nf: u64 = if d.is_list(files) { d.len(files) } else { 0 }
+        if nf > 0 { out = br.put(out, " (${nf} file${if nf == 1 { "" } else { "s" }})") }
+        out = br.put(out, "\n\n")
+    }
+    out
+}
+
+/// Like oc_view_last_reply: the text parts of assistant messages after the
+/// last user message, joined by newlines.
+pub fn last_reply(d: bj.Doc, messages: u32) -> str {
+    let from: u64 = 0
+    for i in 0..d.len(messages) {
+        if jstr(d, d.at(messages, i), "type") == "user" { from = i + 1 }
+    }
+    let out: str = ""
+    for i in from..d.len(messages) {
+        let m: u32 = d.at(messages, i)
+        if jstr(d, m, "type") != "assistant" { continue }
+        let content: u32 = d.get(m, "content")
+        for k in 0..d.len(content) {
+            let c: u32 = d.at(content, k)
+            if jstr(d, c, "type") == "text" && !jstr(d, c, "text").is_empty() {
+                if !out.is_empty() { out = br.put(out, "\n") }
+                out = br.put(out, jstr(d, c, "text"))
+            }
+        }
+    }
+    out
+}
+
+test "status and permission follow test_view's misc" {
+    let d: bj.Doc = bj.Doc.new()
+    let s: u32 = d.parse(std.bytes.of_str("{\"cost\":0.01234,\"tokens\":{\"input\":1000,\"output\":300,\"reasoning\":40,\"cache\":{\"read\":200,\"write\":0}}}")) ?? 0
+    assert status(d, s, true) == "1.2K in, 340 out, $0.0123, running"
+    assert status(d, s, false) == "1.2K in, 340 out, $0.0123"
+    let p: u32 = d.parse(std.bytes.of_str("{\"id\":\"per_1\",\"sessionID\":\"s\",\"action\":\"edit\",\"resources\":[\"a.c\",\"b.c\"]}")) ?? 0
+    assert permission(d, p) == "edit: a.c, b.c"
+}
+
+test "pending follows test_view's queued case" {
+    let d: bj.Doc = bj.Doc.new()
+    let pend: u32 = d.parse(std.bytes.of_str("[{\"id\":\"m\",\"type\":\"user\",\"payload\":{\"text\":\"next one\\nmore\",\"files\":[{},{}]}},{\"id\":\"n\",\"type\":\"user\",\"payload\":{\"text\":\"\"}}]")) ?? 0
+    assert pending(d, pend) == "## Queued\n\n- next one (2 files)\n\n"
+    assert pending(d, bj.NONE).is_empty()
+}
+
+test "last_reply follows test_view's last_reply case" {
+    let d: bj.Doc = bj.Doc.new()
+    let m: u32 = d.parse(std.bytes.of_str("[{\"type\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"old\"}]},{\"type\":\"user\",\"text\":\"q\"},{\"type\":\"assistant\",\"content\":[{\"type\":\"reasoning\",\"text\":\"hmm\"},{\"type\":\"text\",\"text\":\"one\"}]},{\"type\":\"assistant\",\"content\":[{\"type\":\"tool\"},{\"type\":\"text\",\"text\":\"two\"}]}]")) ?? 0
+    assert last_reply(d, m) == "one\ntwo"
+    let u: u32 = d.parse(std.bytes.of_str("[{\"type\":\"user\",\"text\":\"q\"}]")) ?? 0
+    assert last_reply(d, u).is_empty()
+    assert last_reply(d, bj.NONE).is_empty()
+}
