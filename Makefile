@@ -55,7 +55,7 @@ OCORE_SRC := ocore/src/oc_rt.c ocore/src/oc_noise.c
 GEN_SRC  := ocore/gen/oc_types.c ocore/gen/oc_api.c
 GOLDEN   := tests/ocgen/golden
 
-TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_connect $(B)/test_net $(B)/test_ws $(B)/test_view $(B)/test_diff $(B)/test_h2_tree $(B)/test_h2_oc $(B)/test_h2_guard $(B)/test_h2_prompts $(B)/test_h2_core $(B)/test_h2_lib $(B)/test_h2_report $(B)/test_h2_select $(B)/test_mfs $(B)/test_mproc $(B)/test_update $(B)/test_big
+TESTS    := $(B)/test_rt $(B)/test_golden $(B)/test_noise $(B)/test_replay $(B)/test_store $(B)/test_sse $(B)/test_connect $(B)/test_net $(B)/test_ws $(B)/test_view $(B)/test_diff $(B)/test_h2_tree $(B)/test_h2_oc $(B)/test_h2_guard $(B)/test_h2_prompts $(B)/test_h2_core $(B)/test_h2_lib $(B)/test_h2_report $(B)/test_h2_select $(B)/test_mfs $(B)/test_mproc $(B)/test_update $(B)/test_big $(B)/test_local
 FUZZ_T   := event link decode sse store update lha diff view mfs
 FOLDS    := tests/fixtures/store/folds-2.7.0.json
 NET_SRC  := ocore/src/oc_net.c ocore/src/oc_sys.c ocore/src/oc_sse.c ocore/src/oc_ws.c
@@ -209,6 +209,9 @@ $(B)/test_replay: tests/unit/test_replay.c $(GEN_SRC) ocore/src/oc_rt.c $(BLOOD_
 $(B)/test_mfs: tests/unit/test_mfs.c ocore/src/oc_mfs.c $(BLOOD_TEST) | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Itests/unit $^ $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
+$(B)/test_local: tests/unit/test_local.c ocore/src/oc_local.c | $(B)
+	$(CC) $(filter-out -DOC_BLOOD,$(HOSTCFLAGS)) $(SAN) -Iocore/include -Itests/unit $^ $(HOSTLIBS) -o $@
+
 # test_update and ocupdate get the Blood -lh5- decoder under BLOOD=1, like every program that
 # links ocore/src/oc_update.c (the replay_ fuzz targets below, through FZBLOOD_*)
 $(B)/test_update: tests/unit/test_update.c ocore/src/oc_update.c ocore/src/oc_noise.c ocore/src/oc_sys.c $(BLOOD_TEST) | $(B)
@@ -318,6 +321,7 @@ test: $(TESTS) $(B)/h2seq $(B)/test_net_tsan $(B)/test_ws_tsan $(addprefix $(B)/
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_replay tests/fixtures/*.json
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_mfs
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_mproc /tmp
+	ASAN_OPTIONS=detect_leaks=1 $(B)/test_local
 	rm -rf build/host/update-scratch && mkdir -p build/host/update-scratch
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_update tests/fixtures/update build/host/update-scratch
 	ASAN_OPTIONS=detect_leaks=1 $(B)/test_store $(FOLDS)

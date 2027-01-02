@@ -1055,3 +1055,8 @@
 - Disposition: New
 - Raw: raw/port/2027-01-02-ocb-engine-reference.md
 - Updated: ocb Reference
+
+## [2027-01-02] ingest | ocb Reference
+- Disposition: Update
+- Raw: raw/port/2027-01-02-ocb-ideas-borrowed.md
+- Updated: ocb Reference

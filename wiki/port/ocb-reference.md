@@ -1,7 +1,7 @@
 # ocb as a Blood Reference
 
 > Sources: [ocb README](https://github.com/DanielOu1208/ocb); [ocb docs/DETAILS.md](https://github.com/DanielOu1208/ocb/blob/main/docs/DETAILS.md)
-> Raw: [ocb engine/ as a Blood reference](../../raw/port/2027-01-02-ocb-engine-reference.md)
+> Raw: [ocb engine/ as a Blood reference](../../raw/port/2027-01-02-ocb-engine-reference.md); [Ideas borrowed from ocb](../../raw/port/2027-01-02-ocb-ideas-borrowed.md)
 > Updated: 2027-01-02
 
 DanielOu1208/ocb is OpenCode's terminal app and server
@@ -61,3 +61,18 @@ may need re-checking before use. Its `bench/*.sh` harness
 drives the built binary with fake providers/servers
 (`bench/fake_*.py`), never real ones — worth copying for
 our replay/fuzz tests.
+
+## Borrowed, 2027-01-02
+
+Checked each candidate against this tree first. Crash-safe
+local persistence was already present (`oc_local_save`
+writes `.new` then renames), so only the test idea was
+taken: `tests/unit/test_local.c` proves a truncated
+`client.json` with a stale `.new` loads fresh and a
+later save survives a reload. Undo is server-owned
+(stage + explicit commit), so ocb's local file guard
+does not map. Prompt history (last 50, persisted) was
+already present; `@`-lines/agents need server-side
+prompt semantics and were not taken. No append-only
+JSONL rewrite. See
+`raw/port/2027-01-02-ocb-ideas-borrowed.md`.
