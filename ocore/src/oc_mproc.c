@@ -93,7 +93,9 @@ size_t oc_mproc_output(const oc_mproc *p, size_t from, size_t max, const char **
     return 0;
 }
 
-/* AROS Shell quoting: "..." with *" and ** inside */
+/* AROS Shell quoting: "..." with *" and ** inside. In Blood under
+ * OC_BLOOD (blood/bp.blood + glue_mproc.c). */
+#ifndef OC_BLOOD
 int oc_mproc_cmdline(const char *shell, const json_t *argv, char *out, size_t n)
 {
     size_t na = json_array_size(argv), w = 0;
@@ -125,6 +127,7 @@ int oc_mproc_cmdline(const char *shell, const json_t *argv, char *out, size_t n)
     }
     return 0;
 }
+#endif /* OC_BLOOD */
 
 #ifndef __AROS__
 /* ---------------------------------------------------------------- host: fork/exec */

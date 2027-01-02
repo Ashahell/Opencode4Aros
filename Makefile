@@ -39,7 +39,7 @@ B        := build/host
 # (blood/ocb_lock.c). Output goes to build/host-blood. The *_tsan programs stay C: they do not
 # use HOSTCFLAGS.
 BLOOD_BIN ?= $(HOME)/.blood/bin/blood
-BLOOD_SRC := blood/package.blood blood/bd.blood blood/bs.blood blood/bl.blood blood/bw.blood blood/br.blood blood/bm.blood
+BLOOD_SRC := blood/package.blood blood/bd.blood blood/bs.blood blood/bl.blood blood/bw.blood blood/br.blood blood/bm.blood blood/bp.blood
 ifeq ($(BLOOD),1)
 B          := build/host-blood
 HOSTCFLAGS += -DOC_BLOOD
@@ -109,7 +109,10 @@ $(B)/glue_ws.o: blood/glue_ws.c blood/ocb_lock.h $(BLOOD_OUT)/ocb.h | $(B)
 $(B)/glue_mfs.o: blood/glue_mfs.c blood/ocb_lock.h ocore/include/oc_mfs.h $(BLOOD_OUT)/ocb.h | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -I$(BLOOD_OUT) -c $< -o $@
 
-$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/glue_lh5.o $(B)/glue_ws.o $(B)/glue_mfs.o $(B)/ocb_lock.o
+$(B)/glue_mproc.o: blood/glue_mproc.c blood/ocb_lock.h $(BLOOD_OUT)/ocb.h | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -I$(BLOOD_OUT) -c $< -o $@
+
+$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/glue_lh5.o $(B)/glue_ws.o $(B)/glue_mfs.o $(B)/glue_mproc.o $(B)/ocb_lock.o
 	rm -f $@ && ar rcs $@ $^
 
 # make BLOOD=1 blood-locktest: two tasks, one in the diff and one in the parser. The second

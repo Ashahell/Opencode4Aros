@@ -64,6 +64,46 @@ pub fn exit_code(signal: Option<str>, code: i64) -> i64 {
     if signal is .Some(s) && !s.is_empty() { -1 } else { code }
 }
 
+/// ---- C interface (glue_mproc.c): `cmdline` over bytes. argv is a
+/// packed buffer of u32-LE length-prefixed entries, as the glue
+/// packs the C's json array. Returns the result length, -1 for an
+/// empty argv; when `out` is too small, returns the needed length
+/// and writes nothing.
+priv fn lossy(s: [u8]) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_bytes(s)
+    b.into_str_lossy()
+}
+
+@export("bp_cmdline")
+pub fn bp_cmdline(has_shell: i64, shell: [u8], argv: [u8], mut out: [u8]) -> i64 {
+    let args: Vec<str> = []
+    let at: u64 = 0
+    while at < argv.len() {
+        if at + 4 > argv.len() { return -1 }
+        let kl: u64 = (argv[at].to_u64() | (argv[at + 1].to_u64() << 8) | (argv[at + 2].to_u64() << 16) | (argv[at + 3].to_u64() << 24))
+        at += 4
+        if at + kl > argv.len() { return -1 }
+        args.push(lossy(argv[at..at + kl]))
+        at += kl
+    }
+    let r: Option<str> = cmdline(if has_shell != 0 { .Some(lossy(shell)) } else { .None }, args)
+    let s: str = r ?? return -1
+    if s.len() >= out.len() { return s.len().to_i64() }
+    let bytes: Vec<u8> = std.bytes.of_str(s)
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    s.len().to_i64()
+}
+
+test "bp_cmdline export follows the C" {
+    let out: [u8; 64] = [0; 64]
+    // packed: "echo" (4), "hi" (2)
+    let packed: Vec<u8> = [4, 0, 0, 0, 101, 99, 104, 111, 2, 0, 0, 0, 104, 105]
+    assert bp_cmdline(0, std.bytes.of_str(""), packed, mut out) == 7
+    assert out[0] == 101 && out[5] == 104
+    assert bp_cmdline(0, std.bytes.of_str(""), std.bytes.of_str(""), mut out) == -1
+}
+
 test "cmdline follows test_mproc's quoting" {
     assert cmdline(.Some("Shell"), ["Shell", "-c", "echo hi"]) == .Some("echo hi")
     assert cmdline(.Some("Shell"), ["Copy", "RAM:a b", "say \"x\"*"]) == .Some("Copy \"RAM:a b\" \"say *\"x*\"**\"")
