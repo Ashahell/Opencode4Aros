@@ -1,0 +1,212 @@
+/// by - the request-building pure halves of app/oc_app.c: session
+/// paths, the create/prompt/revert bodies, file URLs, the diff and
+/// info query URLs. The enqueue, the network task and the app state
+/// stay in C, as with bt, bf, bo, br, bv, bm, bw, be, bs, bd, bu, bx.
+namespace by;
+
+/// Like session_path: "/api/session/<escaped id><tail>".
+pub fn session_path(id: str, tail: str) -> str {
+    br.put(br.put_escaped("/api/session/", id), tail)
+}
+
+/// Like model_ref: {"providerID", "id"} split at the first '/',
+/// or NONE when there is no slash or either side is empty.
+pub fn model_ref(mut d: bj.Doc, model: str) -> u32 {
+    let at: u64 = 0
+    while at < model.len() && model.byte(at) != 47 { at += 1 }
+    if at == 0 || at + 1 >= model.len() { return bj.NONE }
+    let m: u32 = d.obj()
+    d.set(m, "providerID", d.str(model[..at].clone()))
+    d.set(m, "id", d.str(model[at + 1..].clone()))
+    m
+}
+
+/// Like create_body: title, agent, model and location only when set
+/// (title only when Some and non-empty; model only when it parses).
+pub fn create_body(mut d: bj.Doc, title: Option<str>, agent: str, model: str, location: str) -> u32 {
+    let b: u32 = d.obj()
+    if title is .Some(t) && !t.is_empty() { d.set(b, "title", d.str(t)) }
+    if !agent.is_empty() { d.set(b, "agent", d.str(agent)) }
+    if !model.is_empty() {
+        let m: u32 = model_ref(mut d, model)
+        if m != bj.NONE { d.set(b, "model", m) }
+    }
+    if !location.is_empty() {
+        let loc: u32 = d.obj()
+        d.set(loc, "directory", d.str(location))
+        d.set(b, "location", loc)
+    }
+    b
+}
+
+/// Like file_url: "file://" then dir and rel, '/' kept, the rest
+/// escaped except alphanumerics and -_.~/
+pub fn file_url(dir: str, rel: str) -> str {
+    let hex: str = "0123456789ABCDEF"
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_str("file://")
+    let part: u64 = 0
+    let ends_slash: bool = true   // "file://" ends in '/'
+    while part < 2 {
+        let s: str = if part == 0 { dir } else { rel }
+        if part == 1 && !ends_slash { b.push_byte(47) }
+        if !s.is_empty() { ends_slash = s.byte(s.len() - 1) == 47 }
+        for c in std.bytes.of_str(s) {
+            if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) ||
+                c == 45 || c == 95 || c == 46 || c == 126 || c == 47 {
+                b.push_byte(c)
+            } else {
+                b.push_byte(37)
+                b.push_byte(hex.byte((c >> 4).to_u64()))
+                b.push_byte(hex.byte((c & 15).to_u64()))
+            }
+        }
+        part += 1
+    }
+    b.to_str() ?? ""
+}
+
+/// Like the "@path" scan in prompt_body: true when "@name" occurs in
+/// text followed by end or one of " \t\n,.;:)".
+pub fn named(text: str, name: str) -> bool {
+    let at: u64 = 0
+    while at < text.len() {
+        let found: u64 = at
+        while found < text.len() && text.byte(found) != 64 { found += 1 }
+        if found >= text.len() { return false }
+        let p: u64 = found + 1
+        if p + name.len() <= text.len() && text[p..p + name.len()].clone() == name {
+            let after: u64 = p + name.len()
+            if after >= text.len() { return true }
+            let c: u8 = text.byte(after)
+            if c == 32 || c == 9 || c == 10 || c == 44 || c == 46 || c == 59 || c == 58 || c == 41 { return true }
+        }
+        at = p
+    }
+    false
+}
+
+/// Like prompt_body: {"text", "files"?}. Picked paths named in the
+/// text become file:// attachments (only when dir is Some); attached
+/// JSON nodes named in the text are kept as-is. The caller clears
+/// the picked/attached lists.
+pub fn prompt_body(mut d: bj.Doc, text: str, dir: Option<str>, picked: Vec<str>, attached: Vec<(str, u32)>) -> u32 {
+    let b: u32 = d.obj()
+    d.set(b, "text", d.str(text))
+    let files: u32 = d.list()
+    for p in picked {
+        if !named(text, p) { continue }
+        if dir is .Some(dr) {
+            let e: u32 = d.obj()
+            d.set(e, "uri", d.str(file_url(dr, p)))
+            d.set(e, "name", d.str(p))
+            d.push(files, e)
+        }
+    }
+    for i in 0..attached.len() {
+        let (name, node): (str, u32) = attached[i].clone()
+        if named(text, name) { d.push(files, node) }
+    }
+    if d.len(files) > 0 { d.set(b, "files", files) }
+    b
+}
+
+/// Like oc_app_diff_turn's URL: session /diff, optional from, context 3.
+pub fn diff_turn_url(selected: str, from: Option<str>) -> str {
+    let (u, f): (str, bool) = br.query(session_path(selected, "/diff"), true, "from", from)
+    let (u2, _): (str, bool) = br.query(u, f, "context", .Some("3"))
+    u2
+}
+
+/// Like oc_app_diff_working's URL.
+pub fn diff_working_url(dir: str) -> str {
+    let (u, f): (str, bool) = br.query("/api/vcs/diff", true, "location[directory]", .Some(dir.clone()))
+    let (u2, f2): (str, bool) = br.query(u, f, "mode", .Some("working"))
+    let (u3, _): (str, bool) = br.query(u2, f2, "context", .Some("3"))
+    u3
+}
+
+/// Like the revert body: {"messageID", "files": true}.
+pub fn revert_body(mut d: bj.Doc, message: str) -> u32 {
+    let b: u32 = d.obj()
+    d.set(b, "messageID", d.str(message))
+    d.set(b, "files", d.bool(true))
+    b
+}
+
+/// The info parts, in the C's order: (key, path); None path means
+/// the worktree part, decided by project in the caller.
+pub fn info_parts() -> Vec<(str, Option<str>)> {
+    [
+        ("mcp", .Some("/api/mcp")), ("provider", .Some("/api/provider")),
+        ("plugin", .Some("/api/plugin")), ("usage", .Some("/api/experimental/usage/limits")),
+        ("vcs", .Some("/api/vcs")), ("vcs_status", .Some("/api/vcs/status")),
+        ("branches", .Some("/api/vcs/branch")), ("integration", .Some("/api/integration")),
+        ("worktree", .None),
+    ]
+}
+
+/// Like info_get's URL when a path is given.
+pub fn info_url(path: str, dir: str) -> str {
+    let (u, _): (str, bool) = br.query(path, true, "location[directory]", .Some(dir.clone()))
+    u
+}
+
+/// Like info_get's location URL (no project yet).
+pub fn location_url(dir: str) -> str { info_url("/api/location", dir) }
+
+/// Like info_get's worktree URL.
+pub fn worktree_url(proj: str) -> str {
+    let (u, _): (str, bool) = br.query("/api/worktree", true, "projectID", .Some(proj.clone()))
+    u
+}
+
+test "paths and model_ref follow oc_app's builders" {
+    assert session_path("ses/a b", "/prompt") == "/api/session/ses%2Fa%20b/prompt"
+    let d: bj.Doc = bj.Doc.new()
+    let m: u32 = model_ref(mut d, "anthropic/claude-4")
+    assert d.is_obj(m) && d.text(d.get(m, "providerID")) == "anthropic" && d.text(d.get(m, "id")) == "claude-4"
+    assert model_ref(mut d, "noslash") == bj.NONE
+    assert model_ref(mut d, "/x") == bj.NONE
+    assert model_ref(mut d, "x/") == bj.NONE
+    assert diff_turn_url("ses_1", .Some("m 2")) == "/api/session/ses_1/diff?from=m%202&context=3"
+    assert diff_turn_url("ses_1", .None) == "/api/session/ses_1/diff?context=3"
+    assert diff_working_url("/w d") == "/api/vcs/diff?location%5Bdirectory%5D=%2Fw%20d&mode=working&context=3"
+    assert info_url("/api/mcp", "/w") == "/api/mcp?location%5Bdirectory%5D=%2Fw"
+    assert worktree_url("p1") == "/api/worktree?projectID=p1"
+    assert info_parts().len() == 9 && info_parts()[8].0 == "worktree" && info_parts()[8].1 == .None
+}
+
+test "create_body and revert_body keep only set fields" {
+    let d: bj.Doc = bj.Doc.new()
+    let b: u32 = create_body(mut d, .Some("Title"), "build", "anthropic/claude-4", "/w")
+    assert d.text(d.get(b, "title")) == "Title" && d.text(d.get(b, "agent")) == "build"
+    assert d.text(d.get(d.get(b, "model"), "id")) == "claude-4"
+    assert d.text(d.get(d.get(b, "location"), "directory")) == "/w"
+    let bare: u32 = create_body(mut d, .None, "", "bad", "")
+    assert d.get(bare, "title") == bj.NONE && d.get(bare, "agent") == bj.NONE && d.get(bare, "model") == bj.NONE && d.get(bare, "location") == bj.NONE
+    let r: u32 = revert_body(mut d, "m9")
+    assert d.text(d.get(r, "messageID")) == "m9" && d.is_true(d.get(r, "files"))
+}
+
+test "file_url, named and prompt_body follow oc_app_prompt" {
+    assert file_url("/w", "src/a b.txt") == "file:///w/src/a%20b.txt"
+    assert file_url("/w/", "x") == "file:///w/x"
+    assert file_url("", "x") == "file://x"
+    assert named("see @src/a.txt and @other", "src/a.txt")
+    assert named("end @x", "x")
+    assert !named("see @src/a.txtx", "src/a.txt")
+    assert !named("no mention", "src/a.txt")
+    assert named("a @b, c", "b")
+    let d: bj.Doc = bj.Doc.new()
+    let att: u32 = d.obj()
+    d.set(att, "uri", d.str("file:///z"))
+    let b: u32 = prompt_body(mut d, "do @a.txt then @b.json", .Some("/w"), ["a.txt", "c.txt"], [("b.json", att)])
+    assert d.text(d.get(b, "text")) == "do @a.txt then @b.json"
+    let files: u32 = d.get(b, "files")
+    assert d.len(files) == 2
+    assert d.text(d.get(d.at(files, 0), "uri")) == "file:///w/a.txt"
+    assert d.at(files, 1) == att
+    let plain: u32 = prompt_body(mut d, "hello", .None, [], [])
+    assert d.get(plain, "files") == bj.NONE
+}
