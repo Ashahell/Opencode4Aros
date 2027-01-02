@@ -224,3 +224,94 @@ test "parse takes text like the C strtod" {
     assert d.is_str(s) && d.text(s) == "hi"
     assert parse(mut d, d.at(fields, 1), "yes").0 == bj.NONE
 }
+
+/// ---- C interface (glue_form.c): JSON bytes in, size-first.
+priv fn lossy(s: [u8]) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_bytes(s)
+    b.into_str_lossy()
+}
+
+priv fn write_out(mut out: [u8], s: str) -> i64 {
+    let bytes: Vec<u8> = std.bytes.of_str(s)
+    if bytes.len() > out.len() { return bytes.len().to_i64() }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    bytes.len().to_i64()
+}
+
+priv fn parse_json(mut d: bj.Doc, json: [u8]) -> u32 {
+    if json.is_empty() { return bj.NONE }
+    d.parse(std.bytes.of_str(lossy(json))) ?? bj.NONE
+}
+
+priv fn print_node(d: bj.Doc, j: u32) -> Option<str> {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    d.print(j, mut b)
+    let t: str = b.to_str() ?? return .None
+    .Some(t)
+}
+
+@export("bf_defaults")
+pub fn bf_defaults(form: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let f: u32 = parse_json(mut d, form)
+    if f == bj.NONE { return -1 }
+    let t: Option<str> = print_node(d, defaults(mut d, f))
+    if t is .Some(v) { write_out(mut out, v) } else { -1 }
+}
+
+@export("bf_shown")
+pub fn bf_shown(form: [u8], answer: [u8], i: i64) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    if shown(d, parse_json(mut d, form), parse_json(mut d, answer), i.to_u64()) { 1 } else { 0 }
+}
+
+@export("bf_check")
+pub fn bf_check(form: [u8], answer: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let (rc, err): (i64, str) = check(d, parse_json(mut d, form), parse_json(mut d, answer))
+    if rc == 0 { 0 } else { let l: i64 = write_out(mut out, err); if l < 0 { -1 } else { -l } }
+}
+
+@export("bf_reply")
+pub fn bf_reply(form: [u8], answer: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let t: Option<str> = print_node(d, reply(mut d, parse_json(mut d, form), parse_json(mut d, answer)))
+    if t is .Some(v) { write_out(mut out, v) } else { -1 }
+}
+
+@export("bf_parse")
+pub fn bf_parse(field: [u8], text: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let (v, empty): (u32, bool) = parse(mut d, parse_json(mut d, field), lossy(text))
+    if v == bj.NONE {
+        if out.len() >= 1 { out[0] = if empty { 1 } else { 0 } }
+        return 1
+    }
+    let t: Option<str> = print_node(d, v)
+    if t is .Some(s) {
+        let bytes: Vec<u8> = std.bytes.of_str(s)
+        let need: i64 = (bytes.len() + 1).to_i64()
+        if need > out.len().to_i64() { return need }
+        out[0] = 0
+        for i in 0..bytes.len() { out[i + 1] = bytes[i] }
+        need
+    } else { -1 }
+}
+
+test "bf exports follow oc_form's signatures" {
+    let out: [u8; 256] = [0; 256]
+    assert bf_defaults(std.bytes.of_str("{\"fields\":[{\"key\":\"a\",\"type\":\"string\",\"default\":\"x\"}]}"), mut out) > 0
+    assert bf_shown(std.bytes.of_str("{\"fields\":[{\"key\":\"a\"}]}"), std.bytes.of_str("{}"), 0) == 1
+    assert bf_check(std.bytes.of_str("{\"fields\":[{\"key\":\"a\",\"type\":\"string\",\"required\":true}]}"), std.bytes.of_str("{}"), mut out) < 0
+    assert bf_reply(std.bytes.of_str("{\"fields\":[{\"key\":\"a\",\"type\":\"string\"}]}"), std.bytes.of_str("{\"a\":\"v\"}"), mut out) > 0
+    assert bf_parse(std.bytes.of_str("{\"type\":\"string\"}"), std.bytes.of_str("hi"), mut out) == 5
+    assert bf_parse(std.bytes.of_str("{\"type\":\"string\"}"), std.bytes.of_str(""), mut out) == 1
+}
+
+test "bf_parse integer probe" {
+    let out: [u8; 64] = [0; 64]
+    assert bf_parse(std.bytes.of_str("{\"type\":\"integer\"}"), std.bytes.of_str("7"), mut out) == 2
+    assert out[0] == 0
+    assert out[1] == 55
+}

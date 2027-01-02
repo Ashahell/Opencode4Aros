@@ -17,6 +17,7 @@ static const char *label(const json_t *f)
     return *jstr(f, "title") ? jstr(f, "title") : jstr(f, "key");
 }
 
+#ifndef OC_BLOOD
 json_t *oc_form_defaults(const json_t *form)
 {
     json_t *a = json_object();
@@ -30,6 +31,7 @@ json_t *oc_form_defaults(const json_t *form)
 }
 
 /* Form values compare as the server would: strings, numbers, booleans by value. */
+#endif /* OC_BLOOD */
 static int same(const json_t *a, const json_t *b)
 {
     if (!a || !b) return 0;
@@ -37,6 +39,7 @@ static int same(const json_t *a, const json_t *b)
     return json_equal((json_t *)a, (json_t *)b);
 }
 
+#ifndef OC_BLOOD
 int oc_form_shown(const json_t *form, const json_t *answer, size_t i)
 {
     json_t *f = json_array_get(json_object_get(form, "fields"), i);
@@ -50,6 +53,7 @@ int oc_form_shown(const json_t *form, const json_t *answer, size_t i)
     return 1;
 }
 
+#endif /* OC_BLOOD */
 static double num(const json_t *v, int *ok)
 {
     *ok = 1;
@@ -58,6 +62,7 @@ static double num(const json_t *v, int *ok)
     return 0;
 }
 
+#ifndef OC_BLOOD
 int oc_form_check(const json_t *form, const json_t *answer, char *err, size_t n)
 {
     size_t i;
@@ -114,7 +119,9 @@ int oc_form_check(const json_t *form, const json_t *answer, char *err, size_t n)
     if (n) *err = 0;
     return 0;
 }
+#endif /* OC_BLOOD */
 
+#ifndef OC_BLOOD
 json_t *oc_form_reply(const json_t *form, const json_t *answer)
 {
     json_t *out = json_object();
@@ -127,7 +134,9 @@ json_t *oc_form_reply(const json_t *form, const json_t *answer)
     }
     return json_pack("{s:o}", "answer", out);
 }
+#endif /* OC_BLOOD */
 
+#ifndef OC_BLOOD
 json_t *oc_form_parse(const json_t *field, const char *text, int *empty)
 {
     const char *type = jstr(field, "type");
@@ -148,3 +157,4 @@ json_t *oc_form_parse(const json_t *field, const char *text, int *empty)
     }
     return NULL;
 }
+#endif /* OC_BLOOD */
