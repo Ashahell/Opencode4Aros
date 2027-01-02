@@ -1,0 +1,152 @@
+/// bb - the reply-handling pure halves of app/oc_app.c: the
+/// request-kind names, the ok test, reply_error formatting, and
+/// the DEFMODEL / SERVER / INFO / PROJECTS body extractions.
+/// The done() state updates stay in C, as with bt, bf, bo, br,
+/// bv, bm, bw, be, bs, bd, bu, bx, by, bz, bp, bq and ba.
+namespace bb;
+
+/// The RQ_* kinds.
+pub const RQ_CREATE: i64 = 0
+pub const RQ_PROMPT: i64 = 1
+pub const RQ_ABORT: i64 = 2
+pub const RQ_PERMIT: i64 = 3
+pub const RQ_LIST: i64 = 4
+pub const RQ_AGENT: i64 = 5
+pub const RQ_MODEL: i64 = 6
+pub const RQ_COMMAND: i64 = 7
+pub const RQ_FORM: i64 = 8
+pub const RQ_FIND: i64 = 9
+pub const RQ_DIFF: i64 = 10
+pub const RQ_REVERT: i64 = 11
+pub const RQ_DIR: i64 = 12
+pub const RQ_READ: i64 = 13
+pub const RQ_INFO: i64 = 14
+pub const RQ_MCP: i64 = 15
+pub const RQ_DEFMODEL: i64 = 16
+pub const RQ_KEY: i64 = 17
+pub const RQ_PLUGCHECK: i64 = 18
+pub const RQ_PLUGUPD: i64 = 19
+pub const RQ_WORKTREE: i64 = 20
+pub const RQ_PROJECTS: i64 = 21
+pub const RQ_SERVER: i64 = 22
+
+/// The oc_net_err values.
+pub const NET_OK: i64 = 0
+pub const NET_ECONNECT: i64 = 1
+pub const NET_EMAYBE: i64 = 2
+pub const NET_EAUTH: i64 = 3
+pub const NET_ESTOPPED: i64 = 4
+pub const NET_ENOMEM: i64 = 5
+
+/// Like done()'s `what` table: the kind's name for failure notes.
+pub fn kind_name(kind: i64) -> str {
+    if kind == RQ_CREATE { "new session" } else if kind == RQ_PROMPT { "prompt" }
+    else if kind == RQ_ABORT { "abort" } else if kind == RQ_PERMIT { "permission" }
+    else if kind == RQ_LIST { "session list" } else if kind == RQ_AGENT { "agent" }
+    else if kind == RQ_MODEL { "model" } else if kind == RQ_COMMAND { "command" }
+    else if kind == RQ_FORM { "form" } else if kind == RQ_FIND { "file search" }
+    else if kind == RQ_DIFF { "diff" } else if kind == RQ_REVERT { "revert" }
+    else if kind == RQ_DIR { "folder" } else if kind == RQ_READ { "file" }
+    else if kind == RQ_INFO { "status" } else if kind == RQ_MCP { "MCP" }
+    else if kind == RQ_DEFMODEL { "default model" } else if kind == RQ_KEY { "key" }
+    else if kind == RQ_PLUGCHECK { "plugin check" } else if kind == RQ_PLUGUPD { "plugin update" }
+    else if kind == RQ_WORKTREE { "worktree" } else if kind == RQ_PROJECTS { "projects" }
+    else if kind == RQ_SERVER { "server info" } else { "request" }
+}
+
+/// Like done()'s ok test: no error and a 2xx status.
+pub fn ok(err: i64, status: i64) -> bool { err == NET_OK && status >= 200 && status < 300 }
+
+priv fn capped(s: str, n: u64) -> str { if s.len() > n { s[..n].clone() } else { s.clone() } }
+
+/// Like reply_error. `body` is the reply text when present;
+/// the message is taken from its JSON "message" string.
+pub fn reply_error(mut d: bj.Doc, err: i64, status: i64, body: Option<str>, error: str) -> str {
+    if err == NET_OK {
+        let msg: str = ""
+        if body is .Some(b) && !b.is_empty() {
+            let j: u32 = d.parse(std.bytes.of_str(b)) ?? bj.NONE
+            let m: u32 = d.get(j, "message")
+            if d.is_str(m) { msg = d.text(m) }
+        }
+        if msg.is_empty() { "HTTP ${status}" } else { "HTTP ${status}: ${msg}" }
+    } else if err == NET_EAUTH {
+        "wrong password"
+    } else if err == NET_EMAYBE {
+        "no answer (it may have arrived): ${capped(error, 150)}"
+    } else {
+        if error.is_empty() { "not sent" } else { capped(error, 180) }
+    }
+}
+
+/// Like done()'s RQ_DEFMODEL extraction: ("providerID/id", name).
+/// None when the body has no providerID and modelID/id.
+pub fn def_model(mut d: bj.Doc, body: str) -> Option<(str, str)> {
+    let j: u32 = d.parse(std.bytes.of_str(body)) ?? bj.NONE
+    let data: u32 = d.get(j, "data")
+    let pid: u32 = d.get(data, "providerID")
+    let mid: u32 = d.get(data, "modelID")
+    if !d.is_str(mid) { mid = d.get(data, "id") }
+    if !d.is_str(pid) || !d.is_str(mid) { return .None }
+    let name: u32 = d.get(data, "name")
+    .Some(("${d.text(pid)}/${d.text(mid)}", if d.is_str(name) { d.text(name) } else { d.text(mid) }))
+}
+
+/// Like done()'s RQ_SERVER extraction: the version, from data
+/// or the top level; None when absent or empty.
+pub fn server_version(mut d: bj.Doc, body: str) -> Option<str> {
+    let j: u32 = d.parse(std.bytes.of_str(body)) ?? bj.NONE
+    let data: u32 = d.get(j, "data")
+    let v: u32 = if d.is_obj(data) { d.get(data, "version") } else { d.get(j, "version") }
+    if d.is_str(v) && !d.text(v).is_empty() { .Some(d.text(v)) } else { .None }
+}
+
+/// Like done()'s RQ_INFO data: the array itself, else "data".
+/// NONE when the body is not JSON or has neither.
+pub fn info_data(mut d: bj.Doc, body: str) -> u32 {
+    let j: u32 = d.parse(std.bytes.of_str(body)) ?? bj.NONE
+    if d.is_list(j) { return j }
+    let data: u32 = d.get(j, "data")
+    if data != bj.NONE { data } else { bj.NONE }
+}
+
+/// Like done()'s RQ_PROJECTS extraction: (directory, project id).
+pub fn projects_entry(mut d: bj.Doc, body: str) -> Option<(str, str)> {
+    let j: u32 = d.parse(std.bytes.of_str(body)) ?? bj.NONE
+    let data: u32 = if d.get(j, "data") != bj.NONE { d.get(j, "data") } else { j }
+    let dir: u32 = d.get(data, "directory")
+    let pid: u32 = d.get(d.get(data, "project"), "id")
+    if d.is_str(dir) && d.is_str(pid) { .Some((d.text(dir), d.text(pid))) } else { .None }
+}
+
+test "kind names and ok follow done()" {
+    assert kind_name(RQ_CREATE) == "new session" && kind_name(RQ_PROMPT) == "prompt" &&
+        kind_name(RQ_DIFF) == "diff" && kind_name(RQ_SERVER) == "server info" && kind_name(RQ_MCP) == "MCP"
+    assert ok(NET_OK, 200) && ok(NET_OK, 299) && !ok(NET_OK, 300) && !ok(NET_OK, 199) && !ok(NET_ECONNECT, 200)
+}
+
+test "reply_error follows the C formatting" {
+    let d: bj.Doc = bj.Doc.new()
+    assert reply_error(mut d, NET_OK, 404, .Some("{\"message\":\"gone\"}"), "") == "HTTP 404: gone"
+    assert reply_error(mut d, NET_OK, 500, .Some("{}"), "") == "HTTP 500"
+    assert reply_error(mut d, NET_OK, 500, .None, "") == "HTTP 500"
+    assert reply_error(mut d, NET_EAUTH, 401, .None, "") == "wrong password"
+    assert reply_error(mut d, NET_EMAYBE, 0, .None, "timed out") == "no answer (it may have arrived): timed out"
+    assert reply_error(mut d, NET_ECONNECT, 0, .None, "") == "not sent"
+    assert reply_error(mut d, NET_ECONNECT, 0, .None, "boom") == "boom"
+}
+
+test "def_model, server_version, info_data and projects_entry follow done()" {
+    let d: bj.Doc = bj.Doc.new()
+    assert def_model(mut d, "{\"data\":{\"providerID\":\"anthropic\",\"modelID\":\"claude-4\",\"name\":\"Claude 4\"}}") == .Some(("anthropic/claude-4", "Claude 4"))
+    assert def_model(mut d, "{\"data\":{\"providerID\":\"p\",\"id\":\"m\"}}") == .Some(("p/m", "m"))
+    assert def_model(mut d, "{\"data\":{\"providerID\":\"p\"}}") == .None
+    assert server_version(mut d, "{\"data\":{\"version\":\"2.4.0\"}}") == .Some("2.4.0")
+    assert server_version(mut d, "{\"version\":\"1.0\"}") == .Some("1.0")
+    assert server_version(mut d, "{\"data\":{}}") == .None
+    assert d.num_of(d.get(info_data(mut d, "{\"data\":{\"x\":1}}"), "x")) == 1.0f64
+    assert d.is_list(info_data(mut d, "[1,2]"))
+    assert info_data(mut d, "{}") == bj.NONE
+    assert projects_entry(mut d, "{\"data\":{\"directory\":\"/w\",\"project\":{\"id\":\"p1\"}}}") == .Some(("/w", "p1"))
+    assert projects_entry(mut d, "{\"directory\":\"/w\"}") == .None
+}
