@@ -39,7 +39,7 @@ B        := build/host
 # (blood/ocb_lock.c). Output goes to build/host-blood. The *_tsan programs stay C: they do not
 # use HOSTCFLAGS.
 BLOOD_BIN ?= $(HOME)/.blood/bin/blood
-BLOOD_SRC := blood/package.blood blood/ba.blood blood/bb.blood blood/bc.blood blood/bd.blood blood/be.blood blood/bf.blood blood/bj.blood blood/bl.blood blood/bg.blood blood/bk.blood blood/bm.blood blood/bn.blood blood/bo.blood blood/bp.blood blood/bq.blood blood/br.blood blood/bs.blood blood/bt.blood blood/bu.blood blood/bv.blood blood/bw.blood blood/bx.blood blood/by.blood blood/bz.blood blood/bh.blood blood/bi.blood
+BLOOD_SRC := blood/package.blood blood/ba.blood blood/bb.blood blood/bc.blood blood/bd.blood blood/be.blood blood/bf.blood blood/bj.blood blood/bl.blood blood/bg.blood blood/bk.blood blood/bm.blood blood/bn.blood blood/bo.blood blood/bp.blood blood/bq.blood blood/br.blood blood/bs.blood blood/bt.blood blood/bu.blood blood/bv.blood blood/bw.blood blood/bx.blood blood/by.blood blood/bz.blood blood/bh.blood blood/bi.blood blood/hl.blood
 ifeq ($(BLOOD),1)
 B          := build/host-blood
 HOSTCFLAGS += -DOC_BLOOD
@@ -151,13 +151,16 @@ $(B)/glue_net.o: blood/glue_net.c blood/ocb_lock.h ocore/include/oc_net.h $(BLOO
 $(B)/glue_worker.o: blood/glue_worker.c blood/ocb_lock.h $(BLOOD_OUT)/ocb.h | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -I$(BLOOD_OUT) -c $< -o $@
 
+$(B)/glue_ledger.o: blood/glue_ledger.c blood/ocb_lock.h h2/h2_ledger.h $(BLOOD_OUT)/ocb.h | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -I$(BLOOD_OUT) -c $< -o $@
+
 $(B)/glue_tree.o: blood/glue_tree.c blood/ocb_lock.h h2/h2_tree.h $(BLOOD_OUT)/ocb.h | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -I$(BLOOD_OUT) -c $< -o $@
 
 $(B)/glue_h2.o: blood/glue_h2.c blood/ocb_lock.h h2/h2_guard.h h2/h2_util.h $(BLOOD_OUT)/ocb.h | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Ih2 -I$(BLOOD_OUT) -c $< -o $@
 
-$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/glue_lh5.o $(B)/glue_ws.o $(B)/glue_mfs.o $(B)/glue_mproc.o $(B)/glue_update.o $(B)/glue_why.o $(B)/glue_noise.o $(B)/glue_conn.o $(B)/glue_app.o $(B)/glue_view.o $(B)/glue_local.o $(B)/glue_form.o $(B)/glue_rt.o $(B)/glue_store.o $(B)/glue_rexx.o $(B)/glue_net.o $(B)/glue_worker.o $(B)/glue_h2.o $(B)/glue_tree.o $(B)/ocb_lock.o
+$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/glue_lh5.o $(B)/glue_ws.o $(B)/glue_mfs.o $(B)/glue_mproc.o $(B)/glue_update.o $(B)/glue_why.o $(B)/glue_noise.o $(B)/glue_conn.o $(B)/glue_app.o $(B)/glue_view.o $(B)/glue_local.o $(B)/glue_form.o $(B)/glue_rt.o $(B)/glue_store.o $(B)/glue_rexx.o $(B)/glue_net.o $(B)/glue_worker.o $(B)/glue_h2.o $(B)/glue_tree.o $(B)/glue_ledger.o $(B)/ocb_lock.o
 	rm -f $@ && ar rcs $@ $^
 
 # make BLOOD=1 blood-locktest: two tasks, one in the diff and one in the parser. The second

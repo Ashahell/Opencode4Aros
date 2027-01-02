@@ -68,6 +68,7 @@ double h2_ledger_usd(const h2_ledger *l, int kind)
     return round6(s);
 }
 
+#ifndef OC_BLOOD
 static void labels(const h2_ledger *l, int kind, h2_sb *b)
 {
     int any = 0;
@@ -80,8 +81,13 @@ static void labels(const h2_ledger *l, int kind, h2_sb *b)
     if (!any) h2_sb_put(b, "(none)");
 }
 
-static int cmp_str(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+#endif /* OC_BLOOD */
 
+#ifndef OC_BLOOD
+static int cmp_str(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
+#endif /* OC_BLOOD */
+
+#ifndef OC_BLOOD
 char *h2_ledger_check(const h2_ledger *l)
 {
     int want_r = h2_expected_rollouts(l->k), want_p = h2_expected_sessions(l->k);
@@ -114,6 +120,8 @@ char *h2_ledger_check(const h2_ledger *l)
     free(d);
     return h2_sb_take(&b);
 }
+
+#endif /* OC_BLOOD */
 
 json_t *h2_ledger_dict(const h2_ledger *l)
 {

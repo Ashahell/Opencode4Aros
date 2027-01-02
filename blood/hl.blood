@@ -1,0 +1,176 @@
+/// hl - the Harness² ledger check (h2/h2_ledger.c): whether the counts
+/// match 4k rollouts / 3k sessions and whether any label repeats within
+/// its kind, and the message when they do not. Sums, rounding and the
+/// JSON dict stay in C. Entries cross packed: u32 count, then per entry
+/// u8 session, u32-LE label length + label bytes, u64 usd bits, u8
+/// cached, i32-LE attempts.
+namespace hl;
+
+pub fn unpack_entries(p: [u8]) -> Vec<([u8], u8)> {
+    let out: Vec<([u8], u8)> = Vec.new<([u8], u8)>()
+    if p.len() < 4 { return out }
+    let n: u64 = (p[0].to_u64()) | (p[1].to_u64() << 8) | (p[2].to_u64() << 16) | (p[3].to_u64() << 24)
+    let at: u64 = 4
+    for _ in 0..n {
+        if p.len() - at < 1 { break }
+        let session: u8 = p[at]
+        at += 1
+        if p.len() - at < 4 { break }
+        let len: u64 = (p[at].to_u64()) | (p[at + 1].to_u64() << 8) | (p[at + 2].to_u64() << 16) | (p[at + 3].to_u64() << 24)
+        at += 4
+        if p.len() - at < len { break }
+        let label: [u8] = p[at..at + len]
+        at += len
+        if p.len() - at < 13 { break }
+        at += 13
+        out.push((label, session))
+    }
+    out
+}
+
+pub fn eq_bytes(a: [u8], b: [u8]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() { if a[i] != b[i] { return false } }
+    true
+}
+
+pub fn lt_bytes(a: [u8], b: [u8]) -> bool {
+    let n: u64 = if a.len() < b.len() { a.len() } else { b.len() }
+    for i in 0..n { if a[i] != b[i] { return a[i] < b[i] } }
+    a.len() < b.len()
+}
+
+pub fn push_dec(mut out: Vec<u8>, v: i64) {
+    let n: i64 = v
+    if n < 0 { out.push(45); push_dec(mut out, -n); return }
+    let digits: Vec<u8> = Vec.new<u8>()
+    loop {
+        digits.push((48 + (n % 10)).to_u8())
+        n /= 10
+        if n == 0 { break }
+    }
+    for i in 0..digits.len() { out.push(digits[digits.len() - 1 - i]) }
+}
+
+pub fn push_text(mut out: Vec<u8>, s: [u8]) { for b in s { out.push(b) } }
+
+pub fn labels_text(entries: Vec<([u8], u8)>, kind: u8) -> Vec<u8> {
+    let out: Vec<u8> = Vec.new<u8>()
+    let any: bool = false
+    for e in entries {
+        if e.1 != kind { continue }
+        if any { push_text(mut out, [44, 32]) }
+        push_text(mut out, e.0)
+        any = true
+    }
+    if !any { push_text(mut out, [40, 110, 111, 110, 101, 41]) }
+    out
+}
+
+/// Duplicate labels within their kind, sorted, deduplicated.
+pub fn dup_labels(entries: Vec<([u8], u8)>) -> Vec<[u8]> {
+    let dups: Vec<[u8]> = Vec.new<[u8]>()
+    for i in 0..entries.len() {
+        let cur: ([u8], u8) = entries.get_cloned(i) ?? break
+        let dup: bool = false
+        for j in 0..entries.len() {
+            if j != i {
+                let other: ([u8], u8) = entries.get_cloned(j) ?? break
+                if other.1 == cur.1 && eq_bytes(other.0, cur.0) { dup = true; break }
+            }
+        }
+        if dup {
+            let seen: bool = false
+            for d in dups { if eq_bytes(d, cur.0) { seen = true; break } }
+            if !seen { dups.push(cur.0) }
+        }
+    }
+    let sorted: Vec<[u8]> = Vec.new<[u8]>()
+    while !dups.is_empty() {
+        let best: u64 = 0
+        for k in 1..dups.len() {
+            let a: [u8] = dups.get_cloned(best) ?? break
+            let b: [u8] = dups.get_cloned(k) ?? break
+            if lt_bytes(b, a) { best = k }
+        }
+        sorted.push(dups.get_cloned(best) ?? break)
+        let rest: Vec<[u8]> = Vec.new<[u8]>()
+        for k in 0..dups.len() {
+            if k != best { rest.push(dups.get_cloned(k) ?? break) }
+        }
+        dups = rest
+    }
+    sorted
+}
+
+/// Empty result = pass. Otherwise the check message bytes.
+pub fn check_b(mode: [u8], task_id: [u8], k: i64, packed: [u8]) -> Vec<u8> {
+    let entries: Vec<([u8], u8)> = unpack_entries(packed)
+    let r: i64 = 0
+    let pp: i64 = 0
+    for e in entries { if e.1 == 0 { r += 1 } else { pp += 1 } }
+    let dups: Vec<[u8]> = dup_labels(entries)
+    if dups.len() == 0 && r == 4 * k && pp == 3 * k { return Vec.new<u8>() }
+    let out: Vec<u8> = Vec.new<u8>()
+    push_text(mut out, mode)
+    push_text(mut out, [45])
+    push_dec(mut out, k)
+    push_text(mut out, [32])
+    push_text(mut out, task_id)
+    push_text(mut out, [58, 32, 82, 61])
+    push_dec(mut out, r)
+    push_text(mut out, [32, 40, 119, 97, 110, 116, 32])
+    push_dec(mut out, 4 * k)
+    push_text(mut out, [41, 44, 32, 80, 61])
+    push_dec(mut out, pp)
+    push_text(mut out, [32, 40, 119, 97, 110, 116, 32])
+    push_dec(mut out, 3 * k)
+    push_text(mut out, [41, 10, 32, 32, 114, 111, 108, 108, 111, 117, 116, 115, 58, 32])
+    for b in labels_text(entries, 0) { out.push(b) }
+    push_text(mut out, [10, 32, 32, 115, 101, 115, 115, 105, 111, 110, 115, 58, 32])
+    for b in labels_text(entries, 1) { out.push(b) }
+    if dups.len() > 0 {
+        push_text(mut out, [10, 32, 32, 68, 85, 80, 76, 73, 67, 65, 84, 69, 32, 108, 97, 98, 101, 108, 115, 58, 32, 91])
+        for i in 0..dups.len() {
+            if i > 0 { push_text(mut out, [44, 32]) }
+            out.push(39)
+            push_text(mut out, dups.get_cloned(i) ?? break)
+            out.push(39)
+        }
+        push_text(mut out, [93, 32, 45, 45, 32, 97, 32, 114, 101, 112, 101, 97, 116, 101, 100, 32, 108, 97, 98, 101, 108, 32, 109, 101, 97, 110, 115, 32, 116, 119, 111, 32, 115, 116, 97, 103, 101, 115, 32, 119, 114, 111, 116, 101, 32, 116, 104, 101, 32, 115, 97, 109, 101, 32, 114, 117, 110, 32, 105, 100, 32, 97, 110, 100, 32, 111, 110, 101, 32, 115, 105, 108, 101, 110, 116, 108, 121, 32, 111, 118, 101, 114, 119, 114, 111, 116, 101, 32, 116, 104, 101, 32, 111, 116, 104, 101, 114, 44, 32, 115, 111, 32, 97, 32, 99, 97, 110, 100, 105, 100, 97, 116, 101, 32, 116, 104, 101, 32, 108, 101, 100, 103, 101, 114, 32, 99, 111, 117, 110, 116, 115, 32, 119, 97, 115, 32, 110, 101, 118, 101, 114, 32, 97, 99, 116, 117, 97, 108, 108, 121, 32, 112, 114, 111, 100, 117, 99, 101, 100])
+    }
+    out
+}
+
+@export("hl_check")
+pub fn hl_check(mode: [u8], task_id: [u8], k: i64, packed: [u8], mut out: [u8]) -> i64 {
+    let bytes: Vec<u8> = check_b(mode, task_id, k, packed)
+    if bytes.len() > out.len() { return bytes.len().to_i64() }
+    for i in 0..bytes.len() { out[i] = bytes[i] }
+    bytes.len().to_i64()
+}
+
+test "check passes at 4k rollouts and 3k sessions" {
+    let p: [u8; 64] = [0; 64]
+    let at: u64 = 0
+    p[0] = 2
+    p[at] = 2; at += 4
+    p[at] = 0; at += 1
+    p[at] = 1; at += 4
+    p[at] = 97; at += 1
+    at += 13
+    p[at] = 1; at += 1
+    p[at] = 1; at += 4
+    p[at] = 98; at += 1
+    at += 13
+    assert check_b([115, 101, 113], [116], 1, p[0..at]).len() > 0
+    assert check_b([115, 101, 113], [116], 0, [0, 0, 0, 0]).len() == 0
+}
+
+test "check reports duplicate labels sorted" {
+    // two entries, both label "b", session 0: one duplicate
+    let packed: [u8] = [2, 0, 0, 0, 0, 1, 0, 0, 0, 98, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 98, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let dups: Vec<[u8]> = dup_labels(unpack_entries(packed))
+    assert dups.len() == 1 && (dups.get_cloned(0) ?? []) == [98]
+    assert check_b([115, 101, 113], [116], 0, packed).len() > 0
+}
