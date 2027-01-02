@@ -54,6 +54,8 @@ const char *oc_core_directory(oc_core *c) { return c->dir; }
 void oc_events_signal(oc_core *c, void *task, int sigbit) { c->task = task; c->sigbit = sigbit; }
 void oc_events_callback(oc_core *c, void (*fn)(void *), void *ctx) { c->cb = fn; c->cb_ctx = ctx; }
 
+/* In Blood under OC_BLOOD (blood/bc.blood + glue_why.c). */
+#ifndef OC_BLOOD
 int oc_why_of(const char *base, const oc_net_reply *r)
 {
     const char *s = base ? strstr(base, "://") : NULL;
@@ -74,6 +76,7 @@ int oc_why_of(const char *base, const oc_net_reply *r)
     default: return OC_WHY_NOT_OPENCODE;    /* it answered, but not in HTTP, or broke off */
     }
 }
+#endif /* OC_BLOOD */
 
 int oc_connect_why(oc_core *c) { return c->why; }
 

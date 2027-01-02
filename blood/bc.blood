@@ -17,22 +17,10 @@ pub const WHY_NOT_OPENCODE: i64 = 8
 pub const NO_STACK_TEXT: str = "no TCP/IP stack is running (start it in Prefs/Network)"
 
 /// The curl codes oc_why_of looks at.
-pub const CURLE_URL_MALFORMAT: i64 = 1
+pub const CURLE_URL_MALFORMAT: i64 = 3
 pub const CURLE_COULDNT_RESOLVE_HOST: i64 = 6
 pub const CURLE_COULDNT_CONNECT: i64 = 7
 pub const CURLE_OPERATION_TIMEDOUT: i64 = 28
-
-priv fn same_ci(a: str, b: str) -> bool {
-    if a.len() != b.len() { return false }
-    for i in 0..a.len() {
-        let x: u8 = a.byte(i)
-        let y: u8 = b.byte(i)
-        let xl: u8 = if x >= 65 && x <= 90 { x + 32 } else { x }
-        let yl: u8 = if y >= 65 && y <= 90 { y + 32 } else { y }
-        if xl != yl { return false }
-    }
-    true
-}
 
 /// The reply fields oc_why_of reads.
 pub struct Reply {
@@ -42,36 +30,60 @@ pub struct Reply {
     pub curl: i64
 }
 
+/// Like oc_why_of, over bytes, so arbitrary input compares as in C.
+priv fn ci_eq(a: [u8], b: [u8]) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        let x: u8 = if a[i] >= 65 && a[i] <= 90 { a[i] + 32 } else { a[i] }
+        let y: u8 = if b[i] >= 65 && b[i] <= 90 { b[i] + 32 } else { b[i] }
+        if x != y { return false }
+    }
+    true
+}
+
+priv fn find_sep(b: [u8]) -> Option<u64> {
+    let at: u64 = 0
+    while at + 2 < b.len() {
+        if b[at] == 58 && b[at + 1] == 47 && b[at + 2] == 47 { return .Some(at) }
+        at += 1
+    }
+    .None
+}
+
+priv fn why_of_b(base: Option<[u8]>, has_reply: bool, err: i64, status: i64, curl: i64, error: [u8]) -> i64 {
+    if base is .Some(b) && find_sep(b) is .Some(at) {
+        if !(at == 4 && ci_eq(b[..4], std.bytes.of_str("http"))) && !(at == 5 && ci_eq(b[..5], std.bytes.of_str("https"))) { return WHY_ADDRESS }
+        let rest: [u8] = b[at + 3..]
+        if rest.is_empty() || rest[0] == 47 || find_sep(rest) is .Some(_) { return WHY_ADDRESS }
+    }
+    if !has_reply { return WHY_START }
+    if err == 3 { return WHY_PASSWORD }
+    if err == 0 { return if status >= 500 { WHY_SERVER } else { WHY_NOT_OPENCODE } }
+    if err == 5 || err == 4 { return WHY_START }
+    if error == std.bytes.of_str(NO_STACK_TEXT) { return WHY_NO_STACK }
+    if curl == CURLE_URL_MALFORMAT { return WHY_ADDRESS }
+    if curl == CURLE_COULDNT_RESOLVE_HOST { return WHY_NO_HOST }
+    if curl == CURLE_COULDNT_CONNECT || curl == CURLE_OPERATION_TIMEDOUT { return WHY_NO_SERVER }
+    WHY_NOT_OPENCODE
+}
+
 /// Like oc_why_of: why the last connect failed, from the base
 /// URL (when bad) and the reply (when there is one).
 pub fn why_of(base: Option<str>, reply: Option<Reply>) -> i64 {
-    if base is .Some(b) {
-        let at: u64 = 0
-        let found: bool = false
-        while at + 2 < b.len() {
-            if b[at..at + 3].clone() == "://" { found = true; break }
-            at += 1
-        }
-        if found {
-            let n: u64 = at
-            let scheme_ok: bool = (n == 4 && same_ci(b[..4].clone(), "http")) ||
-                (n == 5 && same_ci(b[..5].clone(), "https"))
-            if !scheme_ok { return WHY_ADDRESS }
-            // after "://": need a host character and no second "://"
-            let rest: str = b[at + 3..].clone()
-            if rest.is_empty() || rest.byte(0) == 47 || rest.contains("://") { return WHY_ADDRESS }
-        }
-    }
-    if reply is .None { return WHY_START }
-    let r: Reply = if reply is .Some(x) { x } else { Reply { err: 0, status: 0, error: "", curl: 0 } }
-    if r.err == 3 { return WHY_PASSWORD }
-    if r.err == 0 { return if r.status >= 500 { WHY_SERVER } else { WHY_NOT_OPENCODE } }
-    if r.err == 5 || r.err == 4 { return WHY_START }
-    if r.error == NO_STACK_TEXT { return WHY_NO_STACK }
-    if r.curl == CURLE_URL_MALFORMAT { return WHY_ADDRESS }
-    if r.curl == CURLE_COULDNT_RESOLVE_HOST { return WHY_NO_HOST }
-    if r.curl == CURLE_COULDNT_CONNECT || r.curl == CURLE_OPERATION_TIMEDOUT { return WHY_NO_SERVER }
-    WHY_NOT_OPENCODE
+    let r: Reply = if reply is .Some(x) { x.clone() } else { Reply { err: 0, status: 0, error: "", curl: 0 } }
+    why_of_b(if base is .Some(b) { .Some(std.bytes.of_str(b)) } else { .None }, reply is .Some(_), r.err, r.status, r.curl, std.bytes.of_str(r.error))
+}
+
+@export("bc_why_of")
+pub fn bc_why_of(has_base: i64, base: [u8], has_reply: i64, err: i64, status: i64, curl: i64, error: [u8]) -> i64 {
+    why_of_b(if has_base != 0 { .Some(base) } else { .None }, has_reply != 0, err, status, curl, error)
+}
+
+test "bc_why_of export follows the C" {
+    assert bc_why_of(1, std.bytes.of_str("http://h"), 0, 0, 0, 0, std.bytes.of_str("")) == WHY_START
+    assert bc_why_of(1, std.bytes.of_str("ftp://h"), 0, 0, 0, 0, std.bytes.of_str("")) == WHY_ADDRESS
+    assert bc_why_of(1, std.bytes.of_str("http://h"), 1, 3, 401, 0, std.bytes.of_str("")) == WHY_PASSWORD
+    assert bc_why_of(0, std.bytes.of_str(""), 1, 1, 0, 6, std.bytes.of_str("")) == WHY_NO_HOST
 }
 
 test "why_of follows oc_why_of" {
@@ -88,6 +100,7 @@ test "why_of follows oc_why_of" {
     assert why_of(.Some("http://h"), .Some(Reply { err: 1, status: 0, error: "", curl: 6 })) == WHY_NO_HOST
     assert why_of(.Some("http://h"), .Some(Reply { err: 1, status: 0, error: "", curl: 7 })) == WHY_NO_SERVER
     assert why_of(.Some("http://h"), .Some(Reply { err: 1, status: 0, error: "", curl: 28 })) == WHY_NO_SERVER
-    assert why_of(.Some("http://h"), .Some(Reply { err: 1, status: 0, error: "", curl: 1 })) == WHY_ADDRESS
+    assert why_of(.Some("http://h"), .Some(Reply { err: 1, status: 0, error: "", curl: 3 })) == WHY_ADDRESS
+    assert why_of(.Some("http://h"), .Some(Reply { err: 1, status: 0, error: "", curl: 1 })) == WHY_NOT_OPENCODE
     assert why_of(.Some("http://h"), .Some(Reply { err: 1, status: 0, error: "", curl: 99 })) == WHY_NOT_OPENCODE
 }
