@@ -22,6 +22,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#ifdef OC_BLOOD
+int oc_update_parse_args(oc_update_cfg *cfg, int argc, char **argv, const char **cmd, char *dir, size_t dirn, char *host, size_t hostn, int *wait, int *run);
+#endif
 #ifdef __AROS__
 #include <dos/dostags.h>
 #include <proto/dos.h>
@@ -99,6 +102,16 @@ int main(int argc, char **argv)
     oc_crash_install("OCUpdate", OC_APP_VERSION);
 #endif
     oc_update_cfg_load(&cfg);
+#ifdef OC_BLOOD
+    const char *cmd = NULL;
+    int wait = 0, run = 0;
+    int pr = oc_update_parse_args(&cfg, argc, argv, &cmd, dir, sizeof dir, host, sizeof host, &wait, &run);
+    if (pr == 2) {
+        printf("usage: OCUpdate STATUS|CHECK|FETCH|APPLY|ROLLBACK [DIR=d] [FEED=url] [CHANNEL=c] [CA=file] [HOST=version] [WAIT] [RUN]\n");
+        return FAIL;
+    }
+    if (pr != 0) return FAIL;
+#else
     const char *cmd = NULL;
     int wait = 0, run = 0;
     for (int i = 1; i < argc; i++) {
@@ -119,6 +132,7 @@ int main(int argc, char **argv)
         printf("usage: OCUpdate STATUS|CHECK|FETCH|APPLY|ROLLBACK [DIR=d] [FEED=url] [CHANNEL=c] [CA=file] [HOST=version] [WAIT] [RUN]\n");
         return FAIL;
     }
+#endif
     char err[512] = "", ver[64];
     oc_update u;
     int rc = FAIL;

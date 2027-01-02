@@ -111,3 +111,83 @@ test "valid_cmd, start_cmd and host_word follow the C" {
     assert start_cmd("/w/") == "\"/w/OpenCode\""
     assert host_word(-1) == "too old for this build" && host_word(1) == "newer than this build knows" && host_word(0) == "in range"
 }
+
+priv fn put_opt(packed: Vec<u8>, v: Option<str>) -> Vec<u8> {
+    let out: Vec<u8> = packed.clone()
+    if v is .Some(s) {
+        let l: u32 = s.len().to_u32()
+        out.push((l & 255).to_u8()); out.push(((l >> 8) & 255).to_u8())
+        out.push(((l >> 16) & 255).to_u8()); out.push(((l >> 24) & 255).to_u8())
+        for c in std.bytes.of_str(s) { out.push(c) }
+    } else {
+        out.push(255); out.push(255); out.push(255); out.push(255)
+    }
+    out
+}
+
+/// ---- C interface (glue_update.c): parse_args over a packed
+/// argv (u32 count, then u32 length + bytes per argument).
+/// Packed result: u32 flags (1=wait, 2=run), then cmd, dir, host
+/// as u32 length + bytes (0xFFFFFFFF = absent), u32 settings
+/// count + (key, value) pairs, then error as u32 length + bytes
+/// (0xFFFFFFFF = none). -1 on a malformed argv buffer.
+@export("ba_parse_args")
+pub fn ba_parse_args(argv: [u8], mut out: [u8]) -> i64 {
+    if argv.len() < 4 { return -1 }
+    let n: u64 = (argv[0].to_u64() | (argv[1].to_u64() << 8) | (argv[2].to_u64() << 16) | (argv[3].to_u64() << 24))
+    let args: Vec<str> = []
+    let at: u64 = 4
+    for _ in 0..n {
+        if at + 4 > argv.len() { return -1 }
+        let l: u64 = (argv[at].to_u64() | (argv[at + 1].to_u64() << 8) | (argv[at + 2].to_u64() << 16) | (argv[at + 3].to_u64() << 24))
+        at += 4
+        if at + l > argv.len() { return -1 }
+        let b: std.bytes.Bytes = std.bytes.Bytes.new()
+        b.push_bytes(argv[at..at + l])
+        args.push(b.into_str_lossy())
+        at += l
+    }
+    let a: Args = parse_args(args)
+    let packed: Vec<u8> = []
+    let flags: u32 = (if a.wait { 1 } else { 0 }) + (if a.run { 2 } else { 0 })
+    packed.push((flags & 255).to_u8()); packed.push(((flags >> 8) & 255).to_u8())
+    packed.push(((flags >> 16) & 255).to_u8()); packed.push(((flags >> 24) & 255).to_u8())
+    packed = put_opt(packed, a.cmd.clone())
+    packed = put_opt(packed, a.dir.clone())
+    packed = put_opt(packed, a.host.clone())
+    let sc: u32 = a.settings.len().to_u32()
+    packed.push((sc & 255).to_u8()); packed.push(((sc >> 8) & 255).to_u8())
+    packed.push(((sc >> 16) & 255).to_u8()); packed.push(((sc >> 24) & 255).to_u8())
+    for i in 0..a.settings.len() {
+        let k: str = a.settings[i].0.clone()
+        let v: str = a.settings[i].1.clone()
+        let kl: u32 = k.len().to_u32()
+        packed.push((kl & 255).to_u8()); packed.push(((kl >> 8) & 255).to_u8())
+        packed.push(((kl >> 16) & 255).to_u8()); packed.push(((kl >> 24) & 255).to_u8())
+        for c in std.bytes.of_str(k) { packed.push(c) }
+        let vl: u32 = v.len().to_u32()
+        packed.push((vl & 255).to_u8()); packed.push(((vl >> 8) & 255).to_u8())
+        packed.push(((vl >> 16) & 255).to_u8()); packed.push(((vl >> 24) & 255).to_u8())
+        for c in std.bytes.of_str(v) { packed.push(c) }
+    }
+    packed = put_opt(packed, a.error.clone())
+    if packed.len() > out.len() { return packed.len().to_i64() }
+    for i in 0..packed.len() { out[i] = packed[i] }
+    packed.len().to_i64()
+}
+
+test "ba_parse_args export packs the parse" {
+    let out: [u8; 256] = [0; 256]
+    let argv: Vec<u8> = []
+    let n: u32 = 3
+    argv.push((n & 255).to_u8()); argv.push(((n >> 8) & 255).to_u8())
+    argv.push(((n >> 16) & 255).to_u8()); argv.push(((n >> 24) & 255).to_u8())
+    for s in ["CHECK", "DIR=/w", "WAIT"] {
+        let l: u32 = s.len().to_u32()
+        argv.push((l & 255).to_u8()); argv.push(((l >> 8) & 255).to_u8())
+        argv.push(((l >> 16) & 255).to_u8()); argv.push(((l >> 24) & 255).to_u8())
+        for c in std.bytes.of_str(s) { argv.push(c) }
+    }
+    assert ba_parse_args(argv.view_of(), mut out) > 0
+    assert out[0] == 1
+}
