@@ -33,4 +33,20 @@ json_t *oc_mfs_call(const oc_mfs_cfg *c, const json_t *call);
 /* base64 (standard alphabet, padded) on OpenSSL; return length or -1. Caller frees *out. */
 long oc_b64_encode(const unsigned char *in, size_t n, char **out);
 long oc_b64_decode(const char *in, unsigned char **out);
+
+#ifdef OC_BLOOD
+/* Internal: a file call decided in Blood (blood/bm.blood + glue_mfs.c).
+ * code: 1 move, 2 stat, 3 list, 4 read, 5 write, 6 append, 7 mkdir,
+ * 8 remove. err: 0 ok, 1 no call, 2 no path, 3 no native form,
+ * 4 unknown call. The strings are malloc'd; mfs_plan_free releases them. */
+typedef struct {
+    json_int_t req;
+    int code, err;
+    char *path, *native, *dest, *from, *bytes;
+    int has_range;
+    json_int_t offset, length;
+} mfs_plan_t;
+int mfs_plan(const oc_mfs_cfg *c, const json_t *call, mfs_plan_t *pl);
+void mfs_plan_free(mfs_plan_t *pl);
+#endif
 #endif

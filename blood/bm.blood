@@ -106,6 +106,135 @@ pub fn b64_decode(s: str) -> Option<Vec<u8>> {
     try { .Some(std.enc.base64_decode_vec(std.bytes.of_str(s), .Standard)?) } catch { std.Malformed { .. } => .None }
 }
 
+// ---- the file-call decisions (oc_mfs.c): dispatch, stat kind, the
+// info object, read ranges, move targets and parents. The syscalls
+// stay in C; these decide what they do with the results.
+
+/// Like kind_of: the st_mode type bits (decimal S_IF* values).
+pub fn kind_of(mode: i64) -> str {
+    let t: i64 = mode & 61440
+    if t == 32768 { return "file" }
+    if t == 16384 { return "directory" }
+    if t == 40960 { return "symlink" }
+    "other"
+}
+
+/// Like info(): {"type": kind, "size": size, "mtimeMs": mtime * 1000}.
+pub fn info_json(mode: i64, size: i64, mtime: i64) -> str {
+    let d: bj.Doc = bj.Doc.new()
+    let o: u32 = d.obj()
+    d.set(o, "type", d.str(kind_of(mode)))
+    d.set(o, "size", d.int(size))
+    d.set(o, "mtimeMs", d.int(mtime * 1000))
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    d.print(o, mut b)
+    b.to_str() ?? "?"
+}
+
+/// Like do_read's range handling: (status, offset, length), status 0
+/// ok, 1 bad range, 2 over the read limit. With no range the whole
+/// file is read, still capped by the limit (64 MiB when read_max is 0).
+pub fn read_range(size: i64, has_range: bool, off: i64, len: i64, read_max: i64) -> (i64, i64, i64) {
+    let max: i64 = if read_max != 0 { read_max } else { 67108864 }
+    let o: i64 = if has_range { off } else { 0 }
+    let l: i64 = if has_range { len } else { size }
+    if has_range && (o < 0 || l < 0) { return (1, 0, 0) }
+    let o2: i64 = if o > size { size } else { o }
+    let l2: i64 = if l > size - o2 { size - o2 } else { l }
+    if l2 > max { return (2, 0, 0) }
+    (0, o2, l2)
+}
+
+/// Like fail_errno's kind: "not_found" when the error is a missing
+/// path and missing is tolerated, else "failed".
+pub fn errno_kind(missing: bool, missing_ok: bool) -> str {
+    if missing_ok && missing { "not_found" } else { "failed" }
+}
+
+/// Like oc_mfs_call's move: into a directory the source keeps its name.
+pub fn move_dest(src: str, dest: str, dest_is_dir: bool) -> str {
+    if dest_is_dir { join(dest, base_name(src)) } else { dest.clone() }
+}
+
+/// Like mkparent: the parent folder, or None when there is none to
+/// make (no '/' at all, or the slash is the first byte).
+pub fn parent_of(p: str) -> Option<str> {
+    let cut: u64 = 0
+    let found: bool = false
+    for i in 0..p.len() {
+        if p.byte(i) == 47 { cut = i; found = true }
+    }
+    if !found || cut == 0 { return .None }
+    .Some(p[0..cut].clone())
+}
+
+/// The dispatch codes bm_plan returns.
+pub const OP_NONE: i64 = 0
+pub const OP_MOVE: i64 = 1
+pub const OP_STAT: i64 = 2
+pub const OP_LIST: i64 = 3
+pub const OP_READ: i64 = 4
+pub const OP_WRITE: i64 = 5
+pub const OP_APPEND: i64 = 6
+pub const OP_MKDIR: i64 = 7
+pub const OP_REMOVE: i64 = 8
+
+/// The error codes bm_plan returns (err == 0 is a real call).
+pub const ERR_NO_CALL: i64 = 1
+pub const ERR_NO_PATH: i64 = 2
+pub const ERR_NATIVE: i64 = 3
+pub const ERR_UNKNOWN: i64 = 4
+
+pub struct Plan {
+    req: i64
+    code: i64
+    err: i64
+    path: str          // display path for errors; the sent path for calls
+    native: str        // mapped path, or the move source
+    dest: str          // mapped move target
+    from: str          // sent move source, for error replies
+    has_range: bool
+    offset: i64
+    length: i64
+    bytes: str
+}
+
+priv fn plan_err(req: i64, err: i64, path: str) -> Plan {
+    Plan { req: req, code: OP_NONE, err: err, path: path.clone(), native: "", dest: "", from: "", has_range: false, offset: 0, length: 0, bytes: "" }
+}
+
+/// Like oc_mfs_call's head: parse the call, map the paths, pick the op.
+pub fn plan(aros: bool, home: Option<str>, call: u32, d: bj.Doc) -> Plan {
+    let req: i64 = d.int_of(d.get(call, "req"))
+    let opv: u32 = d.get(call, "call")
+    if !d.is_str(opv) { return plan_err(req, ERR_NO_CALL, "?") }
+    let op: str = d.text(opv)
+    if op == "move" {
+        let fv: u32 = d.get(call, "from")
+        let tv: u32 = d.get(call, "to")
+        let from: str = if d.is_str(fv) { d.text(fv) } else { "" }
+        let display: str = if d.is_str(fv) { from } else { "?" }
+        if !d.is_str(fv) || !d.is_str(tv) { return plan_err(req, ERR_NATIVE, display) }
+        let src: str = native(aros, home, from) ?? return plan_err(req, ERR_NATIVE, display)
+        let dst: str = native(aros, home, d.text(tv)) ?? return plan_err(req, ERR_NATIVE, display)
+        return Plan { req: req, code: OP_MOVE, err: 0, path: from.clone(), native: src, dest: dst, from: from, has_range: false, offset: 0, length: 0, bytes: "" }
+    }
+    let pv: u32 = d.get(call, "path")
+    if !d.is_str(pv) { return plan_err(req, ERR_NO_PATH, "?") }
+    let path: str = d.text(pv)
+    let nat: str = native(aros, home, path) ?? return plan_err(req, ERR_NATIVE, path)
+    let code: i64 = if op == "stat" { OP_STAT } else if op == "list" { OP_LIST }
+        else if op == "read" { OP_READ } else if op == "write" { OP_WRITE }
+        else if op == "append" { OP_APPEND } else if op == "mkdir" { OP_MKDIR }
+        else if op == "remove" { OP_REMOVE } else { return plan_err(req, ERR_UNKNOWN, path) }
+    let range: u32 = d.get(call, "range")
+    let has_range: bool = range != bj.NONE
+    let offset: i64 = if has_range { d.int_of(d.get(range, "offset")) } else { 0 }
+    let length: i64 = if has_range { d.int_of(d.get(range, "length")) } else { 0 }
+    let bytes: str = if code == OP_WRITE || code == OP_APPEND { d.text(d.get(call, "bytes")) } else { "" }
+    Plan { req: req, code: code, err: 0, path: path, native: nat, dest: "", from: "", has_range: has_range, offset: offset, length: length, bytes: bytes }
+}
+
 /// ---- C interface (glue_mfs.c): the four exported pure functions,
 /// over bytes. Returns the result length, or -1 for a refused
 /// mapping / bad base64; when `out` is too small (or would leave
@@ -147,6 +276,93 @@ pub fn bm_b64_decode(in_: [u8], mut out: [u8]) -> i64 {
     if d.len() > out.len() { return d.len().to_i64() }
     for i in 0..d.len() { out[i] = d[i] }
     d.len().to_i64()
+}
+
+@export("bm_join")
+pub fn bm_join(dir: [u8], name: [u8], mut out: [u8]) -> i64 {
+    write_str(mut out, join(lossy(dir), lossy(name)))
+}
+
+@export("bm_base_name")
+pub fn bm_base_name(p: [u8], mut out: [u8]) -> i64 {
+    write_str(mut out, base_name(lossy(p)))
+}
+
+@export("bm_kind")
+pub fn bm_kind(mode: i64, mut out: [u8]) -> i64 {
+    write_str(mut out, kind_of(mode))
+}
+
+@export("bm_info")
+pub fn bm_info(mode: i64, size: i64, mtime: i64, mut out: [u8]) -> i64 {
+    write_str(mut out, info_json(mode, size, mtime))
+}
+
+@export("bm_read_range")
+pub fn bm_read_range(size: i64, has_range: i64, off: i64, len: i64, read_max: i64, mut out: [u8]) -> i64 {
+    let (st, o, l): (i64, i64, i64) = read_range(size, has_range != 0, off, len, read_max)
+    let packed: Vec<u8> = []
+    push_i64(mut packed, st)
+    push_i64(mut packed, o)
+    push_i64(mut packed, l)
+    write_packed(mut out, packed)
+}
+
+@export("bm_errno_kind")
+pub fn bm_errno_kind(missing: i64, missing_ok: i64, mut out: [u8]) -> i64 {
+    write_str(mut out, errno_kind(missing != 0, missing_ok != 0))
+}
+
+@export("bm_move_dest")
+pub fn bm_move_dest(src: [u8], dest: [u8], dest_is_dir: i64, mut out: [u8]) -> i64 {
+    write_str(mut out, move_dest(lossy(src), lossy(dest), dest_is_dir != 0))
+}
+
+@export("bm_parent")
+pub fn bm_parent(p: [u8], mut out: [u8]) -> i64 {
+    let r: str = parent_of(lossy(p)) ?? return -1
+    write_str(mut out, r)
+}
+
+priv fn push_u32(mut out: Vec<u8>, v: u32) {
+    out.push((v & 255).to_u8()); out.push(((v >> 8) & 255).to_u8())
+    out.push(((v >> 16) & 255).to_u8()); out.push(((v >> 24) & 255).to_u8())
+}
+
+priv fn push_i64(mut out: Vec<u8>, v: i64) {
+    let u: u64 = v.to_u64()
+    for k in 0..8 { out.push(((u >> (k * 8)) & 255).to_u8()) }
+}
+
+priv fn push_s(mut out: Vec<u8>, s: str) {
+    push_u32(mut out, s.len().to_u32())
+    for c in std.bytes.of_str(s) { out.push(c) }
+}
+
+priv fn write_packed(mut out: [u8], packed: Vec<u8>) -> i64 {
+    if packed.len() > out.len() { return packed.len().to_i64() }
+    for i in 0..packed.len() { out[i] = packed[i] }
+    packed.len().to_i64()
+}
+
+@export("bm_plan")
+pub fn bm_plan(aros: i64, has_home: i64, home: [u8], call: [u8], mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let root: u32 = d.parse(std.bytes.of_str(lossy(call))) ?? return -1
+    let p: Plan = plan(aros != 0, if has_home != 0 { .Some(lossy(home)) } else { .None }, root, d)
+    let packed: Vec<u8> = []
+    push_i64(mut packed, p.req)
+    push_i64(mut packed, p.code)
+    push_i64(mut packed, p.err)
+    push_s(mut packed, p.path)
+    push_s(mut packed, p.native)
+    push_s(mut packed, p.dest)
+    push_s(mut packed, p.from)
+    packed.push(if p.has_range { 1 } else { 0 })
+    push_i64(mut packed, p.offset)
+    push_i64(mut packed, p.length)
+    push_s(mut packed, p.bytes)
+    write_packed(mut out, packed)
 }
 
 test "bm exports follow the C signatures" {
@@ -213,4 +429,62 @@ test "base64 follows test_mfs" {
     assert b64_decode("abc") == .None
     assert b64_decode("aGkhPw") == .None
     assert b64_encode(std.bytes.of_str("hello")) == "aGVsbG8="
+}
+
+test "kind and info follow test_mfs" {
+    assert kind_of(32768 + 420) == "file"
+    assert kind_of(16384 + 493) == "directory"
+    assert kind_of(40960 + 777) == "symlink"
+    assert kind_of(0) == "other"
+    assert info_json(32768 + 420, 11, 1700000000) == "{\"type\":\"file\",\"size\":11,\"mtimeMs\":1700000000000}"
+    assert info_json(16384, 0, 0) == "{\"type\":\"directory\",\"size\":0,\"mtimeMs\":0}"
+}
+
+test "read_range follows do_read" {
+    assert read_range(11, false, 0, 0, 0) == (0, 0, 11)
+    assert read_range(11, true, 6, 100, 0) == (0, 6, 5)
+    assert read_range(11, true, 99, 5, 0) == (0, 11, 0)
+    assert read_range(11, true, -1, 5, 0) == (1, 0, 0)
+    assert read_range(11, true, 0, -1, 0) == (1, 0, 0)
+    assert read_range(11, false, 0, 0, 4) == (2, 0, 0)
+    assert read_range(11, true, 6, 5, 4) == (2, 0, 0)
+    assert read_range(11, true, 6, 5, 5) == (0, 6, 5)
+}
+
+test "errno_kind, move_dest and parent_of" {
+    assert errno_kind(true, true) == "not_found"
+    assert errno_kind(true, false) == "failed"
+    assert errno_kind(false, true) == "failed"
+    assert move_dest("RAM:a/b.txt", "RAM:dst", true) == "RAM:dst/b.txt"
+    assert move_dest("RAM:a/b.txt", "RAM:dst/x.txt", false) == "RAM:dst/x.txt"
+    assert parent_of("RAM:a/b/c") == .Some("RAM:a/b")
+    assert parent_of("/a/b") == .Some("/a")
+    assert parent_of("/a") == .None
+    assert parent_of("RAM:a") == .None
+    assert parent_of("RAM:") == .None
+}
+
+test "plan follows oc_mfs_call dispatch" {
+    let d: bj.Doc = bj.Doc.new()
+    let c: u32 = d.parse(std.bytes.of_str("{\"req\":7,\"call\":\"read\",\"path\":\"/RAM/a/b.txt\",\"range\":{\"offset\":6,\"length\":100}}")) ?? 0
+    let p: Plan = plan(true, .Some("/RAM/home"), c, d)
+    assert p.req == 7 && p.code == OP_READ && p.err == 0
+    assert p.native == "RAM:a/b.txt" && p.has_range && p.offset == 6 && p.length == 100
+    let c2: u32 = d.parse(std.bytes.of_str("{\"req\":8,\"call\":\"move\",\"from\":\"/RAM/a/b.txt\",\"to\":\"/RAM/dst\"}")) ?? 0
+    let p2: Plan = plan(true, .Some("/RAM/home"), c2, d)
+    assert p2.code == OP_MOVE && p2.native == "RAM:a/b.txt" && p2.dest == "RAM:dst" && p2.from == "/RAM/a/b.txt"
+    let c3: u32 = d.parse(std.bytes.of_str("{\"req\":9,\"call\":\"frob\",\"path\":\"/RAM/a\"}")) ?? 0
+    assert plan(true, .Some("/RAM/home"), c3, d).err == ERR_UNKNOWN
+    let c4: u32 = d.parse(std.bytes.of_str("{\"req\":10,\"call\":\"stat\",\"path\":\"relative\"}")) ?? 0
+    let p4: Plan = plan(true, .Some("/RAM/home"), c4, d)
+    assert p4.err == ERR_NATIVE && p4.path == "relative"
+    let c5: u32 = d.parse(std.bytes.of_str("{\"req\":11,\"call\":\"stat\"}")) ?? 0
+    assert plan(true, .Some("/RAM/home"), c5, d).err == ERR_NO_PATH
+    let c6: u32 = d.parse(std.bytes.of_str("{\"req\":12,\"path\":\"/RAM/a\"}")) ?? 0
+    assert plan(true, .Some("/RAM/home"), c6, d).err == ERR_NO_CALL
+    let c7: u32 = d.parse(std.bytes.of_str("{\"req\":13,\"call\":\"write\",\"path\":\"~/x\",\"bytes\":\"aGk=\"}")) ?? 0
+    let p7: Plan = plan(true, .Some("/RAM/home"), c7, d)
+    assert p7.code == OP_WRITE && p7.native == "RAM:home/x" && p7.bytes == "aGk=" && !p7.has_range
+    let c8: u32 = d.parse(std.bytes.of_str("{\"req\":14,\"call\":\"read\",\"path\":\"/RAM/a\",\"range\":null}")) ?? 0
+    assert plan(true, .Some("/RAM/home"), c8, d).has_range
 }
