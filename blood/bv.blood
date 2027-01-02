@@ -519,3 +519,273 @@ test "transcript follows test_view's transcript cases" {
     let (e, ea): (str, Vec<(i64, i64, str)>) = transcript(d, empty, 0, bj.NONE, false)
     assert e.is_empty() && ea.is_empty()
 }
+
+/// Cap at n bytes on a character boundary, as %.ns does.
+priv fn capped(s: str, n: i64) -> str {
+    if s.len() <= n.to_u64() { s.clone() } else { s[0..s.floor_char_boundary(n.to_u64())].clone() }
+}
+
+/// Like oc_view_mcp: (id, label) pairs, at most max.
+pub fn mcp(d: bj.Doc, servers: u32, max: i64) -> Vec<(str, str)> {
+    let items: Vec<(str, str)> = []
+    if !d.is_list(servers) { return items }
+    for i in 0..d.len(servers) {
+        let v: u32 = d.at(servers, i)
+        let name: str = jstr(d, v, "name")
+        if name.is_empty() { continue }
+        let st: u32 = d.get(v, "status")
+        let s: str = jstr(d, st, "status")
+        let err: str = jstr(d, st, "error")
+        let word: str = if s == "needs_auth" { "needs sign-in" } else if !s.is_empty() { s } else { "unknown" }
+        let title: str = jstr(d, v, "title")
+        let label: str = if title.is_empty() { "${name}: ${word}${if err.is_empty() { "" } else { " - ${capped(err, 120)}" }}" } else { "${name} (${title}): ${word}${if err.is_empty() { "" } else { " - ${capped(err, 120)}" }}" }
+        if items.len().to_i64() < max { items.push((name.clone(), label)) }
+    }
+    items
+}
+
+/// Like oc_view_providers.
+pub fn providers(d: bj.Doc, list: u32, max: i64) -> Vec<(str, str)> {
+    let items: Vec<(str, str)> = []
+    if !d.is_list(list) { return items }
+    for i in 0..d.len(list) {
+        let v: u32 = d.at(list, i)
+        let id: str = jstr(d, v, "id")
+        if id.is_empty() { continue }
+        let name: str = jstr(d, v, "name")
+        let act: str = jstr(d, v, "activation")
+        let label: str = "${if name.is_empty() { id } else { name }} (${id}): ${if act.is_empty() { "auto" } else { act }}"
+        if items.len().to_i64() < max { items.push((id.clone(), label)) }
+    }
+    items
+}
+
+/// Like oc_view_plugins: active built-ins are folded into a summary line.
+pub fn plugins(d: bj.Doc, list: u32, max: i64) -> Vec<(str, str)> {
+    let items: Vec<(str, str)> = []
+    let builtin: i64 = 0
+    let broken: i64 = 0
+    if !d.is_list(list) { return items }
+    for i in 0..d.len(list) {
+        let v: u32 = d.at(list, i)
+        let src: u32 = d.get(v, "source")
+        let st: u32 = d.get(v, "state")
+        let type: str = jstr(d, src, "type")
+        let id: str = jstr(d, v, "id")
+        let s: str = jstr(d, st, "status")
+        let err: str = jstr(d, st, "error")
+        if type == "builtin" {
+            builtin += 1
+            if s == "active" { continue }
+            broken += 1
+        }
+        let from: str = if type == "package" {
+            let target: str = jstr(d, src, "target")
+            let version: str = jstr(d, src, "version")
+            "${target}${if version.is_empty() { "" } else { "@${version}" }}${if d.is_true(d.get(src, "outdated")) { ", update available" } else { "" }}"
+        } else if type == "local" { jstr(d, src, "path") } else if !type.is_empty() { type.clone() } else { "unknown" }
+        let label: str = "${if id.is_empty() { from } else { "${id} - ${from}" }}: ${if s.is_empty() { "unknown" } else { s }}${if err.is_empty() { "" } else { " - ${capped(err, 80)}" }}"
+        let item_id: str = if type == "package" { jstr(d, src, "target") } else if !id.is_empty() { id } else { from }
+        if items.len().to_i64() < max { items.push((item_id, label)) }
+    }
+    if builtin > 0 && items.len().to_i64() < max { items.push(("", "${builtin} built-in, ${builtin - broken} active")) }
+    items
+}
+
+/// Like oc_view_vcs_files.
+pub fn vcs_files(d: bj.Doc, status: u32, max: i64) -> Vec<(str, str)> {
+    let items: Vec<(str, str)> = []
+    if !d.is_list(status) { return items }
+    for i in 0..d.len(status) {
+        let v: u32 = d.at(status, i)
+        let file: str = jstr(d, v, "file")
+        if file.is_empty() { continue }
+        let s: str = jstr(d, v, "status")
+        let letter: str = if s == "added" { "A" } else if s == "deleted" { "D" } else { "M" }
+        let label: str = "${letter} ${file}  +${d.int_of(d.get(v, "additions"))} -${d.int_of(d.get(v, "deletions"))}"
+        if items.len().to_i64() < max { items.push((file.clone(), label)) }
+    }
+    items
+}
+
+/// Like oc_view_vcs.
+pub fn vcs(d: bj.Doc, vcs: u32, status: u32, branches: u32) -> str {
+    if d.is_str(vcs) { return "Version control: ${d.text(vcs)}" }
+    if vcs == bj.NONE { return "Version control: ..." }
+    let prov: str = jstr(d, vcs, "provider")
+    if prov.is_empty() { return "No version control here" }
+    let br: u32 = d.get(vcs, "branch")
+    let cur: str = jstr(d, br, "current")
+    let def: str = jstr(d, br, "default")
+    let files: u64 = if d.is_list(status) { d.len(status) } else { 0 }
+    let adds: i64 = 0
+    let dels: i64 = 0
+    if d.is_list(status) {
+        for i in 0..d.len(status) {
+            let v: u32 = d.at(status, i)
+            adds += d.int_of(d.get(v, "additions"))
+            dels += d.int_of(d.get(v, "deletions"))
+        }
+    }
+    let other: str = if !def.is_empty() && def != cur { " (default ${capped(def, 40)})" } else { "" }
+    let nb: str = if d.is_list(branches) { ", ${d.len(branches)} branch${if d.len(branches) == 1 { "" } else { "es" }}" } else { "" }
+    if files > 0 {
+        "${prov}, on ${if cur.is_empty() { "no branch" } else { cur }}${other}${nb}; ${files} changed file${if files == 1 { "" } else { "s" }}, +${adds} -${dels}"
+    } else {
+        "${prov}, on ${if cur.is_empty() { "no branch" } else { cur }}${other}${nb}; no changes"
+    }
+}
+
+/// $%.2f, as money does.
+priv fn money(v: f64) -> str {
+    let c: i64 = round_even(v * 100.0f64)
+    let a: i64 = if c < 0 { -c } else { c }
+    "${if c < 0 { "-$" } else { "$" }}${a / 100}.${if a % 100 < 10 { "0" } else { "" }}${a % 100}"
+}
+
+/// Like oc_view_usage.
+pub fn usage(d: bj.Doc, u: u32) -> str {
+    if d.is_str(u) { return "Usage: ${d.text(u)}" }
+    if u == bj.NONE || d.is_null(u) { return "Usage: not signed in to OpenCode Console" }
+    let ws: u32 = d.get(u, "workspace")
+    let out: str = "Workspace ${if !jstr(d, ws, "name").is_empty() { jstr(d, ws, "name") } else { jstr(d, ws, "id") }}"
+    let go: u32 = d.get(u, "go")
+    let acc: str = out.clone()
+    if go != bj.NONE {
+        acc = br.put(acc, ". Go:")
+        for k in ["rolling", "weekly", "monthly"] {
+            let m: u32 = d.get(go, k)
+            acc = br.put(br.put(acc, if k == "rolling" { " " } else { ", " }), "${k} ${round_even(d.num_of(d.get(m, "percent")))}%${if d.is_true(d.get(m, "limited")) { " (limited)" } else { "" }}")
+        }
+    }
+    let budgets: u32 = d.get(u, "budgets")
+    if d.is_list(budgets) {
+        for i in 0..d.len(budgets) {
+            let v: u32 = d.at(budgets, i)
+            acc = br.put(acc, "${if i == 0 { "." } else { ";" }} budget ${money(d.num_of(d.get(v, "spent")))} of ${money(d.num_of(d.get(v, "limit")))} this month${if d.is_true(d.get(v, "shared")) { " (shared)" } else { "" }}")
+        }
+    }
+    acc
+}
+
+priv fn integration_of(d: bj.Doc, list: u32, id: str) -> u32 {
+    if !d.is_list(list) { return bj.NONE }
+    for i in 0..d.len(list) {
+        let v: u32 = d.at(list, i)
+        if jstr(d, v, "id") == id { return v }
+    }
+    bj.NONE
+}
+
+/// Like oc_view_integration_credential.
+pub fn integration_credential(d: bj.Doc, list: u32, id: str) -> Option<str> {
+    let cs: u32 = d.get(integration_of(d, list, id), "connections")
+    if !d.is_list(cs) { return .None }
+    for i in 0..d.len(cs) {
+        let c: u32 = d.at(cs, i)
+        if jstr(d, c, "type") == "credential" && !jstr(d, c, "id").is_empty() { return .Some(jstr(d, c, "id")) }
+    }
+    .None
+}
+
+/// Like oc_view_integration_takes_key.
+pub fn integration_takes_key(d: bj.Doc, list: u32, id: str) -> bool {
+    let ms: u32 = d.get(integration_of(d, list, id), "methods")
+    if !d.is_list(ms) { return false }
+    for i in 0..d.len(ms) {
+        if jstr(d, d.at(ms, i), "type") == "key" { return true }
+    }
+    false
+}
+
+/// Like oc_view_integrations: connected first, then popular, then the rest.
+pub fn integrations(d: bj.Doc, list: u32, max: i64) -> Vec<(str, str)> {
+    let items: Vec<(str, str)> = []
+    let popular: Vec<str> = ["opencode-go", "opencode", "openai", "anthropic", "claude-agent", "github-copilot", "google", "openrouter", "vercel"]
+    if !d.is_list(list) { return items }
+    for pass in 0..3 {
+        for i in 0..d.len(list) {
+            let v: u32 = d.at(list, i)
+            let id: str = jstr(d, v, "id")
+            let name: str = jstr(d, v, "name")
+            let cs: u32 = d.get(v, "connections")
+            let conn: bool = d.is_list(cs) && d.len(cs) > 0
+            let pop: bool = false
+            for p in popular { if p == id { pop = true } }
+            if id.is_empty() || (pass == 0) != conn || (pass == 1 && !pop) || (pass == 2 && pop) { continue }
+            let how: str = if d.is_list(cs) && d.len(cs) > 0 && jstr(d, d.at(cs, 0), "type") == "credential" {
+                "${jstr(d, d.at(cs, 0), "method")} '${jstr(d, d.at(cs, 0), "label")}'${if d.len(cs) > 1 { ", more" } else { "" }}"
+            } else if d.is_list(cs) && d.len(cs) > 0 { "env ${jstr(d, d.at(cs, 0), "name")}" } else { "not connected" }
+            let label: str = "${if name.is_empty() { id } else { name }} (${id}): ${how}"
+            if items.len().to_i64() < max { items.push((id.clone(), label)) }
+        }
+    }
+    items
+}
+
+/// Like oc_view_worktrees.
+pub fn worktrees(d: bj.Doc, list: u32, max: i64) -> Vec<(str, str)> {
+    let items: Vec<(str, str)> = []
+    if !d.is_list(list) { return items }
+    for i in 0..d.len(list) {
+        let dir: str = jstr(d, d.at(list, i), "directory")
+        if dir.is_empty() { continue }
+        let base: str = dir.clone()
+        for j in 0..dir.len() {
+            if dir.byte(j) == 47 && j + 1 < dir.len() { base = dir[j + 1..].clone() }
+        }
+        if items.len().to_i64() < max { items.push((dir.clone(), "${base}  ${dir}")) }
+    }
+    items
+}
+
+test "status panel follows test_view's status_panel case" {
+    let d: bj.Doc = bj.Doc.new()
+    let m: u32 = d.parse(std.bytes.of_str("[{\"name\":\"fs\",\"title\":\"Files\",\"status\":{\"status\":\"connected\"}},{\"name\":\"gh\",\"status\":{\"status\":\"needs_auth\",\"error\":\"sign in\"}},{\"name\":\"x\",\"status\":{\"status\":\"failed\",\"error\":\"exited 1\"}},{\"status\":{}}]")) ?? 0
+    let it: Vec<(str, str)> = mcp(d, m, 8)
+    assert it.len() == 3
+    assert it[0] == ("fs", "fs (Files): connected")
+    assert it[1].1 == "gh: needs sign-in - sign in"
+    assert it[2].1 == "x: failed - exited 1"
+    assert mcp(d, m, 1).len() == 1
+    assert mcp(d, bj.NONE, 8).is_empty()
+    let pr: u32 = d.parse(std.bytes.of_str("[{\"id\":\"opencode\",\"name\":\"OpenCode\",\"activation\":\"enabled\",\"settings\":{\"apiKey\":\"k\"}}]")) ?? 0
+    let pi: Vec<(str, str)> = providers(d, pr, 8)
+    assert pi.len() == 1 && pi[0].1 == "OpenCode (opencode): enabled" && !pi[0].1.contains("k\"")
+    let pl: u32 = d.parse(std.bytes.of_str("[{\"id\":\"p1\",\"source\":{\"type\":\"package\",\"target\":\"oc-x\",\"version\":\"1.2\",\"outdated\":true},\"features\":{},\"state\":{\"status\":\"active\"}},{\"source\":{\"type\":\"local\",\"path\":\"/p/y.ts\"},\"features\":{},\"state\":{\"status\":\"failed\",\"error\":\"boom\"}},{\"id\":\"b1\",\"source\":{\"type\":\"builtin\"},\"state\":{\"status\":\"active\"}},{\"id\":\"b2\",\"source\":{\"type\":\"builtin\"},\"state\":{\"status\":\"failed\",\"error\":\"x\"}}]")) ?? 0
+    let pli: Vec<(str, str)> = plugins(d, pl, 8)
+    assert pli.len() == 4
+    assert pli[0].1 == "p1 - oc-x@1.2, update available: active"
+    assert pli[1] == ("/p/y.ts", "/p/y.ts: failed - boom")
+    assert pli[2].1 == "b2 - builtin: failed - x"
+    assert pli[3] == ("", "2 built-in, 1 active")
+    let pl2: u32 = d.parse(std.bytes.of_str("[{\"id\":\"p1\",\"source\":{\"type\":\"package\",\"target\":\"oc-x\"},\"state\":{\"status\":\"active\"}}]")) ?? 0
+    assert plugins(d, pl2, 8)[0].0 == "oc-x"
+    let ig: u32 = d.parse(std.bytes.of_str("[{\"id\":\"zed\",\"name\":\"Zed\",\"methods\":[{\"type\":\"key\"}],\"connections\":[]},{\"id\":\"openai\",\"name\":\"OpenAI\",\"methods\":[{\"type\":\"oauth\"}],\"connections\":[]},{\"id\":\"deepseek\",\"name\":\"DeepSeek\",\"methods\":[{\"type\":\"key\"},{\"type\":\"env\",\"names\":[\"D\"]}],\"connections\":[{\"type\":\"credential\",\"id\":\"cred_1\",\"label\":\"work\",\"method\":\"key\"}]},{\"id\":\"nv\",\"name\":\"NV\",\"methods\":[],\"connections\":[{\"type\":\"env\",\"name\":\"NV_KEY\"}]}]")) ?? 0
+    let igi: Vec<(str, str)> = integrations(d, ig, 8)
+    assert igi.len() == 4
+    assert igi[0].1 == "DeepSeek (deepseek): key 'work'"
+    assert igi[1].1 == "NV (nv): env NV_KEY"
+    assert igi[2].0 == "openai" && igi[3].1 == "Zed (zed): not connected"
+    assert integration_credential(d, ig, "deepseek") == .Some("cred_1")
+    assert integration_credential(d, ig, "nv") == .None
+    assert integration_takes_key(d, ig, "zed") && !integration_takes_key(d, ig, "openai") && !integration_takes_key(d, ig, "none")
+    let wt: u32 = d.parse(std.bytes.of_str("[{\"directory\":\"/w/proj-feature\",\"strategy\":\"git\"},{}]")) ?? 0
+    assert worktrees(d, wt, 8) == [("/w/proj-feature", "proj-feature  /w/proj-feature")]
+    let st: u32 = d.parse(std.bytes.of_str("[{\"file\":\"a.txt\",\"additions\":1,\"deletions\":0,\"status\":\"modified\"},{\"file\":\"b.txt\",\"additions\":2,\"deletions\":3,\"status\":\"added\"}]")) ?? 0
+    let vi: Vec<(str, str)> = vcs_files(d, st, 8)
+    assert vi[0].1 == "M a.txt  +1 -0" && vi[1].1 == "A b.txt  +2 -3"
+    let v: u32 = d.parse(std.bytes.of_str("{\"provider\":\"git\",\"branch\":{\"current\":\"dev\",\"default\":\"main\"}}")) ?? 0
+    let br: u32 = d.parse(std.bytes.of_str("[\"main\",\"dev\"]")) ?? 0
+    assert vcs(d, v, st, br) == "git, on dev (default main), 2 branches; 2 changed files, +3 -3"
+    let e: u32 = d.list()
+    assert vcs(d, v, e, bj.NONE) == "git, on dev (default main); no changes"
+    let nov: u32 = d.parse(std.bytes.of_str("{\"branch\":{}}")) ?? 0
+    assert vcs(d, nov, bj.NONE, bj.NONE) == "No version control here"
+    let err: u32 = d.parse(std.bytes.of_str("\"HTTP 500\"")) ?? 0
+    assert vcs(d, err, bj.NONE, bj.NONE) == "Version control: HTTP 500"
+    assert usage(d, bj.NONE) == "Usage: not signed in to OpenCode Console"
+    let u: u32 = d.parse(std.bytes.of_str("{\"workspace\":{\"id\":\"w1\",\"name\":\"Home\",\"usageURL\":\"u\"},\"go\":{\"rolling\":{\"percent\":12.4,\"limited\":false,\"resetsAt\":1},\"weekly\":{\"percent\":100,\"limited\":true,\"resetsAt\":1},\"monthly\":{\"percent\":3,\"limited\":false,\"resetsAt\":1}},\"budgets\":[{\"id\":\"b\",\"limit\":10,\"spent\":1.2,\"shared\":true}]}")) ?? 0
+    assert usage(d, u) == "Workspace Home. Go: rolling 12%, weekly 100% (limited), monthly 3%. budget $1.20 of $10.00 this month (shared)"
+    assert usage(d, err) == "Usage: HTTP 500"
+}
