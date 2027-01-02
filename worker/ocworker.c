@@ -67,9 +67,28 @@ static struct { long fs, refused, sent, frames, started, outputs; } n;
 static struct proc { char id[96]; oc_mproc *p; size_t sent; int attached, exit_sent; } procs[MAXPROC];
 static int nprocs;
 
+#ifdef OC_BLOOD
+/* The pure decisions are in Blood under OC_BLOOD (blood/bk.blood +
+ * glue_worker.c); the C side owns the curl calls and the buffers. */
+int64_t oc_worker_b64url_padded(size_t len);
+int64_t oc_worker_b64url_trim(size_t len);
+int64_t oc_worker_recv_wait(int ms, size_t have, int waited);
+int64_t oc_worker_recv_frame(int flags, int bytesleft, size_t have, size_t got, size_t cap);
+int oc_worker_dispatch(const char *type);
+int oc_worker_exit_ready(int running, int exit_sent, size_t sent, size_t bytes);
+int oc_worker_proc_busy(int attached, size_t sent, size_t bytes, int exit_sent);
+#endif
+
 static long b64url_dec(const char *in, uint8_t *out, size_t cap)
 {
-    size_t len = strlen(in), m = (len + 3) / 4 * 4;
+    size_t len = strlen(in);
+#ifdef OC_BLOOD
+    int64_t mp = oc_worker_b64url_padded(len);
+    if (mp < 0) return -1;
+    size_t m = (size_t)mp;
+#else
+    size_t m = (len + 3) / 4 * 4;
+#endif
     char *t = malloc(m + 1);
     if (!t) return -1;
     for (size_t i = 0; i < m; i++)
@@ -79,7 +98,13 @@ static long b64url_dec(const char *in, uint8_t *out, size_t cap)
     int r = EVP_DecodeBlock(out, (const unsigned char *)t, (int)m);
     free(t);
     if (r < 0) return -1;
+#ifdef OC_BLOOD
+    int64_t trim = oc_worker_b64url_trim(len);
+    if (trim < 0) return -1;
+    return r - (int)trim;
+#else
     return r - (len % 4 == 2 ? 2 : len % 4 == 3 ? 1 : 0);
+#endif
 }
 
 static int send_bin(const uint8_t *b, size_t len)
@@ -120,6 +145,38 @@ static long recv_msg(uint8_t *buf, size_t cap, int ms)
         size_t got = 0;
         const struct curl_ws_frame *m = NULL;
         CURLcode rc = curl_ws_recv(ws, buf + have, cap - have, &got, &m);
+#ifdef OC_BLOOD
+        if (rc == CURLE_AGAIN) {
+            int64_t w = oc_worker_recv_wait(ms, have, waited);
+            if (w < 0) return -1;
+            if ((w >> 62) != 0) return -2;
+            if (stop_asked()) return -2;
+            if (readable((int)w) < 0) { snprintf(last_err, sizeof last_err, "select failed (errno %d)", errno); return -1; }
+            waited += (int)w;
+            continue;
+        }
+        if (rc) { snprintf(last_err, sizeof last_err, "%s", curl_easy_strerror(rc)); return -1; }
+        {
+            int64_t step = oc_worker_recv_frame(m->flags, m->bytesleft, have, got, cap);
+            int16_t act = (int16_t)step;
+            size_t h = (size_t)(step >> 16);
+            if (act == -3) return -3;
+            if (act == -2) {
+                /* answer it ourselves: not every curl build does (the AROS one does not), and the home drops a
+                 * link it has not heard from for a whole ping interval (30 s) */
+                size_t sent = 0;
+                CURLcode pr = curl_ws_send(ws, buf + have, got, &sent, 0, CURLWS_PONG);
+                if (!pr) last_sent = time(NULL);
+                if (getenv("OCWORKER_LOG")) printf("ping from the home, pong %s\n", pr ? curl_easy_strerror(pr) : "sent");
+                continue;
+            }
+            if (act == 0) continue;
+            if (act == -1) return -1;
+            have = h;
+            if (act == 2) return (long)have;
+            continue;
+        }
+#else
         if (rc == CURLE_AGAIN) {
             if (!have && waited >= ms) return -2;
             if (stop_asked()) return -2;
@@ -142,6 +199,7 @@ static long recv_msg(uint8_t *buf, size_t cap, int ms)
         have += got;
         if (m->bytesleft == 0 && !(m->flags & CURLWS_CONT)) return (long)have;
         if (have >= cap) return -1;
+#endif
     }
 }
 
@@ -321,7 +379,11 @@ static int pump_procs(void)
             pr->sent += k;
             n.outputs++;
         }
+#ifdef OC_BLOOD
+        if (oc_worker_exit_ready(oc_mproc_running(pr->p), pr->exit_sent, pr->sent, oc_mproc_bytes(pr->p))) {
+#else
         if (!oc_mproc_running(pr->p) && !pr->exit_sent && pr->sent == oc_mproc_bytes(pr->p)) {
+#endif
             const char *sig = NULL;
             int code = oc_mproc_code(pr->p, &sig);
             json_t *r = sig ? json_pack("{s:s,s:s,s:I,s:n,s:s}", "type", "exit", "id", pr->id, "bytes", (json_int_t)pr->sent, "code", "signal", sig)
@@ -332,7 +394,11 @@ static int pump_procs(void)
             json_decref(r);
             if (getenv("OCWORKER_LOG")) printf("exit %s code %d%s%s, %zu bytes\n", pr->id, code, sig ? " " : "", sig ? sig : "", pr->sent);
         }
+#ifdef OC_BLOOD
+        if (oc_worker_proc_busy(pr->attached, pr->sent, oc_mproc_bytes(pr->p), pr->exit_sent)) busy = 1;
+#else
         if (pr->attached && (pr->sent < oc_mproc_bytes(pr->p) || !pr->exit_sent)) busy = 1;
+#endif
     }
     return busy;
 }
@@ -363,6 +429,20 @@ static void handle(const char *text, size_t len)
 {
     json_t *m = json_loadb(text, len, 0, NULL);
     const char *type = json_string_value(json_object_get(m, "type"));
+#ifdef OC_BLOOD
+    int disp = oc_worker_dispatch(type);
+    if (disp == 3) { json_decref(m); return; }
+    if (disp == 0) {
+        json_t *r = oc_mfs_call(&cfg, m);
+        send_json(r);
+        json_decref(r);
+        n.fs++;
+        if (getenv("OCWORKER_LOG"))
+            printf("fs %s %s\n", json_string_value(json_object_get(m, "call")),
+                   json_string_value(json_object_get(m, json_object_get(m, "path") ? "path" : "from")));
+    } else if (disp == 1) process_call(m, type);
+    else refuse(m, type);
+#else
     if (!type) { json_decref(m); return; }
     if (!strcmp(type, "fs")) {
         json_t *r = oc_mfs_call(&cfg, m);
@@ -375,6 +455,7 @@ static void handle(const char *text, size_t len)
     } else if (!strcmp(type, "start") || !strcmp(type, "stdin") || !strcmp(type, "attach") || !strcmp(type, "kill")
                || !strcmp(type, "release")) process_call(m, type);
     else refuse(m, type);
+#endif
     json_decref(m);
 }
 

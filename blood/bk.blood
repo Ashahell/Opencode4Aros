@@ -1,0 +1,133 @@
+/// bk - the pure decisions of worker/ocworker.c: the base64url
+/// padding rule, the receive wait quantum, the frame step, the
+/// message dispatch and the process exit/busy rules. The WebSocket
+/// transport, the processes and the Noise handshake stay in C.
+namespace bk;
+
+/// Like b64url_dec's padding: the padded length of an input of
+/// `len` bytes, and the bytes EVP_DecodeBlock over-counts.
+pub fn b64url_padded(len: u64) -> u64 { (len + 3) / 4 * 4 }
+pub fn b64url_trim(len: u64) -> u64 {
+    if len % 4 == 2 { 2 } else if len % 4 == 3 { 1 } else { 0 }
+}
+
+/// Like recv_msg's wait on CURLE_AGAIN: returns (quantum, timeout),
+/// the quantum it waits and whether the whole budget is spent with
+/// nothing received.
+pub fn recv_wait(ms: i64, have: i64, waited: i64) -> (i64, bool) {
+    let q: i64 = if ms < 200 { if ms > 0 { ms } else { 1 } } else { 200 }
+    (q, have == 0 && waited >= ms)
+}
+
+/// Like recv_msg's frame handling: returns (action, have) with
+/// action -3 closed, -2 pong, -1 error (buffer full), 0 ignore
+/// (pong), 1 accumulate, 2 complete message.
+pub fn recv_frame(flags: i64, bytesleft: i64, have: i64, got: i64, cap: i64) -> (i64, i64) {
+    if flags & 8 != 0 { return (-3, have) }
+    if flags & 16 != 0 { return (-2, have) }
+    if flags & 64 != 0 { return (0, have) }
+    let h: i64 = have + got
+    if bytesleft == 0 && flags & 4 == 0 { return (2, h) }
+    if h >= cap { return (-1, h) }
+    (1, h)
+}
+
+/// Like handle()'s dispatch on the message's type: 0 fs, 1
+/// process_call, 2 refuse, 3 ignore (no type).
+pub fn dispatch(type: Option<str>) -> i64 {
+    let t: str = type ?? return 3
+    if t == "fs" { 0 }
+    else if t == "start" || t == "stdin" || t == "attach" || t == "kill" || t == "release" { 1 }
+    else { 2 }
+}
+
+/// Like pump_procs: an exit is sent once the process has ended,
+/// its output is fully sent and no exit was sent yet.
+pub fn exit_ready(running: bool, exit_sent: bool, sent: i64, bytes: i64) -> bool {
+    !running && !exit_sent && sent == bytes
+}
+
+/// Like pump_procs' busy rule for one attached process.
+pub fn proc_busy(attached: bool, sent: i64, bytes: i64, exit_sent: bool) -> bool {
+    attached && (sent < bytes || !exit_sent)
+}
+
+@export("bk_b64url_padded")
+pub fn bk_b64url_padded(len: i64) -> i64 { b64url_padded(if len < 0 { 0 } else { len.to_u64() }).to_i64() }
+
+@export("bk_b64url_trim")
+pub fn bk_b64url_trim(len: i64) -> i64 { b64url_trim(if len < 0 { 0 } else { len.to_u64() }).to_i64() }
+
+@export("bk_recv_wait")
+pub fn bk_recv_wait(ms: i64, have: i64, waited: i64) -> i64 {
+    let (q, timeout): (i64, bool) = recv_wait(ms, have, waited)
+    q | (if timeout { 1 << 62 } else { 0 })
+}
+
+@export("bk_recv_frame")
+pub fn bk_recv_frame(flags: i64, bytesleft: i64, have: i64, got: i64, cap: i64) -> i64 {
+    let (a, h): (i64, i64) = recv_frame(flags, bytesleft, have, got, cap)
+    a | (h << 16)
+}
+
+@export("bk_dispatch")
+pub fn bk_dispatch(type: [u8]) -> i64 {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_bytes(type)
+    dispatch(.Some(b.into_str_lossy()))
+}
+
+@export("bk_exit_ready")
+pub fn bk_exit_ready(running: i64, exit_sent: i64, sent: i64, bytes: i64) -> i64 {
+    if exit_ready(running != 0, exit_sent != 0, sent, bytes) { 1 } else { 0 }
+}
+
+@export("bk_proc_busy")
+pub fn bk_proc_busy(attached: i64, sent: i64, bytes: i64, exit_sent: i64) -> i64 {
+    if proc_busy(attached != 0, sent, bytes, exit_sent != 0) { 1 } else { 0 }
+}
+
+test "b64url padding follows b64url_dec" {
+    assert b64url_padded(0) == 0 && b64url_padded(1) == 4 && b64url_padded(4) == 4 && b64url_padded(5) == 8
+    assert b64url_trim(1) == 0 && b64url_trim(2) == 2 && b64url_trim(3) == 1 && b64url_trim(4) == 0
+}
+
+test "recv_wait follows recv_msg" {
+    let (q, t): (i64, bool) = recv_wait(100, 0, 0)
+    assert q == 100 && !t
+    let (q, t): (i64, bool) = recv_wait(500, 0, 0)
+    assert q == 200 && !t
+    let (q, t): (i64, bool) = recv_wait(500, 0, 500)
+    assert q == 200 && t
+    let (q, t): (i64, bool) = recv_wait(500, 3, 500)
+    assert q == 200 && !t
+    let (q, t): (i64, bool) = recv_wait(0, 0, 0)
+    assert q == 1 && t
+}
+
+test "recv_frame follows recv_msg" {
+    let (a, h): (i64, i64) = recv_frame(8, 0, 0, 0, 100)
+    assert a == -3 && h == 0
+    let (a, h): (i64, i64) = recv_frame(16, 0, 3, 0, 100)
+    assert a == -2 && h == 3
+    let (a, h): (i64, i64) = recv_frame(64, 0, 3, 0, 100)
+    assert a == 0 && h == 3
+    let (a, h): (i64, i64) = recv_frame(1, 0, 0, 5, 100)
+    assert a == 2 && h == 5
+    let (a, h): (i64, i64) = recv_frame(1 | 4, 3, 0, 5, 100)
+    assert a == 1 && h == 5
+    let (a, h): (i64, i64) = recv_frame(1, 3, 90, 10, 100)
+    assert a == -1 && h == 100
+}
+
+test "dispatch, exit_ready and proc_busy follow the worker" {
+    assert dispatch(.Some("fs")) == 0
+    assert dispatch(.Some("start")) == 1 && dispatch(.Some("stdin")) == 1
+    assert dispatch(.Some("attach")) == 1 && dispatch(.Some("kill")) == 1 && dispatch(.Some("release")) == 1
+    assert dispatch(.Some("hello")) == 2
+    assert dispatch(.None) == 3
+    assert exit_ready(false, false, 10, 10) && !exit_ready(true, false, 10, 10)
+    assert !exit_ready(false, true, 10, 10) && !exit_ready(false, false, 9, 10)
+    assert proc_busy(true, 5, 10, false) && proc_busy(true, 10, 10, false)
+    assert !proc_busy(true, 10, 10, true) && !proc_busy(false, 5, 10, false)
+}

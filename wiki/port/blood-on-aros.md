@@ -415,3 +415,15 @@ state updates stay in C. See
 `blood/aros.sh aros-x86_64-dell` passes (7 programs, `aros_lint` 0
 ERR). Nothing was run on the Dell in this pass. Next:
 `worker/ocworker.c` decisions, then the Zune GUI.
+
+## ocworker decisions wired, 2027-01-02
+
+The worker's base64url padding, receive wait/frame steps, message
+dispatch and process exit/busy rules are decided in the new
+`blood/bk.blood` and wired through `glue_worker.c` under
+`OC_BLOOD`; transport and processes stay in C. See
+`raw/port/2027-01-02-blood-worker-decisions.md`. Verification:
+`blood test` 144 pass, `make BLOOD=1 test` and `make test` pass,
+`blood/aros.sh aros-x86_64-dell` passes (7 programs, `aros_lint` 0
+ERR). Nothing was run on the Dell in this pass. Next: the Zune GUI
+(`app/aros/*`).
