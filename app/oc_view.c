@@ -516,6 +516,8 @@ void oc_view_transcript_tools(const json_t *messages, unsigned flags, const json
 }
 
 #endif /* OC_BLOOD */
+
+#ifndef OC_BLOOD
 const char *oc_view_anchor_at(const json_t *anchors, long line)
 {
     size_t i;
@@ -590,6 +592,7 @@ void oc_view_transcript(const json_t *messages, unsigned flags, oc_buf *out)
 
 /* ---------------------------------------------------------------- status, permissions */
 
+#endif /* OC_BLOOD */
 #ifndef OC_BLOOD
 #endif /* OC_BLOOD */
 void oc_view_status(const json_t *session, int running, char *buf, size_t n)

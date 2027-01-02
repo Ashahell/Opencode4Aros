@@ -536,3 +536,33 @@ void oc_view_history_push(json_t *doc, const char *text, int max)
     json_object_foreach(fresh, key, v) json_object_set_new(doc, key, json_incref(v));
     json_decref(fresh);
 }
+
+/* ---- anchor_at (blood/bv.blood) ---- */
+
+const char *oc_view_anchor_at(const json_t *anchors, long line)
+{
+    static char buf[400];
+    char *d = dump_json(anchors);
+    const uint8_t empty[1] = { 0 };
+    int64_t r;
+    ocb_enter();
+    r = bv_anchor_at((const uint8_t *)(d ? d : ""), d ? strlen(d) : 0, (int64_t)line, (uint8_t *)empty, 0);
+    int trap = blood_last_trap_code();
+    ocb_leave();
+    free(d);
+    if (trap != 0 || r < 0) return NULL;
+    char *s = malloc((size_t)r + 1);
+    if (!s) return NULL;
+    /* second call needs the dump again */
+    d = dump_json(anchors);
+    ocb_enter();
+    int64_t r2 = bv_anchor_at((const uint8_t *)(d ? d : ""), d ? strlen(d) : 0, (int64_t)line, (uint8_t *)s, (size_t)r);
+    trap = blood_last_trap_code();
+    ocb_leave();
+    free(d);
+    if (trap != 0 || r2 != r) { free(s); return NULL; }
+    s[r] = 0;
+    snprintf(buf, sizeof buf, "%s", s);
+    free(s);
+    return buf;
+}

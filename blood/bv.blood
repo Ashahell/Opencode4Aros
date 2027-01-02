@@ -1410,3 +1410,27 @@ test "bv_history_push export follows oc_view_history_push" {
     assert bv_history_push(std.bytes.of_str("{}"), std.bytes.of_str("ls"), 3, mut out) == 18
     assert bv_history_push(std.bytes.of_str("{}"), std.bytes.of_str(""), 3, mut out) == 2
 }
+
+/// ---- anchor_at (glue_view.c): packed anchors in, id out.
+@export("bv_anchor_at")
+pub fn bv_anchor_at(anchors: [u8], line: i64, mut out: [u8]) -> i64 {
+    let d: bj.Doc = bj.Doc.new()
+    let a: u32 = parse_json(mut d, anchors)
+    let v: Vec<(i64, i64, str)> = []
+    if d.is_list(a) {
+        for i in 0..d.len(a) {
+            let e: u32 = d.at(a, i)
+            let id: u32 = d.at(e, 2)
+            v.push((d.int_of(d.at(e, 0)), d.int_of(d.at(e, 1)), if d.is_str(id) { d.text(id) } else { "" }))
+        }
+    }
+    let r: Option<str> = anchor_at(v, line)
+    if r is .Some(s) { write_out(mut out, s) } else { -1 }
+}
+
+test "bv_anchor_at export follows oc_view_anchor_at" {
+    let out: [u8; 64] = [0; 64]
+    assert bv_anchor_at(std.bytes.of_str("[[1,3,\"a\"],[3,5,\"b\"]]"), 2, mut out) == 1
+    assert bv_anchor_at(std.bytes.of_str("[[1,3,\"a\"]]"), 9, mut out) == -1
+    assert bv_anchor_at(std.bytes.of_str(""), 1, mut out) == -1
+}
