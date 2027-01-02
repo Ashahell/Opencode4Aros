@@ -320,3 +320,16 @@ process-control decisions, `oc_ws` socket part, `oc_net` transport,
 `app/oc_app.c` pump, `worker/ocworker.c`, and the Zune GUI — all
 syscall/transport-bound, so the AROS runtime in `~/Work/blood-aros`
 (open/stat/poll/socket are ENOSYS stubs there) is the blocker.
+
+## oc_mproc POSIX poll/kill decisions wired, 2027-01-02
+
+The POSIX `oc_mproc_poll` state step and the `oc_mproc_kill`
+signal-name parse are decided in `blood/bp.blood` (`poll_step`,
+`kill_signal`); the AROS runner path is untouched. See
+`raw/port/2027-01-02-blood-bp-poll.md`. Verification: `blood test`
+133 pass, `make BLOOD=1 test` and `make test` pass,
+`blood/aros.sh aros-x86_64-dell` passes (7 programs, `aros_lint` 0
+ERR). Nothing was run on the Dell in this pass. Next: `oc_ws`/`oc_net`
+frame and request decisions, `app/oc_app.c` pump, `worker/ocworker.c`,
+and the Zune GUI — all transport-bound, blocked on the AROS runtime
+in `~/Work/blood-aros`.
