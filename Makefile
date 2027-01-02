@@ -39,7 +39,7 @@ B        := build/host
 # (blood/ocb_lock.c). Output goes to build/host-blood. The *_tsan programs stay C: they do not
 # use HOSTCFLAGS.
 BLOOD_BIN ?= $(HOME)/.blood/bin/blood
-BLOOD_SRC := blood/package.blood blood/bd.blood blood/bs.blood blood/bl.blood blood/bw.blood blood/br.blood blood/bm.blood blood/bp.blood blood/bu.blood blood/bc.blood
+BLOOD_SRC := blood/package.blood blood/bd.blood blood/bs.blood blood/bl.blood blood/bw.blood blood/br.blood blood/bm.blood blood/bp.blood blood/bu.blood blood/bc.blood blood/bq.blood
 ifeq ($(BLOOD),1)
 B          := build/host-blood
 HOSTCFLAGS += -DOC_BLOOD
@@ -118,7 +118,10 @@ $(B)/glue_update.o: blood/glue_update.c blood/ocb_lock.h ocore/include/oc_update
 $(B)/glue_why.o: blood/glue_why.c blood/ocb_lock.h ocore/include/ocore.h ocore/include/oc_net.h $(BLOOD_OUT)/ocb.h | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -I$(BLOOD_OUT) -c $< -o $@
 
-$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/glue_lh5.o $(B)/glue_ws.o $(B)/glue_mfs.o $(B)/glue_mproc.o $(B)/glue_update.o $(B)/glue_why.o $(B)/ocb_lock.o
+$(B)/glue_noise.o: blood/glue_noise.c blood/ocb_lock.h $(BLOOD_OUT)/ocb.h | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -I$(BLOOD_OUT) -c $< -o $@
+
+$(B)/libocbglue.a: $(B)/glue_diff.o $(B)/glue_sse.o $(B)/glue_lh5.o $(B)/glue_ws.o $(B)/glue_mfs.o $(B)/glue_mproc.o $(B)/glue_update.o $(B)/glue_why.o $(B)/glue_noise.o $(B)/ocb_lock.o
 	rm -f $@ && ar rcs $@ $^
 
 # make BLOOD=1 blood-locktest: two tasks, one in the diff and one in the parser. The second
@@ -167,8 +170,8 @@ $(B)/test_rt: tests/unit/test_rt.c ocore/src/oc_rt.c | $(B)
 $(B)/test_golden: tests/unit/test_golden.c $(GOLDEN)/oc_types.c $(GOLDEN)/oc_api.c ocore/src/oc_rt.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -I$(GOLDEN) -Itests/unit $^ $(HOSTLIBS) -o $@
 
-$(B)/test_noise: tests/unit/test_noise.c ocore/src/oc_noise.c | $(B)
-	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include $^ $(HOSTLIBS) -o $@
+$(B)/test_noise: tests/unit/test_noise.c ocore/src/oc_noise.c $(BLOOD_TEST) | $(B)
+	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include $^ $(HOSTLIBS) $(BLOOD_LINK) -o $@
 
 $(B)/test_replay: tests/unit/test_replay.c $(GEN_SRC) ocore/src/oc_rt.c | $(B)
 	$(CC) $(HOSTCFLAGS) $(SAN) -Iocore/include -Iocore/gen -Itests/unit $^ $(HOSTLIBS) -o $@
@@ -366,6 +369,7 @@ FZBLOOD_diff   := $(BLOOD_TEST)
 FZBLOOD_update := $(BLOOD_TEST)
 FZBLOOD_lha    := $(BLOOD_TEST)
 FZBLOOD_mfs    := $(BLOOD_TEST)
+FZBLOOD_link   := $(BLOOD_TEST)
 FZLIBS   := -lcurl -lm $(HOSTLIBS)
 FZDICT_store := -dict=tests/fuzz/store.dict
 

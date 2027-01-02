@@ -86,12 +86,17 @@ static int dh(const oc_x25519 *kp, const uint8_t pub[32], uint8_t out[32])
     return ok ? 0 : -1;
 }
 
+#ifndef OC_BLOOD
 static void nonce96(uint64_t n, uint8_t iv[12])
 {
     memset(iv, 0, 4);
     for (int i = 0; i < 8; i++) iv[4 + i] = (uint8_t)(n >> (56 - 8 * i));
 }
 
+#endif /* OC_BLOOD */
+#ifdef OC_BLOOD
+void nonce96(uint64_t n, uint8_t iv[12]);
+#endif
 static long gcm(int enc, const uint8_t k[32], uint64_t n, const uint8_t *ad, size_t adlen,
                 const uint8_t *in, size_t inlen, uint8_t *out)
 {
@@ -320,7 +325,9 @@ static const char PROLOGUE[] = "opencode-link-v1";
 static const char HOME_CTX[] = "opencode-link-v1/home:";
 static const char MACH_CTX[] = "opencode-link-v1/machine:";
 
-/* ctx || static || h, signed or verified */
+/* ctx || static || h, signed or verified. In Blood under
+ * OC_BLOOD (blood/bq.blood + glue_noise.c). */
+#ifndef OC_BLOOD
 static size_t proof_msg(uint8_t *buf, const char *ctx, const uint8_t st[32], const uint8_t h[32])
 {
     size_t n = strlen(ctx);
@@ -329,6 +336,13 @@ static size_t proof_msg(uint8_t *buf, const char *ctx, const uint8_t st[32], con
 }
 
 static int ct_eq(const uint8_t *a, const uint8_t *b, size_t n) { return CRYPTO_memcmp(a, b, n) == 0; }
+#endif /* OC_BLOOD */
+#ifdef OC_BLOOD
+void nonce96(uint64_t n, uint8_t iv[12]);
+size_t proof_msg(uint8_t *buf, const char *ctx, const uint8_t st[32], const uint8_t h[32]);
+int ct_eq(const uint8_t *a, const uint8_t *b, size_t n);
+int valid_name(const char *s, size_t n);
+#endif
 
 int oc_link_dial_init(oc_link *l, const oc_ident *id, const uint8_t home[32], const uint8_t *secret,
                       const oc_x25519 *stat, const oc_x25519 *eph)
@@ -375,6 +389,7 @@ static int counted(oc_cipher *c, uint32_t *ctr)
     return (++*ctr % OC_LINK_REKEY == 0) ? oc_cipher_rekey(c) : 0;
 }
 
+#ifndef OC_BLOOD
 static int valid_name(const char *s, size_t n)
 {
     if (n < 2 || n > 63 || s[0] < 'a' || s[0] > 'z') return 0;
@@ -382,6 +397,8 @@ static int valid_name(const char *s, size_t n)
         if (!((s[i] >= 'a' && s[i] <= 'z') || (s[i] >= '0' && s[i] <= '9') || s[i] == '-')) return 0;
     return !(n == 5 && !memcmp(s, "local", 5));
 }
+
+#endif /* OC_BLOOD */
 
 int oc_link_welcome(oc_link *l, const uint8_t *msg, size_t len)
 {
