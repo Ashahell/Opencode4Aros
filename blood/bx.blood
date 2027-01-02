@@ -1,0 +1,135 @@
+/// bx - the pure decision half of app/oc_rexx.c: which ARexx command
+/// runs, and what it answers, over bt.Store and bj.Doc. Executing the
+/// action (submit, new session, abort, select) stays in C, as with
+/// bt, bf, bo, br, bv, bm, bw, be, bs, bd and bu.
+namespace bx;
+
+/// The ARexx return codes.
+pub const OK: i64 = 0
+pub const WARN: i64 = 5
+pub const ERROR: i64 = 10
+pub const UNKNOWN: i64 = 20
+
+/// The most bytes one ARexx string holds.
+pub const MAXRESULT: i64 = 65535
+
+/// Like oc_rexx_fits.
+pub fn fits(n: i64) -> bool { n <= MAXRESULT }
+
+/// One command as the Zune port lists it.
+pub struct Cmd {
+    pub name: str
+    pub template: str
+}
+
+/// Like oc_rexx_cmds.
+pub fn cmds() -> Vec<Cmd> {
+    [
+        Cmd { name: "PROMPT", template: "TEXT/F/A" },
+        Cmd { name: "NEWSESSION", template: "TITLE/F" },
+        Cmd { name: "ABORT", template: "" },
+        Cmd { name: "OPEN", template: "SESSION/A" },
+        Cmd { name: "GETSTATUS", template: "" },
+        Cmd { name: "LASTREPLY", template: "" },
+    ]
+}
+
+@derive(Copy, std.Eq)
+pub enum Action { Prompt, NewSession, Abort, Open, Done, Warn, Error, Unknown }
+
+/// What oc_rexx_run should do. For Prompt/NewSession/Open the C runner
+/// performs the action and maps its return to OK (0) or ERROR (10);
+/// Done carries the result text and answers OK.
+pub struct Decision {
+    pub action: Action
+    pub arg: str
+    pub result: str
+}
+
+priv fn same_ci(a: str, b: str) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        let x: u8 = a.byte(i)
+        let y: u8 = b.byte(i)
+        let xl: u8 = if x >= 65 && x <= 90 { x + 32 } else { x }
+        let yl: u8 = if y >= 65 && y <= 90 { y + 32 } else { y }
+        if xl != yl { return false }
+    }
+    true
+}
+
+priv fn arg_text(arg: Option<str>) -> str {
+    if arg is .Some(a) { a.clone() } else { "" }
+}
+
+/// Like oc_rexx_run's decision: name and arg as the Zune port passes
+/// them (None when absent), the store and the listed map for OPEN and
+/// LASTREPLY. The selected session is read from the store's session
+/// list by `selected` in the caller; here it is taken as given.
+pub fn decide(mut s: bt.Store, listed: u32, selected: str, connection: str, name: Option<str>, arg: Option<str>) -> Decision {
+    let d: bj.Doc = s.doc
+    let text: str = arg_text(arg)
+    if name is .Some(n) {
+        if same_ci(n, "PROMPT") {
+            if text.is_empty() { return Decision { action: .Error, arg: "", result: "" } }
+            return Decision { action: .Prompt, arg: text, result: "" }
+        }
+        if same_ci(n, "NEWSESSION") {
+            return Decision { action: .NewSession, arg: text, result: "" }
+        }
+        if same_ci(n, "ABORT") {
+            if selected.is_empty() { return Decision { action: .Warn, arg: "", result: "" } }
+            return Decision { action: .Abort, arg: "", result: "" }
+        }
+        if same_ci(n, "OPEN") {
+            if text.is_empty() { return Decision { action: .Error, arg: "", result: "" } }
+            if s.session(text) == bj.NONE && d.get(listed, text) == bj.NONE {
+                return Decision { action: .Error, arg: "", result: "" }
+            }
+            return Decision { action: .Open, arg: text, result: "" }
+        }
+        if same_ci(n, "GETSTATUS") {
+            let word: str = if !selected.is_empty() && s.running(selected) { "running" } else { "idle" }
+            return Decision { action: .Done, arg: "", result: "${connection} ${word} ${if selected.is_empty() { "none" } else { selected }}" }
+        }
+        if same_ci(n, "LASTREPLY") {
+            if selected.is_empty() { return Decision { action: .Warn, arg: "", result: "" } }
+            return Decision { action: .Done, arg: "", result: bv.last_reply(d, s.messages(selected)) }
+        }
+    }
+    Decision { action: .Unknown, arg: "", result: "" }
+}
+priv fn feed(mut s: bt.Store, text: str) { s.apply(s.doc.parse(std.bytes.of_str(text)) ?? bj.NONE) }
+
+test "decide follows oc_rexx_run's decision rules" {
+    let s: bt.Store = bt.Store.new("/w")
+    feed(mut s, "{\"type\":\"session.created\",\"data\":{\"sessionID\":\"ses_a\",\"info\":{\"id\":\"ses_a\",\"title\":\"A\"}}}")
+    feed(mut s, "{\"type\":\"session.step.started\",\"data\":{\"sessionID\":\"ses_a\",\"assistantMessageID\":\"m1\",\"started\":1}}")
+    feed(mut s, "{\"type\":\"session.text.started\",\"data\":{\"sessionID\":\"ses_a\",\"assistantMessageID\":\"m1\",\"ordinal\":0}}")
+    feed(mut s, "{\"type\":\"session.text.delta\",\"data\":{\"sessionID\":\"ses_a\",\"assistantMessageID\":\"m1\",\"ordinal\":0,\"delta\":\"Hel\"}}")
+    feed(mut s, "{\"type\":\"session.text.ended\",\"data\":{\"sessionID\":\"ses_a\",\"assistantMessageID\":\"m1\",\"ordinal\":0,\"text\":\"Hello\"}}")
+    let listed: u32 = s.doc.parse(std.bytes.of_str("{\"ses_l\":{\"id\":\"ses_l\"}}")) ?? 0
+    assert decide(mut s, listed, "ses_a", "connected", .Some("PROMPT"), .Some("hi")).action == .Prompt
+    assert decide(mut s, listed, "ses_a", "connected", .Some("prompt"), .Some("hi")).action == .Prompt
+    assert decide(mut s, listed, "ses_a", "connected", .Some("PROMPT"), .Some("")).action == .Error
+    assert decide(mut s, listed, "ses_a", "connected", .Some("PROMPT"), .None).action == .Error
+    assert decide(mut s, listed, "", "connected", .Some("ABORT"), .None).action == .Warn
+    assert decide(mut s, listed, "ses_a", "connected", .Some("ABORT"), .None).action == .Abort
+    assert decide(mut s, listed, "ses_a", "connected", .Some("OPEN"), .Some("ses_a")).action == .Open
+    assert decide(mut s, listed, "ses_a", "connected", .Some("OPEN"), .Some("ses_l")).action == .Open
+    assert decide(mut s, listed, "ses_a", "connected", .Some("OPEN"), .Some("nope")).action == .Error
+    assert decide(mut s, listed, "ses_a", "connected", .Some("OPEN"), .None).action == .Error
+    let ns: Decision = decide(mut s, listed, "ses_a", "connected", .Some("NEWSESSION"), .Some("T"))
+    assert ns.action == .NewSession && ns.arg == "T"
+    assert decide(mut s, listed, "ses_a", "connected", .Some("NEWSESSION"), .None).action == .NewSession
+    let gs: Decision = decide(mut s, listed, "ses_a", "connected", .Some("GETSTATUS"), .None)
+    assert gs.action == .Done && gs.result == "connected idle ses_a"
+    assert decide(mut s, listed, "", "connecting", .Some("GETSTATUS"), .None).result == "connecting idle none"
+    let lr: Decision = decide(mut s, listed, "ses_a", "connected", .Some("LASTREPLY"), .None)
+    assert lr.action == .Done && lr.result == "Hello"
+    assert decide(mut s, listed, "", "connected", .Some("LASTREPLY"), .None).action == .Warn
+    assert decide(mut s, listed, "ses_a", "connected", .Some("BOGUS"), .None).action == .Unknown
+    assert decide(mut s, listed, "ses_a", "connected", .None, .None).action == .Unknown
+    assert fits(65535) && !fits(65536)
+    assert cmds().len() == 6 && cmds()[0].name == "PROMPT" && cmds()[0].template == "TEXT/F/A"
+}
