@@ -191,6 +191,9 @@ void oc_evq_free(oc_evq *q) { oc_evq_clear(q); }
 /* ------------------------------------------------------------------ connection policy */
 const oc_conn_opts oc_conn_defaults = { 10, 45000, 2000, 1000, 1000 };
 
+/* The oc_conn policy is in Blood under OC_BLOOD
+ * (blood/be.blood + glue_conn.c); oc_conn_defaults stays. */
+#ifndef OC_BLOOD
 void oc_conn_init(oc_conn *c, const oc_conn_opts *o, int64_t now)
 {
     memset(c, 0, sizeof *c);
@@ -244,3 +247,4 @@ int64_t oc_conn_deadline(const oc_conn *c)
     if (c->status != OC_CONN_CONNECTED) return c->opened_at + c->o.connect_ms + 1;
     return c->last_activity + c->o.idle_ms + c->o.stall_grace_ms + 1;
 }
+#endif /* OC_BLOOD */

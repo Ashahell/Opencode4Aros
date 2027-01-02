@@ -220,3 +220,146 @@ test "policy follows test_sse's policy case on a fake clock" {
     assert poll(mut c, 60001) == ACT_NONE
     assert deadline(c) == 61001
 }
+
+/// ---- C interface (glue_conn.c): the oc_conn policy over the
+/// C struct's bytes, in the x86-64 layout (sizeof 216): opts at
+/// 0 (5 x i64), status/attempt/open at 40/44/48, opened_at/
+/// last_activity/next_open at 56/64/72, skip_delay at 80,
+/// error[128] at 84. The glue passes the oc_conn itself; the
+/// batch/merge half stays in bj.Doc and is not wired.
+priv fn get64(s: [u8], off: u64) -> i64 {
+    let v: i64 = 0
+    for i in 0..8 { v |= (s[off + i].to_i64() << (8 * i.to_i64())) }
+    v
+}
+
+priv fn set64(mut s: [u8], off: u64, v: i64) {
+    for i in 0..8 { s[off + i] = ((v >> (8 * i.to_i64())) & 0xff).to_u8() }
+}
+
+priv fn get32(s: [u8], off: u64) -> i64 {
+    let v: i64 = 0
+    for i in 0..4 { v |= (s[off + i].to_i64() << (8 * i.to_i64())) }
+    v
+}
+
+priv fn set32(mut s: [u8], off: u64, v: i64) {
+    for i in 0..4 { s[off + i] = ((v >> (8 * i.to_i64())) & 0xff).to_u8() }
+}
+
+priv fn set_error(mut s: [u8], b: [u8]) {
+    let n: u64 = if b.len() < 127 { b.len() } else { 127 }
+    for i in 0..n { s[84 + i] = b[i] }
+    s[84 + n] = 0
+}
+
+priv fn dec(n: i64) -> Vec<u8> {
+    if n == 0 { return [48] }
+    let neg: bool = n < 0
+    let m: i64 = if neg { -n } else { n }
+    let d: Vec<u8> = []
+    while m > 0 { d.push(((m % 10) + 48).to_u8()); m /= 10 }
+    if neg { d.push(45) }
+    let out: Vec<u8> = []
+    for i in 0..d.len() { out.push(d[d.len() - 1 - i]) }
+    out
+}
+
+priv fn err_text(mut s: [u8], pre: [u8], n: i64, post: [u8]) {
+    let b: Vec<u8> = []
+    for x in pre { b.push(x) }
+    for x in dec(n) { b.push(x) }
+    for x in post { b.push(x) }
+    set_error(mut s, b)
+}
+
+@export("be_conn_init")
+pub fn be_conn_init(has_opts: i64, opts: [u8], now: i64, mut s: [u8]) -> i64 {
+    for i in 0..s.len() { s[i] = 0 }
+    let defaults: [i64; 5] = [10, 45000, 2000, 1000, 1000]
+    for k in 0..5 {
+        set64(mut s, k * 8, if has_opts != 0 { get64(opts, k * 8) } else { defaults[k] })
+    }
+    set32(mut s, 40, CONNECTING)
+    set64(mut s, 72, now)
+    0
+}
+
+@export("be_conn_poll")
+pub fn be_conn_poll(mut s: [u8], now: i64) -> i64 {
+    if get32(s, 48) == 0 { return if now >= get64(s, 72) { ACT_OPEN } else { ACT_NONE } }
+    if get32(s, 40) != CONNECTED {
+        if now - get64(s, 56) > get64(s, 16) && now - get64(s, 64) > get64(s, 16) {
+            err_text(mut s, std.bytes.of_str("no server.connected within "), get64(s, 16), std.bytes.of_str(" ms"))
+            return ACT_DROP
+        }
+        return ACT_NONE
+    }
+    if now - get64(s, 64) > get64(s, 8) + get64(s, 32) {
+        err_text(mut s, std.bytes.of_str("stream silent for "), now - get64(s, 64), std.bytes.of_str(" ms"))
+        return ACT_DROP
+    }
+    ACT_NONE
+}
+
+@export("be_conn_opened")
+pub fn be_conn_opened(mut s: [u8], now: i64) -> i64 {
+    set32(mut s, 48, 1)
+    set64(mut s, 56, now)
+    set64(mut s, 64, now)
+    0
+}
+
+@export("be_conn_activity")
+pub fn be_conn_activity(mut s: [u8], now: i64) -> i64 {
+    set64(mut s, 64, now)
+    0
+}
+
+@export("be_conn_connected")
+pub fn be_conn_connected(mut s: [u8]) -> i64 {
+    set32(mut s, 40, CONNECTED)
+    set32(mut s, 44, 0)
+    s[84] = 0
+    0
+}
+
+@export("be_conn_closed")
+pub fn be_conn_closed(mut s: [u8], now: i64, has_why: i64, why: [u8], resolved: i64) -> i64 {
+    set32(mut s, 48, 0)
+    set32(mut s, 40, RECONNECTING)
+    set32(mut s, 44, get32(s, 44) + 1)
+    if has_why != 0 { set_error(mut s, why) }
+    set64(mut s, 72, if resolved != 0 && get32(s, 80) == 0 { now } else { now + get64(s, 24) })
+    set32(mut s, 80, if resolved != 0 { 1 } else { 0 })
+    0
+}
+
+@export("be_conn_deadline")
+pub fn be_conn_deadline(s: [u8]) -> i64 {
+    if get32(s, 48) == 0 { return get64(s, 72) }
+    if get32(s, 40) != CONNECTED { return get64(s, 56) + get64(s, 16) + 1 }
+    get64(s, 64) + get64(s, 8) + get64(s, 32) + 1
+}
+
+test "be_conn exports follow test_sse's connection case" {
+    let c: [u8; 216] = [0; 216]
+    assert be_conn_init(0, std.bytes.of_str(""), 0, mut c) == 0
+    assert be_conn_poll(mut c, 0) == ACT_OPEN
+    assert be_conn_opened(mut c, 0) == 0
+    assert be_conn_poll(mut c, 1000) == ACT_NONE
+    assert be_conn_poll(mut c, 2001) == ACT_DROP
+    assert be_conn_closed(mut c, 2001, 1, std.bytes.of_str("timeout"), 0) == 0
+    assert get32(c, 44) == 1
+    assert be_conn_poll(mut c, 2500) == ACT_NONE && be_conn_poll(mut c, 3001) == ACT_OPEN
+    assert be_conn_opened(mut c, 3001) == 0
+    assert be_conn_connected(mut c) == 0
+    assert be_conn_activity(mut c, 10000) == 0
+    assert be_conn_poll(mut c, 10000 + 46000) == ACT_NONE
+    assert be_conn_poll(mut c, 10000 + 46001) == ACT_DROP
+    assert be_conn_closed(mut c, 60000, 1, std.bytes.of_str("idle"), 1) == 0
+    assert be_conn_poll(mut c, 60000) == ACT_OPEN
+    assert be_conn_opened(mut c, 60000) == 0
+    assert be_conn_closed(mut c, 60001, 1, std.bytes.of_str("again"), 1) == 0
+    assert be_conn_poll(mut c, 60001) == ACT_NONE
+}
