@@ -1,0 +1,115 @@
+/// bw - oc_ws_url from ocore/src/oc_ws.c: build a ws:// or wss:// URL from
+/// an http(s) base, a path, and query pairs. The socket code stays in C
+/// (curl, tasks, locks), as with bt, bf, bo, br, bv and bm.
+namespace bw;
+
+/// Length of the prefix of `s` up to the first of `set` (or all of `s`).
+priv fn span_until(s: str, set: str) -> u64 {
+    for i in 0..s.len() {
+        for j in 0..set.len() {
+            if s.byte(i) == set.byte(j) { return i }
+        }
+    }
+    s.len()
+}
+
+/// Like oc_ws_url: the base's scheme becomes ws/wss, `path` joins the
+/// base's prefix, and the base's query pairs are kept (replaced by the
+/// first query pair with the same key, later duplicates dropped) with
+/// new keys appended. Keys and values are percent-escaped as in br.
+/// None for a base with no "://", a bad scheme, or an empty authority.
+pub fn url(base: str, path: Option<str>, query: Vec<(str, Option<str>)>) -> Option<str> {
+    let sep: u64 = base.find("://") ?? return .None
+    let scheme: str = if (sep == 4 && base[0..4] == "http") || (sep == 2 && base[0..2] == "ws") {
+        "ws"
+    } else if (sep == 5 && base[0..5] == "https") || (sep == 3 && base[0..3] == "wss") {
+        "wss"
+    } else {
+        return .None
+    }
+    let auth: str = base[sep + 3..].clone()
+    let ae: u64 = span_until(auth, "/?#")
+    if ae == 0 { return .None }
+    let bp: str = auth[ae..].clone()
+    let be: u64 = span_until(bp, "?#")
+    let bq: Option<str> = if be < bp.len() && bp.byte(be) == 63 { .Some(bp[be + 1..].clone()) } else { .None }
+
+    let out: str = br.put(br.put(scheme, "://"), auth[0..ae].clone())
+    let out: str = if be == 0 {
+        br.put(out, "/")
+    } else {
+        br.put(out, bp[0..be].clone())
+    }
+    let out: str = if be != 0 && bp.byte(be - 1) != 47 { br.put(out, "/") } else { out }
+    let out: str = br.put(out, path ?? "")
+
+    // The base's pairs, in order, at most 64.
+    let ps: Vec<str> = []
+    if bq is .Some(q) {
+        let qe: u64 = span_until(q, "#")
+        let at: u64 = 0
+        while at < qe && ps.len() < 64 {
+            let e: u64 = at
+            while e < qe && q.byte(e) != 38 { e += 1 }
+            if e > at { ps.push(q[at..e].clone()) }
+            at = e + 1
+        }
+    }
+    let val: Vec<Option<(str, Option<str>)>> = []
+    for _ in 0..ps.len() { val.push(.None) }
+    let drop: Vec<bool> = []
+    for _ in 0..ps.len() { drop.push(false) }
+    let extra: Vec<(str, Option<str>)> = []
+    for pair in query {
+        let hit: i64 = -1
+        for i in 0..ps.len() {
+            let key: u64 = span_until(ps[i], "=&")
+            if key == pair.0.len() && ps[i][0..key] == pair.0 {
+                if hit < 0 { hit = i.to_i64() } else { drop[i] = true }
+            }
+        }
+        if hit >= 0 {
+            val[hit.to_u64()] = .Some(pair.clone())
+        } else if extra.len() < 64 {
+            extra.push(pair.clone())
+        }
+    }
+    let first: bool = true
+    for i in 0..ps.len() {
+        if drop[i] { continue }
+        out = br.put(out, if first { "?" } else { "&" })
+        first = false
+        match val[i] {
+            .Some(pair) => {
+                out = br.put_escaped(out, pair.0)
+                out = br.put(out, "=")
+                out = br.put_escaped(out, pair.1 ?? "")
+            }
+            .None => { out = br.put(out, ps[i]) }
+        }
+    }
+    for pair in extra {
+        out = br.put(out, if first { "?" } else { "&" })
+        first = false
+        out = br.put_escaped(out, pair.0)
+        out = br.put(out, "=")
+        out = br.put_escaped(out, pair.1 ?? "")
+    }
+    .Some(out)
+}
+
+test "url follows test_ws's urls cases" {
+    assert url("http://h:1", .Some("api/pty/x/connect"), [("ticket", .Some("a b&c"))]) == .Some("ws://h:1/api/pty/x/connect?ticket=a%20b%26c")
+    assert url("https://h/pre?k=1&x=y&k=3", .Some("p"), [("k", .Some("2")), ("z", .Some("9"))]) == .Some("wss://h/pre/p?k=2&x=y&z=9")
+    assert url("http://h/pre/", .Some("p"), []) == .Some("ws://h/pre/p")
+    assert url("ftp://h", .Some("p"), []) == .None
+    assert url("nonsense", .Some("p"), []) == .None
+}
+
+test "url handles ws bases, fragments, and absent parts" {
+    assert url("ws://h", .Some("api/ws"), []) == .Some("ws://h/api/ws")
+    assert url("wss://h", .None, []) == .Some("wss://h/")
+    assert url("http://h/p#frag", .Some("x"), []) == .Some("ws://h/p/x")
+    assert url("http:///p", .Some("x"), []) == .None
+    assert url("http://h", .Some("p"), [("k", .None)]) == .Some("ws://h/p?k=")
+}
