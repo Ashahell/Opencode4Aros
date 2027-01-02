@@ -1,0 +1,144 @@
+/// br - the pure half of ocore/src/oc_rt.c: path/query building and the
+/// scalar decoders/encoders for generated protocol code. The buffer is a
+/// plain str (the C's oc_buf, NUL-terminated and grown by realloc); the
+/// decoders read bj nodes instead of jansson, and a string decodes to a
+/// str instead of an arena copy. The arena and oc_call stay in C: pointers
+/// and the transport hook, as with bo's file load/save.
+namespace br;
+
+/// JS safe-integer bound, as the C's 9007199254740992.0.
+const SAFE: f64 = 9007199254740992.0
+
+/// Like oc_buf_put: appends chunk.
+pub fn put(s: str, chunk: str) -> str {
+    let out: str = s.clone()
+    out.push(chunk)
+    out
+}
+
+/// Like oc_buf_putn: appends the first n bytes of chunk. A str cannot hold
+/// a split UTF-8 character, so a cut inside one stops at its start; the C
+/// copies the raw bytes, and generated code passes ASCII names only.
+pub fn putn(s: str, chunk: str, n: u64) -> str {
+    let take: u64 = if n < chunk.len() { n } else { chunk.len() }
+    put(s, chunk[0..chunk.floor_char_boundary(take)])
+}
+
+/// Like oc_buf_put_escaped: unreserved bytes (A-Z a-z 0-9 - _ . ~) kept,
+/// every other byte %XX in uppercase hex.
+pub fn put_escaped(s: str, chunk: str) -> str {
+    let hex: str = "0123456789ABCDEF"
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    b.push_str(s)
+    for c in std.bytes.of_str(chunk) {
+        if (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) ||
+            c == 45 || c == 95 || c == 46 || c == 126 {
+            b.push_byte(c)
+        } else {
+            b.push_byte(37)
+            b.push_byte(hex.byte((c >> 4).to_u64()))
+            b.push_byte(hex.byte((c & 15).to_u64()))
+        }
+    }
+    b.to_str() ?? ""
+}
+
+/// Like oc_buf_query: appends "?name=value" or "&name=value" with both
+/// escaped; an absent value adds nothing and leaves `first` alone.
+pub fn query(s: str, first: bool, name: str, value: Option<str>) -> (str, bool) {
+    match value {
+        .None => (s.clone(), first),
+        .Some(v) => {
+            let out: str = put(s, if first { "?" } else { "&" })
+            out = put_escaped(out, name)
+            out = put(out, "=")
+            (put_escaped(out, v), false)
+        }
+    }
+}
+
+/// Like oc_dec_string: the string, or ("", false) for anything else.
+pub fn dec_string(d: bj.Doc, j: u32) -> (str, bool) {
+    if d.is_str(j) { (d.text(j), true) } else { ("", false) }
+}
+
+/// Like oc_dec_number.
+pub fn dec_number(d: bj.Doc, j: u32) -> (f64, bool) {
+    if d.is_num(j) { (d.num_of(j), true) } else { (0.0f64, false) }
+}
+
+/// Like oc_dec_int: an integer text, or a real that is whole and within
+/// the JS safe range (3.0 is an integer, 3.5 and 1e300 are not).
+pub fn dec_int(d: bj.Doc, j: u32) -> (i64, bool) {
+    if !d.is_num(j) { return (0, false) }
+    let t: str = d.num_text(j)
+    // A failed parse gives the same 0 as "0"; the real check below gives
+    // the same answer for both, so only a non-zero integer returns here.
+    let iv: i64 = try { std.num.parse_i64(t)? } catch { std.Malformed { .. } | std.Overflow { .. } => 0 }
+    if iv != 0 { return (iv, true) }
+    let x: f64 = std.num.parse_f64(t) ?? 0.0f64
+    if x >= -SAFE && x <= SAFE && x == x.to_i64().to_f64() { (x.to_i64(), true) } else { (0, false) }
+}
+
+/// Like oc_dec_bool.
+pub fn dec_bool(d: bj.Doc, j: u32) -> (bool, bool) {
+    if d.is_bool(j) { (d.is_true(j), true) } else { (false, false) }
+}
+
+/// Like oc_enum_lookup: the index of s in names, or -1 (OC_UNKNOWN).
+pub fn enum_lookup(names: [str], s: str) -> i64 {
+    for i in 0..names.len() { if names[i] == s { return i.to_i64() } }
+    -1
+}
+
+/// Like oc_enc_string: a string node, or bj.NONE (the C's NULL) for absent.
+pub fn enc_string(mut d: bj.Doc, s: Option<str>) -> u32 {
+    match s { .Some(v) => d.str(v), .None => bj.NONE }
+}
+
+/// Like oc_enc_number: integral values strictly inside the safe range stay
+/// integers; the rest are reals.
+pub fn enc_number(mut d: bj.Doc, x: f64) -> u32 {
+    if x > -SAFE && x < SAFE && x == x.to_i64().to_f64() { d.int(x.to_i64()) } else { d.real(x) }
+}
+
+priv fn show(d: bj.Doc, j: u32) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    d.print(j, mut b)
+    b.to_str() ?? "?"
+}
+
+test "path building follows test_rt's escaping" {
+    let s: str = put("", "/api/x/")
+    s = put_escaped(s, "a b/é~")
+    let (s1, f1): (str, bool) = query(s, true, "q", .Some("1&2"))
+    let (s2, f2): (str, bool) = query(s1, f1, "skip", .None)
+    let (s3, _): (str, bool) = query(s2, f2, "z", .Some(""))
+    assert s3 == "/api/x/a%20b%2F%C3%A9~?q=1%262&z="
+    assert put_escaped("", "").is_empty()
+    assert putn("", "abcdef", 3) == "abc" && putn("x", "ab", 9) == "xab"
+}
+
+test "scalars decode like test_rt, type mismatches refused" {
+    let d: bj.Doc = bj.Doc.new()
+    let n: u32 = d.parse(std.bytes.of_str("5")) ?? 0
+    let r: u32 = d.parse(std.bytes.of_str("2.5")) ?? 0
+    let t: u32 = d.parse(std.bytes.of_str("true")) ?? 0
+    let whole: u32 = d.parse(std.bytes.of_str("4.0")) ?? 0
+    let big: u32 = d.parse(std.bytes.of_str("1e300")) ?? 0
+    assert dec_int(d, n) == (5, true) && dec_number(d, r) == (2.5f64, true) && dec_bool(d, t) == (true, true)
+    assert dec_string(d, n) == ("", false) && dec_bool(d, n) == (false, false)
+    assert dec_int(d, big).1 == false && dec_int(d, r).1 == false && dec_int(d, whole) == (4, true)
+    assert dec_string(d, d.parse(std.bytes.of_str("\"hi\"")) ?? 0) == ("hi", true)
+    assert enum_lookup(["red", "green"], "green") == 1 && enum_lookup(["red", "green"], "blue") == -1
+}
+
+test "encoding keeps integral values integers, as the C does" {
+    let d: bj.Doc = bj.Doc.new()
+    assert show(d, enc_number(mut d, 3.0f64)) == "3"
+    assert show(d, enc_number(mut d, 0.25f64)) == "0.25"
+    assert dec_int(d, enc_number(mut d, 1e300f64)).1 == false
+    assert enc_string(mut d, .None) == bj.NONE
+    let x: u32 = enc_string(mut d, .Some("x"))
+    assert d.is_str(x) && d.text(x) == "x"
+}

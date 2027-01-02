@@ -105,6 +105,11 @@ pub fn Doc.text(d: Doc, j: u32) -> str {
 pub fn Doc.text_is(d: Doc, j: u32, s: str) -> bool {
     d.is_str(j) && d.nodes[j.to_u64()].text.view_of() == std.bytes.of_str(s)
 }
+/// The exact text of a number; "" for anything else. num_of loses the
+/// integer/real distinction (and big integers), so decoders need this.
+pub fn Doc.num_text(d: Doc, j: u32) -> str {
+    if d.kind(j) == .Num { d.nodes[j.to_u64()].text.to_str() ?? "" } else { "" }
+}
 /// A real number, 0 for anything else, as json_number_value.
 pub fn Doc.num_of(d: Doc, j: u32) -> f64 {
     if d.kind(j) != .Num { return 0.0f64 }
