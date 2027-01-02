@@ -1,0 +1,93 @@
+/// bc - the connection-failure decision of ocore/src/ocore.c:
+/// oc_why_of. The core, the net task and the store pump stay in
+/// C, as with bt, bf, bo, br, bv, bm, bw, be, bs, bd, bu, bx,
+/// by, bz, bp, bq, ba and bb.
+namespace bc;
+
+pub const WHY_OK: i64 = 0
+pub const WHY_START: i64 = 1
+pub const WHY_NO_STACK: i64 = 2
+pub const WHY_ADDRESS: i64 = 3
+pub const WHY_NO_HOST: i64 = 4
+pub const WHY_NO_SERVER: i64 = 5
+pub const WHY_PASSWORD: i64 = 6
+pub const WHY_SERVER: i64 = 7
+pub const WHY_NOT_OPENCODE: i64 = 8
+
+pub const NO_STACK_TEXT: str = "no TCP/IP stack is running (start it in Prefs/Network)"
+
+/// The curl codes oc_why_of looks at.
+pub const CURLE_URL_MALFORMAT: i64 = 1
+pub const CURLE_COULDNT_RESOLVE_HOST: i64 = 6
+pub const CURLE_COULDNT_CONNECT: i64 = 7
+pub const CURLE_OPERATION_TIMEDOUT: i64 = 28
+
+priv fn same_ci(a: str, b: str) -> bool {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        let x: u8 = a.byte(i)
+        let y: u8 = b.byte(i)
+        let xl: u8 = if x >= 65 && x <= 90 { x + 32 } else { x }
+        let yl: u8 = if y >= 65 && y <= 90 { y + 32 } else { y }
+        if xl != yl { return false }
+    }
+    true
+}
+
+/// The reply fields oc_why_of reads.
+pub struct Reply {
+    pub err: i64
+    pub status: i64
+    pub error: str
+    pub curl: i64
+}
+
+/// Like oc_why_of: why the last connect failed, from the base
+/// URL (when bad) and the reply (when there is one).
+pub fn why_of(base: Option<str>, reply: Option<Reply>) -> i64 {
+    if base is .Some(b) {
+        let at: u64 = 0
+        let found: bool = false
+        while at + 2 < b.len() {
+            if b[at..at + 3].clone() == "://" { found = true; break }
+            at += 1
+        }
+        if found {
+            let n: u64 = at
+            let scheme_ok: bool = (n == 4 && same_ci(b[..4].clone(), "http")) ||
+                (n == 5 && same_ci(b[..5].clone(), "https"))
+            if !scheme_ok { return WHY_ADDRESS }
+            // after "://": need a host character and no second "://"
+            let rest: str = b[at + 3..].clone()
+            if rest.is_empty() || rest.byte(0) == 47 || rest.contains("://") { return WHY_ADDRESS }
+        }
+    }
+    if reply is .None { return WHY_START }
+    let r: Reply = if reply is .Some(x) { x } else { Reply { err: 0, status: 0, error: "", curl: 0 } }
+    if r.err == 3 { return WHY_PASSWORD }
+    if r.err == 0 { return if r.status >= 500 { WHY_SERVER } else { WHY_NOT_OPENCODE } }
+    if r.err == 5 || r.err == 4 { return WHY_START }
+    if r.error == NO_STACK_TEXT { return WHY_NO_STACK }
+    if r.curl == CURLE_URL_MALFORMAT { return WHY_ADDRESS }
+    if r.curl == CURLE_COULDNT_RESOLVE_HOST { return WHY_NO_HOST }
+    if r.curl == CURLE_COULDNT_CONNECT || r.curl == CURLE_OPERATION_TIMEDOUT { return WHY_NO_SERVER }
+    WHY_NOT_OPENCODE
+}
+
+test "why_of follows oc_why_of" {
+    assert why_of(.Some("http://h"), .None) == WHY_START
+    assert why_of(.Some("ftp://h"), .None) == WHY_ADDRESS
+    assert why_of(.Some("http://"), .None) == WHY_ADDRESS
+    assert why_of(.Some("http://http://h"), .None) == WHY_ADDRESS
+    assert why_of(.Some("HTTPS://h"), .None) == WHY_START
+    assert why_of(.Some("http://h"), .Some(Reply { err: 3, status: 401, error: "", curl: 0 })) == WHY_PASSWORD
+    assert why_of(.Some("http://h"), .Some(Reply { err: 0, status: 503, error: "", curl: 0 })) == WHY_SERVER
+    assert why_of(.Some("http://h"), .Some(Reply { err: 0, status: 404, error: "", curl: 0 })) == WHY_NOT_OPENCODE
+    assert why_of(.Some("http://h"), .Some(Reply { err: 5, status: 0, error: "", curl: 0 })) == WHY_START
+    assert why_of(.Some("http://h"), .Some(Reply { err: 1, status: 0, error: NO_STACK_TEXT, curl: 0 })) == WHY_NO_STACK
+    assert why_of(.Some("http://h"), .Some(Reply { err: 1, status: 0, error: "", curl: 6 })) == WHY_NO_HOST
+    assert why_of(.Some("http://h"), .Some(Reply { err: 1, status: 0, error: "", curl: 7 })) == WHY_NO_SERVER
+    assert why_of(.Some("http://h"), .Some(Reply { err: 1, status: 0, error: "", curl: 28 })) == WHY_NO_SERVER
+    assert why_of(.Some("http://h"), .Some(Reply { err: 1, status: 0, error: "", curl: 1 })) == WHY_ADDRESS
+    assert why_of(.Some("http://h"), .Some(Reply { err: 1, status: 0, error: "", curl: 99 })) == WHY_NOT_OPENCODE
+}
