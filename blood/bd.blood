@@ -1,7 +1,11 @@
-/// bd - the unified-patch rows of app/oc_diff.c, over plain strings
-/// instead of a byte buffer: parse a patch into lines, pair them
-/// side by side, and number plain text the same way. No I/O; the
-/// drawing stays in C, as with bt, bf, bo, br, bv, bm, bw, be and bs.
+/// bd - the unified-patch rows of app/oc_diff.c, over bytes:
+/// parse a patch into lines, pair them side by side, and number
+/// plain text the same way. No I/O; the drawing stays in C, as
+/// with bt, bf, bo, br, bv, bm, bw, be and bs.
+///
+/// The core works on [u8] so byte offsets stay exact on arbitrary
+/// input (invalid UTF-8 included); the `str` wrappers below are
+/// for tests and pure callers.
 namespace bd;
 
 /// The OC_DIFF_* kinds, as byte values.
@@ -12,11 +16,25 @@ pub const HUNK: i64 = 64
 pub const NOTE: i64 = 92
 
 /// One row: kind, 1-based line numbers (0 where the side has none), text.
+/// `off`/`len` locate the text in the input (after the marker byte,
+/// CR dropped), as the C's oc_diff_line does.
 pub struct Line {
     pub kind: i64
     pub old_no: i64
     pub new_no: i64
     pub text: str
+    pub off: u64
+    pub len: u64
+}
+
+/// One byte row: kind, numbers, and the byte range in the input.
+@derive(Copy)
+pub struct Row {
+    pub kind: i64
+    pub old_no: i64
+    pub new_no: i64
+    pub off: u64
+    pub len: u64
 }
 
 /// Side by side: indexes into lines, -1 for an empty cell.
@@ -34,59 +52,82 @@ pub struct Diff {
     pub plain: bool
 }
 
-priv fn sub(s: str, a: u64, b: u64) -> str { s[a..b].clone() }
-
-priv fn starts(s: str, prefix: str) -> bool {
-    s.len() >= prefix.len() && sub(s, 0, prefix.len()) == prefix
+pub struct ByteDiff {
+    pub rows: Vec<Row>
+    pub pairs: Vec<Pair>
+    pub adds: i64
+    pub dels: i64
+    pub plain: bool
 }
 
 /// atoi at byte i: leading blanks and a sign, then digits; 0 when none.
-priv fn atoi_at(s: str, i: u64) -> i64 {
-    let n: u64 = s.len()
+priv fn atoi_at(s: [u8], i: u64, end: u64) -> i64 {
     let j: u64 = i
-    while j < n && (s.byte(j) == 32 || s.byte(j) == 9) { j += 1 }
+    while j < end && (s[j] == 32 || s[j] == 9) { j += 1 }
     let sign: i64 = 1
-    if j < n && (s.byte(j) == 43 || s.byte(j) == 45) {
-        if s.byte(j) == 45 { sign = -1 }
+    if j < end && (s[j] == 43 || s[j] == 45) {
+        if s[j] == 45 { sign = -1 }
         j += 1
     }
     let v: i64 = 0
     let any: bool = false
-    while j < n && s.byte(j) >= 48 && s.byte(j) <= 57 {
-        v = v * 10 + (s.byte(j).to_i64() - 48)
+    while j < end && s[j] >= 48 && s[j] <= 57 {
+        v = v * 10 + (s[j].to_i64() - 48)
         any = true
         j += 1
     }
     if any { sign * v } else { 0 }
 }
 
-/// "@@ -a,b +c,d @@" -> a and c (b and d default to 1).
-priv fn hunk_start(s: str) -> Option<(i64, i64)> {
+/// "@@ -a,b +c,d @@" -> a and c, over s[start..end].
+priv fn hunk_start(s: [u8], start: u64, end: u64) -> Option<(i64, i64)> {
     let m: i64 = -1
     let p: i64 = -1
-    for i in 0..s.len() {
-        if m < 0 && s.byte(i) == 45 { m = i.to_i64() }
-        if p < 0 && s.byte(i) == 43 { p = i.to_i64() }
+    for i in start..end {
+        if m < 0 && s[i] == 45 { m = i.to_i64() }
+        if p < 0 && s[i] == 43 { p = i.to_i64() }
     }
-    if m < 0 || p < 0 { .None } else { .Some((atoi_at(s, (m + 1).to_u64()), atoi_at(s, (p + 1).to_u64()))) }
+    if m < 0 || p < 0 { .None } else { .Some((atoi_at(s, (m + 1).to_u64(), end), atoi_at(s, (p + 1).to_u64(), end))) }
 }
 
-priv fn make_pairs(lines: Vec<Line>) -> Vec<Pair> {
+/// The next line at or after `start`: its end (the '\n' or s.len())
+/// and where the following line starts.
+priv fn next_line(s: [u8], start: u64) -> (u64, u64) {
+    let i: u64 = start
+    while i < s.len() && s[i] != 10 { i += 1 }
+    (i, if i < s.len() { i + 1 } else { s.len() })
+}
+
+/// Length of s[off..end] with a trailing CR dropped, as add() does.
+priv fn row_len(s: [u8], off: u64, end: u64) -> u64 {
+    let len: u64 = end - off
+    if len > 0 && s[off + len - 1] == 13 { len - 1 } else { len }
+}
+
+priv fn starts_at(s: [u8], at: u64, prefix: [u8]) -> bool {
+    if at + prefix.len() > s.len() { return false }
+    for i in 0..prefix.len() {
+        if s[at + i] != prefix[i] { return false }
+    }
+    true
+}
+
+priv fn make_pairs(rows: Vec<Row>) -> Vec<Pair> {
     let pairs: Vec<Pair> = []
     let i: u64 = 0
-    while i < lines.len() {
-        let k: i64 = lines[i].kind
+    while i < rows.len() {
+        let k: i64 = rows[i].kind
         if k == DEL || k == ADD {
             let ds: u64 = i
             let de: u64 = i
-            while de < lines.len() && lines[de].kind == DEL { de += 1 }
+            while de < rows.len() && rows[de].kind == DEL { de += 1 }
             let as_: u64 = de
             let ae: u64 = de
-            while ae < lines.len() && lines[ae].kind == ADD { ae += 1 }
+            while ae < rows.len() && rows[ae].kind == ADD { ae += 1 }
             let nd: i64 = (de - ds).to_i64()
             let na: i64 = (ae - as_).to_i64()
-            let rows: i64 = if nd > na { nd } else { na }
-            for r in 0..rows {
+            let rows_: i64 = if nd > na { nd } else { na }
+            for r in 0..rows_ {
                 pairs.push(Pair { left: if r < nd { (ds + r.to_u64()).to_i64() } else { -1 }, right: if r < na { (as_ + r.to_u64()).to_i64() } else { -1 } })
             }
             i = ae
@@ -98,80 +139,81 @@ priv fn make_pairs(lines: Vec<Line>) -> Vec<Pair> {
     pairs
 }
 
-/// The next line of s at or after `start`: the segment and where the
-/// following line starts (s.len() when there is no following line).
-priv fn next_line(s: str, start: u64) -> (str, u64) {
-    let i: u64 = start
-    while i < s.len() && s.byte(i) != 10 { i += 1 }
-    (sub(s, start, i), if i < s.len() { i + 1 } else { s.len() })
-}
-
-/// The text with a trailing CR dropped, as add() does. Owned.
-priv fn strip_cr(s: str) -> str {
-    if !s.is_empty() && s.byte(s.len() - 1) == 13 { sub(s, 0, s.len() - 1) } else { s.clone() }
-}
-
-/// Like oc_diff_parse.
-pub fn parse(patch: str) -> Diff {
-    let lines: Vec<Line> = []
+/// Like oc_diff_parse, over bytes.
+pub fn parse_bytes(s: [u8]) -> ByteDiff {
+    let rows: Vec<Row> = []
     let o: i64 = 0
     let nn: i64 = 0
     let in_hunk: bool = false
     let adds: i64 = 0
     let dels: i64 = 0
     let start: u64 = 0
-    while start < patch.len() {
-        let (seg, after): (str, u64) = next_line(patch, start)
-        let has_next: bool = after < patch.len()
-        if starts(seg, "@@") {
-            if hunk_start(seg) is .Some((a, c)) {
+    while start < s.len() {
+        let (end, after): (u64, u64) = next_line(s, start)
+        let has_next: bool = after < s.len()
+        if end - start >= 2 && s[start] == 64 && s[start + 1] == 64 {
+            if hunk_start(s, start, end) is .Some((a, c)) {
                 o = a
                 nn = c
                 in_hunk = true
-                lines.push(Line { kind: HUNK, old_no: 0, new_no: 0, text: strip_cr(seg) })
+                rows.push(Row { kind: HUNK, old_no: 0, new_no: 0, off: start, len: row_len(s, start, end) })
             }
         } else if !in_hunk {
             // file headers before the first hunk: Index:, ====, ---, +++, diff --git, ...
-        } else if !seg.is_empty() && seg.byte(0) == 43 {
-            lines.push(Line { kind: ADD, old_no: 0, new_no: nn, text: strip_cr(sub(seg, 1, seg.len())) })
+        } else if end > start && s[start] == 43 {
+            rows.push(Row { kind: ADD, old_no: 0, new_no: nn, off: start + 1, len: row_len(s, start + 1, end) })
             nn += 1
             adds += 1
-        } else if !seg.is_empty() && seg.byte(0) == 45 {
-            if starts(seg, "--- ") && has_next && starts(sub(patch, after, patch.len()), "+++ ") {
+        } else if end > start && s[start] == 45 {
+            if starts_at(s, start, std.bytes.of_str("--- ")) && has_next && starts_at(s, after, std.bytes.of_str("+++ ")) {
                 in_hunk = false
             } else {
-                lines.push(Line { kind: DEL, old_no: o, new_no: 0, text: strip_cr(sub(seg, 1, seg.len())) })
+                rows.push(Row { kind: DEL, old_no: o, new_no: 0, off: start + 1, len: row_len(s, start + 1, end) })
                 o += 1
                 dels += 1
             }
-        } else if seg.is_empty() || seg.byte(0) == 32 {
-            lines.push(Line { kind: SAME, old_no: o, new_no: nn, text: strip_cr(if seg.is_empty() { seg } else { sub(seg, 1, seg.len()) }) })
+        } else if end == start || s[start] == 32 {
+            rows.push(Row { kind: SAME, old_no: o, new_no: nn, off: if end == start { start } else { start + 1 }, len: row_len(s, if end == start { start } else { start + 1 }, end) })
             o += 1
             nn += 1
-        } else if seg.byte(0) == 92 {
-            lines.push(Line { kind: NOTE, old_no: 0, new_no: 0, text: strip_cr(seg) })
+        } else if s[start] == 92 {
+            rows.push(Row { kind: NOTE, old_no: 0, new_no: 0, off: start, len: row_len(s, start, end) })
         } else {
             in_hunk = false
         }
         start = after
     }
-    Diff { lines: lines, pairs: make_pairs(lines), adds: adds, dels: dels, plain: false }
+    ByteDiff { rows: rows, pairs: make_pairs(rows), adds: adds, dels: dels, plain: false }
 }
 
-/// Like oc_diff_text: every line of text as a context row numbered on
-/// both sides. A trailing newline adds no row.
-pub fn text(t: str) -> Diff {
-    let lines: Vec<Line> = []
+/// Like oc_diff_text: every line of text as a context row numbered
+/// on both sides. A trailing newline adds no row.
+pub fn text_bytes(s: [u8]) -> ByteDiff {
+    let rows: Vec<Row> = []
     let no: i64 = 1
     let start: u64 = 0
-    while start < t.len() {
-        let (seg, after): (str, u64) = next_line(t, start)
-        lines.push(Line { kind: SAME, old_no: no, new_no: no, text: strip_cr(seg) })
+    while start < s.len() {
+        let (end, after): (u64, u64) = next_line(s, start)
+        rows.push(Row { kind: SAME, old_no: no, new_no: no, off: start, len: row_len(s, start, end) })
         no += 1
         start = after
     }
-    Diff { lines: lines, pairs: make_pairs(lines), adds: 0, dels: 0, plain: true }
+    ByteDiff { rows: rows, pairs: make_pairs(rows), adds: 0, dels: 0, plain: true }
 }
+
+priv fn to_diff(s: str, move d: ByteDiff) -> Diff {
+    let lines: Vec<Line> = []
+    for r in d.rows {
+        lines.push(Line { kind: r.kind, old_no: r.old_no, new_no: r.new_no, text: s[r.off..r.off + r.len].clone(), off: r.off, len: r.len })
+    }
+    Diff { lines: lines, pairs: d.pairs, adds: d.adds, dels: d.dels, plain: d.plain }
+}
+
+/// Like oc_diff_parse, over a string.
+pub fn parse(patch: str) -> Diff { to_diff(patch, move parse_bytes(std.bytes.of_str(patch))) }
+
+/// Like oc_diff_text, over a string.
+pub fn text(t: str) -> Diff { to_diff(t, move text_bytes(std.bytes.of_str(t))) }
 
 test "parse follows test_diff's main patch" {
     let d: Diff = parse("Index: src/a.c\n===================================================================\n--- src/a.c\t\n+++ src/a.c\t\n@@ -1,4 +1,5 @@\n #include <stdio.h>\n-int main()\n-{\n+int main(void)\n+{\n+    puts(\"hi\");\n }\n@@ -10,2 +11,1 @@\n x\n-y\n\\ No newline at end of file\n")
@@ -212,4 +254,51 @@ test "text numbers plain text" {
     assert d.lines[2].old_no == 3 && d.lines[2].text.is_empty()
     assert d.lines[3].old_no == 4 && d.lines[3].text == "four"
     assert text("a\n").lines.len() == 1
+}
+
+test "byte core keeps offsets exact on invalid UTF-8" {
+    let raw: Vec<u8> = [104, 105, 10, 126, 10, 97]
+    let d: ByteDiff = text_bytes(raw)
+    assert d.rows.len() == 3
+    assert d.rows[1].off == 3 && d.rows[1].len == 1
+    assert d.rows[2].off == 5 && d.rows[2].len == 1
+    assert parse_bytes(raw).rows.is_empty()
+}
+
+/// ---- C interface (glue_diff.c): the byte core above, handed back
+/// as caller arrays with offsets into the input, as the C does.
+/// One row per input line at most; a write past the end traps.
+@repr(C) @derive(Copy)
+pub struct BdLine { kind: i32, old_no: i32, new_no: i32, len: i32, off: u64 }
+
+@repr(C) @derive(Copy)
+pub struct BdPair { left: i32, right: i32 }
+
+@repr(C) @derive(Copy)
+pub struct BdSummary { n: i32, np: i32, adds: i32, dels: i32 }
+
+priv fn fill(mut lines: [BdLine], mut pairs: [BdPair], mut out: BdSummary, d: ByteDiff) -> i64 {
+    for i in 0..d.rows.len() {
+        let r: Row = d.rows[i]
+        lines[i] = BdLine { kind: r.kind.to_i32(), old_no: r.old_no.to_i32(), new_no: r.new_no.to_i32(), len: r.len.to_i32(), off: r.off }
+    }
+    for i in 0..d.pairs.len() {
+        let p: Pair = d.pairs[i]
+        pairs[i] = BdPair { left: p.left.to_i32(), right: p.right.to_i32() }
+    }
+    out.n = d.rows.len().to_i32()
+    out.np = d.pairs.len().to_i32()
+    out.adds = d.adds.to_i32()
+    out.dels = d.dels.to_i32()
+    d.rows.len().to_i64()
+}
+
+@export("bd_parse")
+pub fn bd_parse(s: [u8], mut lines: [BdLine], mut pairs: [BdPair], mut out: BdSummary) -> i64 {
+    fill(mut lines, mut pairs, mut out, parse_bytes(s))
+}
+
+@export("bd_text")
+pub fn bd_text(s: [u8], mut lines: [BdLine], mut pairs: [BdPair], mut out: BdSummary) -> i64 {
+    fill(mut lines, mut pairs, mut out, text_bytes(s))
 }
