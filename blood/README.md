@@ -3,7 +3,7 @@
 This branch moves the app to Blood, with as little C as possible. Three modules are in the app so far, all proven equal to the C: the diff
 (`app/oc_diff.c`; `bd.blood` + `glue_diff.c`), the event-stream parser (`ocore/src/oc_sse.c`;
 `bs.blood` + `glue_sse.c`) and the -lh5- decoder with its CRC-16 (`ocore/src/oc_update.c`;
-`bl.blood` + `glue_lh5.c`, compared by `lh5test.c`). The session store and the form helpers (`app/oc_form.c`; `bf.blood`) are ported too, but not in the app yet (below). The event queue, the connection policy and the rest of the updater are still C.
+`bl.blood` + `glue_lh5.c`, compared by `lh5test.c`). The session store, the form helpers (`app/oc_form.c`; `bf.blood`) and the local settings document (`ocore/src/oc_local.c`; `bo.blood`) are ported too, but not in the app yet (below). The event queue, the connection policy and the rest of the updater are still C.
 ## Build and test
 `make BLOOD=1 <targets>` builds with the Blood modules into `build/host-blood`; plain `make`
 builds the C ones exactly as before. `make BLOOD=1 test` runs the whole suite that way,
@@ -26,6 +26,9 @@ Blood code only: no glue, no exports, and not in the app until the app logic is 
 `storerun.c`, `storerun.blood`) and compares state and requests after every step. One known
 difference: a session id over 95 bytes cut inside a non-ASCII character. `cd blood && blood test`
 runs the tests by name.
+`bo.blood` holds the `oc_local.c` document operations (load normalization, server add/replace/
+remove, picks, POSIX path) over `bj.Doc`, tested against `tests/net/test_core.c`'s `oc_local`
+scenario; the file load/save stays in C, as the document cannot be kept by C.
 ## The lock rule
 On AROS Blood's thread-locals are ordinary globals: two tasks must never be inside Blood at
 once. ocb_enter()/ocb_leave() (ocb_lock.c) guard every Blood call: taken just before it,

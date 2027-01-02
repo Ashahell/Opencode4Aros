@@ -1,0 +1,167 @@
+/// bo - the client's own settings of ocore/src/oc_local.c, over bj.Doc instead of jansson.
+/// A value is a bj node number; bj.NONE (0) is the C's NULL. Only the document
+/// operations live here; the file load/save (atomic write, ENV: mirror) stays in C
+/// until the app logic is in Blood too, as with bt and bf.
+namespace bo;
+
+/// Where load/save go on AROS; the C's oc_local_path() for that target.
+pub const AROS_PATH: str = "ENVARC:OpenCode/client.json"
+
+/// The POSIX oc_local_path(): $OC_LOCAL_DIR, else $XDG_CONFIG_HOME/opencode-aros,
+/// else $HOME/.config/opencode-aros ("." when HOME is unset). An empty value
+/// counts as unset, as the C checks `*d`.
+priv fn non_empty(move o: Option<str>) -> Option<str> {
+    match o { .Some(v) if !v.is_empty() => .Some(v), _ => .None }
+}
+
+pub fn posix_path(d: Option<str>, x: Option<str>, h: Option<str>) -> str {
+    match non_empty(d.clone()) {
+        .Some(v) => "${v}/client.json",
+        .None => match non_empty(x.clone()) {
+            .Some(v) => "${v}/opencode-aros/client.json",
+            .None => match non_empty(h.clone()) {
+                .Some(v) => "${v}/.config/opencode-aros/client.json",
+                .None => "./.config/opencode-aros/client.json",
+            },
+        },
+    }
+}
+
+/// Like oc_local_load() on the text the file held: a fresh {"servers": []} when
+/// the text is unreadable or not an object, and "servers" made an array when
+/// it is missing or not one. Other members are kept, as the C keeps them.
+pub fn load_text(mut d: bj.Doc, text: str) -> u32 {
+    let root: u32 = d.parse(std.bytes.of_str(text)) ?? bj.NONE
+    if !d.is_obj(root) {
+        let fresh: u32 = d.obj()
+        d.set(fresh, "servers", d.list())
+        return fresh
+    }
+    if !d.is_list(d.get(root, "servers")) { d.set(root, "servers", d.list()) }
+    root
+}
+
+priv fn entry_name(d: bj.Doc, s: u32) -> str {
+    let n: u32 = d.get(s, "name")
+    if d.is_str(n) { d.text(n) } else { "" }
+}
+
+/// Like oc_local_server(): the first server whose name matches, bj.NONE when
+/// there is none. A server with no string name counts as "", as the C's
+/// json_string_value() fallback does.
+pub fn server(d: bj.Doc, doc: u32, name: str) -> u32 {
+    let arr: u32 = d.get(doc, "servers")
+    for i in 0..d.len(arr) {
+        let s: u32 = d.at(arr, i)
+        if entry_name(d, s) == name { return s }
+    }
+    bj.NONE
+}
+
+/// Like oc_local_set_server(): adds, or replaces the first server of that
+/// name. user defaults to "opencode" when absent; password is added only
+/// when given. Does nothing when "servers" is not an array, as the C's
+/// json_array_append_new() then fails silently.
+pub fn set_server(mut d: bj.Doc, doc: u32, name: str, base: str, user: Option<str>, password: Option<str>) {
+    let arr: u32 = d.get(doc, "servers")
+    if !d.is_list(arr) { return }
+    let s: u32 = d.obj()
+    d.set(s, "name", d.str(name))
+    d.set(s, "base", d.str(base))
+    d.set(s, "user", d.str(match user { .Some(v) => v, .None => "opencode" }))
+    match password { .Some(v) => d.set(s, "password", d.str(v)), .None => () }
+    for i in 0..d.len(arr) {
+        if d.is_str(d.get(d.at(arr, i), "name")) && entry_name(d, d.at(arr, i)) == name {
+            d.set_at(arr, i, s)
+            return
+        }
+    }
+    d.push(arr, s)
+}
+
+/// Like oc_local_pick(): "" when there is no such pick, or it is not text.
+pub fn pick(d: bj.Doc, doc: u32, base: str, kind: str) -> str {
+    d.text(d.get(d.get(d.get(doc, "picks"), base), kind))
+}
+
+/// Like oc_local_set_pick(): creates the "picks" and per-server objects when
+/// they are missing or not objects.
+pub fn set_pick(mut d: bj.Doc, doc: u32, base: str, kind: str, value: str) {
+    if doc == bj.NONE { return }
+    let p: u32 = d.get(doc, "picks")
+    if !d.is_obj(p) { let fresh: u32 = d.obj(); d.set(doc, "picks", fresh); d.set(fresh, base, d.obj()); d.set(d.get(fresh, base), kind, d.str(value)); return }
+    let b: u32 = d.get(p, base)
+    if !d.is_obj(b) { let fresh: u32 = d.obj(); d.set(p, base, fresh); d.set(fresh, kind, d.str(value)); return }
+    d.set(b, kind, d.str(value))
+}
+
+/// Like oc_local_remove_server(): removes the first server of that name,
+/// true when one was removed.
+pub fn remove_server(mut d: bj.Doc, doc: u32, name: str) -> bool {
+    let arr: u32 = d.get(doc, "servers")
+    for i in 0..d.len(arr) {
+        let s: u32 = d.at(arr, i)
+        if d.is_str(d.get(s, "name")) && entry_name(d, s) == name {
+            d.remove(arr, i)
+            return true
+        }
+    }
+    false
+}
+
+priv fn show(d: bj.Doc, j: u32) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    d.print(j, mut b)
+    b.to_str() ?? "?"
+}
+
+test "servers and picks follow test_core's oc_local scenario" {
+    let d: bj.Doc = bj.Doc.new()
+    let doc: u32 = load_text(mut d, "")
+    set_server(mut d, doc, "home", "http://h:4096", .None, .Some("secret"))
+    set_server(mut d, doc, "lab", "http://l:4096", .Some("me"), .None)
+    set_server(mut d, doc, "home", "http://h2:4096", .None, .Some("s2"))
+    set_pick(mut d, doc, "http://h2:4096", "model", "nvidia/minimaxai/minimax-m3.1-flash")
+    set_pick(mut d, doc, "http://h2:4096", "model", "opencode/big-pickle")
+    set_pick(mut d, doc, "http://l:4096", "agent", "plan")
+    assert show(d, doc) == "{\"servers\":[{\"name\":\"home\",\"base\":\"http://h2:4096\",\"user\":\"opencode\",\"password\":\"s2\"},{\"name\":\"lab\",\"base\":\"http://l:4096\",\"user\":\"me\"}],\"picks\":{\"http://h2:4096\":{\"model\":\"opencode/big-pickle\"},\"http://l:4096\":{\"agent\":\"plan\"}}}"
+    assert d.len(d.get(doc, "servers")) == 2
+    let h: u32 = server(d, doc, "home")
+    assert h != bj.NONE && d.text(d.get(h, "base")) == "http://h2:4096"
+    assert pick(d, doc, "http://h2:4096", "model") == "opencode/big-pickle"
+    assert pick(d, doc, "http://l:4096", "agent") == "plan"
+    assert pick(d, doc, "http://l:4096", "model").is_empty()
+    assert pick(d, doc, "http://x", "model").is_empty()
+    assert remove_server(mut d, doc, "lab") && server(d, doc, "lab") == bj.NONE
+    assert !remove_server(mut d, doc, "lab")
+}
+
+test "load_text normalizes like oc_local_load" {
+    let d: bj.Doc = bj.Doc.new()
+    assert show(d, load_text(mut d, "")) == "{\"servers\":[]}"
+    assert show(d, load_text(mut d, "not json")) == "{\"servers\":[]}"
+    assert show(d, load_text(mut d, "[1]")) == "{\"servers\":[]}"
+    assert show(d, load_text(mut d, "{\"x\":1}")) == "{\"x\":1,\"servers\":[]}"
+    assert show(d, load_text(mut d, "{\"servers\":\"x\"}")) == "{\"servers\":[]}"
+    assert show(d, load_text(mut d, "{\"servers\":[],\"picks\":{}}")) == "{\"servers\":[],\"picks\":{}}"
+}
+
+test "posix_path follows OC_LOCAL_DIR, XDG and HOME" {
+    assert posix_path(.Some("/tmp/oc"), .Some("/x"), .Some("/h")) == "/tmp/oc/client.json"
+    assert posix_path(.None, .Some("/x"), .Some("/h")) == "/x/opencode-aros/client.json"
+    assert posix_path(.Some(""), .Some(""), .Some("/h")) == "/h/.config/opencode-aros/client.json"
+    assert posix_path(.None, .None, .None) == "./.config/opencode-aros/client.json"
+}
+
+test "set_pick repairs non-object picks, server matches a missing name as empty" {
+    let d: bj.Doc = bj.Doc.new()
+    let doc: u32 = load_text(mut d, "{\"picks\":[]}")
+    set_pick(mut d, doc, "b", "model", "m")
+    assert show(d, doc) == "{\"picks\":{\"b\":{\"model\":\"m\"}},\"servers\":[]}"
+    set_pick(mut d, doc, "b", "agent", "a")
+    assert pick(d, doc, "b", "agent") == "a"
+    let doc2: u32 = load_text(mut d, "{\"servers\":[{\"base\":\"x\"},{\"name\":\"a\",\"base\":\"y\"}]}")
+    assert server(d, doc2, "") != bj.NONE
+    assert d.text(d.get(server(d, doc2, "a"), "base")) == "y"
+    assert remove_server(mut d, doc2, "") == false
+}
