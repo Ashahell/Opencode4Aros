@@ -310,6 +310,14 @@ static void start_job(oc_net *n, job *j)
     n->running = j;
 }
 
+#ifdef OC_BLOOD
+/* The decisions are in Blood under OC_BLOOD (blood/bn.blood + glue_net.c);
+ * the C side owns the curl calls and the buffers. */
+int oc_net_reply_err(CURLcode rc, long status, int has_easy, int nostack);
+int oc_net_pair_error(CURLcode rc, long status);
+int64_t oc_net_flush_step(int rc, int had);
+#endif
+
 static void finish_job(oc_net *n, job *j, CURLcode rc)
 {
     oc_trace("net: finish %llu rc=%d", (unsigned long long)j->id, (int)rc);
@@ -322,6 +330,9 @@ static void finish_job(oc_net *n, job *j, CURLcode rc)
         char *ct = NULL;
         if (j->easy) curl_easy_getinfo(j->easy, CURLINFO_CONTENT_TYPE, &ct);
         if (ct) snprintf(r->ctype, sizeof r->ctype, "%s", ct);
+#ifdef OC_BLOOD
+        r->err = oc_net_reply_err(rc, r->status, j->easy != NULL, j->nostack);
+#else
         if (!j->easy) r->err = j->nostack ? OC_NET_ECONNECT : OC_NET_ENOMEM;
         else if (rc == CURLE_OK) r->err = r->status == 401 ? OC_NET_EAUTH : OC_NET_OK;
         else if (rc == CURLE_COULDNT_RESOLVE_HOST || rc == CURLE_COULDNT_CONNECT ||
@@ -329,6 +340,7 @@ static void finish_job(oc_net *n, job *j, CURLcode rc)
                  rc == CURLE_PEER_FAILED_VERIFICATION)
             r->err = OC_NET_ECONNECT;
         else r->err = OC_NET_EMAYBE;
+#endif
         if (j->nostack) snprintf(r->error, sizeof r->error, "%s", OC_NET_NO_STACK);
         else if (rc != CURLE_OK) snprintf(r->error, sizeof r->error, "%s", j->errbuf[0] ? j->errbuf : curl_easy_strerror(rc));
         r->body = j->rbuf; r->len = j->rlen;
@@ -450,12 +462,26 @@ static void stream_tick(oc_net *n, int64_t now)
         oc_lock_take(n->lock);
         int had = oc_evq_has_cur(&n->evq);
         int rc = oc_evq_flush(&n->evq);
+#ifdef OC_BLOOD
+        int64_t step = oc_net_flush_step(rc, had);
+        if (step < 0) { n->st.overflows++; oc_evq_clear(&n->evq); }
+        else {
+            n->st.batches += (int)(step & 255);
+            n->st.overflows += (int)((step >> 8) & 255);
+            if ((step >> 8) & 255) oc_evq_clear(&n->evq);
+        }
+        n->st.stream = n->conn.status;
+        oc_lock_give(n->lock);
+        if (step < 0 || ((step >> 16) & 255) == 2) close_stream(n, now, "event queue full");
+        else if (((step >> 16) & 255) == 1) notify(n);
+#else
         if (rc == 0 && had) n->st.batches++;
         if (rc < 0) { n->st.overflows++; oc_evq_clear(&n->evq); }
         n->st.stream = n->conn.status;
         oc_lock_give(n->lock);
         if (rc < 0) close_stream(n, now, "event queue full");
         else if (had) notify(n);
+#endif
     }
 }
 
@@ -617,10 +643,18 @@ char *oc_pair(const char *base, const char *code, const char *cafile, char *err,
     curl_slist_free_all(h);
     curl_easy_cleanup(c);
     char *token = NULL;
+#ifdef OC_BLOOD
+    int perr = oc_net_pair_error(rc, status);
+    if (perr == 0) snprintf(err, errlen, "%s", curl_easy_strerror(rc));
+    else if (perr == 1) snprintf(err, errlen, "The pair code is wrong, already used or expired.");
+    else if (perr == 2) snprintf(err, errlen, "pairing refused (HTTP %ld)", status);
+    else {
+#else
     if (rc != CURLE_OK) snprintf(err, errlen, "%s", curl_easy_strerror(rc));
     else if (status == 401) snprintf(err, errlen, "The pair code is wrong, already used or expired.");
     else if (status != 200) snprintf(err, errlen, "pairing refused (HTTP %ld)", status);
     else {
+#endif
         json_t *doc = json_loads(j.rbuf ? j.rbuf : "", 0, NULL);
         const char *t = json_string_value(json_object_get(doc, "token"));
         if (t) token = dup0(t); else snprintf(err, errlen, "no token in the pairing answer");
