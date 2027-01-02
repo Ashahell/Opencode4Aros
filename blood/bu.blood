@@ -1,0 +1,276 @@
+/// bu - the pure halves of ocore/src/oc_update.c: settings, the feed URL,
+/// the feed JSON, version comparison, path safety, and the LHA byte
+/// helpers. File I/O, downloads, the signed message and verification
+/// (SHA-512 / Ed25519) stay in C, as with bt, bf, bo, br, bv, bm, bw,
+/// be, bs and bd.
+namespace bu;
+
+pub const DEFAULT_FEED: str = "https://github.com/Ashahell/Opencode4Aros/releases/download/feed-{channel}/{target}.json"
+pub const ARCHIVE_MAX: i64 = 256 * 1024 * 1024
+
+/// The oc_update_cfg settings; the file load stays in C.
+pub struct Cfg {
+    pub channel: str
+    pub feed: str
+    pub ca: str
+    pub check: bool
+}
+
+pub fn defaults() -> Cfg {
+    Cfg { channel: "stable", feed: DEFAULT_FEED, ca: "", check: true }
+}
+
+/// Like oc_update_cfg_set: 0 on a known key, -1 (false) otherwise.
+pub fn set(mut c: Cfg, k: str, v: str) -> bool {
+    if k == "channel" { c.channel = v.clone() }
+    else if k == "feed" { c.feed = v.clone() }
+    else if k == "ca" { c.ca = v.clone() }
+    else if k == "check" { c.check = atoi(v) != 0 }
+    else { return false }
+    true
+}
+
+/// atoi: leading blanks and sign, then digits; 0 when none.
+priv fn atoi(v: str) -> i64 {
+    let i: u64 = 0
+    while i < v.len() && (v.byte(i) == 32 || v.byte(i) == 9) { i += 1 }
+    let sign: i64 = 1
+    if i < v.len() && (v.byte(i) == 43 || v.byte(i) == 45) {
+        if v.byte(i) == 45 { sign = -1 }
+        i += 1
+    }
+    let n: i64 = 0
+    while i < v.len() && v.byte(i) >= 48 && v.byte(i) <= 57 {
+        n = n * 10 + (v.byte(i).to_i64() - 48)
+        i += 1
+    }
+    sign * n
+}
+
+/// Like oc_update_feed_url: {channel} and {target} substituted.
+pub fn feed_url(c: Cfg, target: str) -> str {
+    let out: str = ""
+    let i: u64 = 0
+    while i < c.feed.len() {
+        if c.feed[i..].starts_with("{channel}") {
+            out = br.put(out, c.channel)
+            i += 9
+        } else if c.feed[i..].starts_with("{target}") {
+            out = br.put(out, target)
+            i += 8
+        } else {
+            out = br.put(out, c.feed[i..i + 1].clone())
+            i += 1
+        }
+    }
+    out
+}
+
+/// One feed entry, as oc_update. sig is the decoded 64 bytes.
+pub struct Update {
+    pub channel: str
+    pub target: str
+    pub version: str
+    pub upstream_version: str
+    pub host_min: str
+    pub host_max: str
+    pub url: str
+    pub sha512: str
+    pub date: str
+    pub size: i64
+    pub notes: str
+    pub sig: Vec<u8>
+}
+
+/// getstr: (value, error). Missing and optional gives ("", ""); missing
+/// and required gives "feed: no <k>"; a non-string or over-long value
+/// gives "feed: bad <k>".
+priv fn getstr(d: bj.Doc, o: u32, k: str, cap: i64, need: bool) -> (str, str) {
+    let v: u32 = d.get(o, k)
+    if v == bj.NONE {
+        if need { ("", "feed: no ${k}") } else { ("", "") }
+    } else if !d.is_str(v) || d.text(v).len() >= cap.to_u64() {
+        ("", "feed: bad ${k}")
+    } else {
+        (d.text(v), "")
+    }
+}
+
+priv fn hex_val(b: u8) -> i64 {
+    if b >= 48 && b <= 57 { (b - 48).to_i64() } else if b >= 97 && b <= 102 { (b - 87).to_i64() } else if b >= 65 && b <= 70 { (b - 55).to_i64() } else { -1 }
+}
+
+/// Like oc_update_parse over bj.Doc: (Some(update), "") or
+/// (None, the C's error string).
+pub fn parse(mut d: bj.Doc, text: str) -> (Option<Update>, str) {
+    let o: u32 = d.parse(std.bytes.of_str(text)) ?? bj.NONE
+    if !d.is_obj(o) { return (.None, "feed: not a JSON object") }
+    let (channel, e1): (str, str) = getstr(d, o, "channel", 32, true)
+    if !e1.is_empty() { return (.None, e1) }
+    let (target, e2): (str, str) = getstr(d, o, "target", 48, true)
+    if !e2.is_empty() { return (.None, e2) }
+    let (version, e3): (str, str) = getstr(d, o, "version", 32, true)
+    if !e3.is_empty() { return (.None, e3) }
+    let (upstream, e4): (str, str) = getstr(d, o, "upstream_version", 32, false)
+    if !e4.is_empty() { return (.None, e4) }
+    let (hmin, e5): (str, str) = getstr(d, o, "host_min", 32, false)
+    if !e5.is_empty() { return (.None, e5) }
+    let (hmax, e6): (str, str) = getstr(d, o, "host_max", 32, false)
+    if !e6.is_empty() { return (.None, e6) }
+    let (url, e7): (str, str) = getstr(d, o, "url", 1024, true)
+    if !e7.is_empty() { return (.None, e7) }
+    let (sha512, e8): (str, str) = getstr(d, o, "sha512", 129, true)
+    if !e8.is_empty() { return (.None, e8) }
+    let (date, e9): (str, str) = getstr(d, o, "date", 40, false)
+    if !e9.is_empty() { return (.None, e9) }
+    let (sig_text, e10): (str, str) = getstr(d, o, "sig", 160, true)
+    if !e10.is_empty() { return (.None, e10) }
+    let size_v: u32 = d.get(o, "size")
+    let n: f64 = if d.is_num(size_v) { d.num_of(size_v) } else { -1.0f64 }
+    if !d.is_num(size_v) || n < 0.0f64 || n > ARCHIVE_MAX.to_f64() || n != n.to_i64().to_f64() {
+        return (.None, "feed: bad size")
+    }
+    let notes_v: u32 = d.get(o, "notes")
+    if notes_v != bj.NONE && !d.is_str(notes_v) { return (.None, "feed: bad notes") }
+    let notes: str = if notes_v != bj.NONE { d.text(notes_v) } else { "" }
+    if sha512.len() != 128 || sig_text.len() != 128 { return (.None, "feed: bad sha512 or sig") }
+    let sig: Vec<u8> = []
+    for i in 0..64 {
+        let hi: i64 = hex_val(sig_text.byte(i * 2))
+        let lo: i64 = hex_val(sig_text.byte(i * 2 + 1))
+        if hi < 0 || lo < 0 { return (.None, "feed: bad sig") }
+        sig.push((hi * 16 + lo).to_u8())
+    }
+    (.Some(Update { channel: channel, target: target, version: version, upstream_version: upstream, host_min: hmin, host_max: hmax, url: url, sha512: sha512, date: date, size: n.to_i64(), notes: notes, sig: sig }), "")
+}
+
+/// Like oc_version_cmp: dotted versions, a suffix sorts before the
+/// plain release.
+pub fn version_cmp(a: str, b: str) -> i64 {
+    let i: u64 = 0
+    let j: u64 = 0
+    while i < a.len() || j < b.len() {
+        let x: i64 = 0
+        while i < a.len() && a.byte(i) >= 48 && a.byte(i) <= 57 {
+            x = x * 10 + (a.byte(i).to_i64() - 48)
+            i += 1
+        }
+        let y: i64 = 0
+        while j < b.len() && b.byte(j) >= 48 && b.byte(j) <= 57 {
+            y = y * 10 + (b.byte(j).to_i64() - 48)
+            j += 1
+        }
+        if x != y { return if x < y { -1 } else { 1 } }
+        let sa: bool = i < a.len() && a.byte(i) != 46
+        let sb: bool = j < b.len() && b.byte(j) != 46
+        if sa || sb {
+            if sa && sb {
+                let ra: str = a[i..].clone()
+                let rb: str = b[j..].clone()
+                return if ra < rb { -1 } else if ra > rb { 1 } else { 0 }
+            }
+            return if sa { -1 } else { 1 }
+        }
+        if i < a.len() && a.byte(i) == 46 { i += 1 }
+        if j < b.len() && b.byte(j) == 46 { j += 1 }
+    }
+    0
+}
+
+/// Like oc_update_host_check: -1 too old, 1 too new, 0 in range (or no
+/// bounds or no server). A leading "v" is skipped.
+pub fn host_check(min: str, max: str, server: Option<str>) -> i64 {
+    if server is .Some(sv) {
+        let v: str = if !sv.is_empty() && sv.byte(0) == 118 { sv[1..].clone() } else { sv.clone() }
+        if sv.is_empty() { return 0 }
+        if !min.is_empty() && version_cmp(v, min) < 0 { return -1 }
+        if !max.is_empty() && version_cmp(v, max) >= 0 { return 1 }
+    }
+    0
+}
+
+/// Like safe_rel: no empty parts, ".", "..", ":", backslash, ".files",
+/// or ".ready".
+pub fn safe_rel(r: str) -> bool {
+    if r.is_empty() { return false }
+    for i in 0..r.len() {
+        if r.byte(i) == 58 || r.byte(i) == 92 { return false }
+    }
+    let start: u64 = 0
+    while start <= r.len() {
+        let end: u64 = start
+        while end < r.len() && r.byte(end) != 47 { end += 1 }
+        let n: u64 = end - start
+        if n == 0 || (n == 1 && r.byte(start) == 46) || (n == 2 && r.byte(start) == 46 && r.byte(start + 1) == 46) { return false }
+        if end >= r.len() { break }
+        start = end + 1
+    }
+    r != ".files" && r != ".ready"
+}
+
+/// Like crc16 (CRC-16/MODBUS, reflected 0xA001).
+pub fn crc16(p: [u8], crc: u64) -> u64 {
+    let c: u64 = crc
+    for b in p {
+        c ^= b.to_u64()
+        for _ in 0..8 {
+            c = if c & 1 != 0 { (c >> 1) ^ 0xA001 } else { c >> 1 }
+        }
+    }
+    c & 0xffff
+}
+
+/// Like le16.
+pub fn le16(p: [u8]) -> u64 { p[0].to_u64() | (p[1].to_u64() << 8) }
+
+/// Like le32.
+pub fn le32(p: [u8]) -> u64 {
+    p[0].to_u64() | (p[1].to_u64() << 8) | (p[2].to_u64() << 16) | (p[3].to_u64() << 24)
+}
+
+test "versions follow test_update's versions case" {
+    assert version_cmp("0.9.0", "0.8.0") > 0
+    assert version_cmp("0.10.0", "0.9.9") > 0
+    assert version_cmp("1.0", "1.0.0") == 0
+    assert version_cmp("1.0.0-beta", "1.0.0") < 0
+    assert version_cmp("1.0.0", "1.0.1") < 0
+    assert host_check("2.4.0", "2.5.0", .Some("2.4.4")) == 0
+    assert host_check("2.4.0", "2.5.0", .Some("v2.4.0")) == 0
+    assert host_check("2.4.0", "2.5.0", .Some("2.3.9")) < 0
+    assert host_check("2.4.0", "2.5.0", .Some("2.5.0")) > 0
+    assert host_check("", "", .Some("9.9")) == 0 && host_check("2.4.0", "2.5.0", .Some("")) == 0 && host_check("2.4.0", "2.5.0", .None) == 0
+}
+
+test "cfg and feed_url follow the C rules" {
+    let c: Cfg = defaults()
+    assert c.channel == "stable" && c.feed == DEFAULT_FEED && c.check
+    assert feed_url(c, "aros-x86_64") == "https://github.com/Ashahell/Opencode4Aros/releases/download/feed-stable/aros-x86_64.json"
+    let c2: Cfg = defaults()
+    assert set(mut c2, "channel", "beta") && c2.channel == "beta"
+    assert set(mut c2, "check", "0") && !c2.check
+    assert set(mut c2, "check", "yes") && !c2.check
+    assert set(mut c2, "check", "1") && c2.check
+    assert !set(mut c2, "bogus", "x")
+}
+
+test "parse follows test_update's feed case" {
+    let d: bj.Doc = bj.Doc.new()
+    let hex128: str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    let (u, err): (Option<Update>, str) = parse(mut d, "{\"channel\":\"dev\",\"target\":\"aros-x86_64\",\"version\":\"0.9.0\",\"url\":\"http://h/a.lha\",\"sha512\":\"${hex128}\",\"size\":123,\"sig\":\"${hex128}\",\"notes\":\"First line.\\nSecond line.\"}")
+    assert err.is_empty()
+    assert u is .Some(x) && x.channel == "dev" && x.target == "aros-x86_64" && x.version == "0.9.0" && x.size == 123 && x.notes.contains("Second line.") && x.sig.len() == 64
+    let (bad, berr): (Option<Update>, str) = parse(mut d, "{\"version\":1}")
+    assert !(bad is .Some(_)) && !berr.is_empty()
+    let (bad2, _): (Option<Update>, str) = parse(mut d, "{\"channel\":\"dev\"}")
+    assert !(bad2 is .Some(_))
+    let (bad3, _): (Option<Update>, str) = parse(mut d, "{\"channel\":\"dev\",\"target\":\"t\",\"version\":\"1\",\"url\":\"u\",\"sha512\":\"short\",\"size\":1,\"sig\":\"${hex128}\"}")
+    assert !(bad3 is .Some(_))
+}
+
+test "safe_rel, crc16 and little-endian reads" {
+    assert safe_rel("Pkg/Sys/Utilities/OpenCode")
+    assert !safe_rel("") && !safe_rel("a//b") && !safe_rel("a/./b") && !safe_rel("a/../b") && !safe_rel("a:b") && !safe_rel("a\\b") && !safe_rel(".files") && !safe_rel(".ready")
+    assert crc16([123, 34, 255], 0xffff) == 0x3959
+    assert le16([0x34, 0x12]) == 0x1234
+    assert le32([0x78, 0x56, 0x34, 0x12]) == 0x12345678
+}
